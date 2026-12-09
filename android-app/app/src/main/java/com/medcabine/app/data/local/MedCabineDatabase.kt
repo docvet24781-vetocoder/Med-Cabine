@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PaymentAllocationEntity::class,
         PurchaseLineEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -176,5 +176,34 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_product_codes_workspaceId_productId ON product_codes(workspaceId, productId)")
             }
         }
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_products_workspaceId_id ON products(workspaceId, id)")
+                db.execSQL("""
+                    CREATE TABLE product_codes_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        productId TEXT NOT NULL,
+                        value TEXT NOT NULL,
+                        format TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        FOREIGN KEY(workspaceId, productId) REFERENCES products(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO product_codes_new (id, workspaceId, productId, value, format, createdAt)
+                    SELECT id, workspaceId, productId, value, format, createdAt FROM product_codes
+                """.trimIndent())
+                db.execSQL("DROP TABLE product_codes")
+                db.execSQL("ALTER TABLE product_codes_new RENAME TO product_codes")
+                db.execSQL("CREATE UNIQUE INDEX index_product_codes_workspaceId_value ON product_codes(workspaceId, value)")
+                db.execSQL("CREATE INDEX index_product_codes_productId ON product_codes(productId)")
+                db.execSQL("CREATE INDEX index_product_codes_workspaceId_productId ON product_codes(workspaceId, productId)")
+            }
+        }
+
     }
 }
