@@ -60,6 +60,11 @@ class ProductRepository(
         )
     }
 
+    suspend fun findPotentialDuplicates(workspaceId: String, rawName: String): List<ProductEntity> {
+        val name = ProductNamePolicy.normalize(rawName)
+        return productDao.findExactNameMatches(workspaceId, name)
+    }
+
     suspend fun search(workspaceId: String, query: String): List<ProductEntity> {
         if (query.isBlank()) return emptyList()
         return productDao.searchProducts(workspaceId, query.trim())
