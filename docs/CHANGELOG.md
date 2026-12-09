@@ -1,9 +1,19 @@
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Product-code isolation hardening and instrumentation coverage
+- Upgraded Room schema v4→v5 with a unique parent key on `(workspaceId, id)` and a composite foreign key from `product_codes(workspaceId, productId)` to `products(workspaceId, id)`. Cross-workspace links are now rejected by SQLite even if a caller bypasses repository/DAO validation.
+- Added ProductCodeRepository Android instrumentation tests for multiple codes per product, duplicate code rejection in a workspace, reuse of a code in a different workspace, wrong-workspace rejection, workspace-scoped lookup/removal, normalization, and direct database FK enforcement.
+- Updated migration instrumentation registration and assertions through schema v5.
+- Investigated Run #113: failure occurred before tests because the hosted emulator did not boot (`emulator-5554 not found` / timeout); it was not a migration assertion failure.
+- Changed emulator CI to API 35 + SwiftShader/no-window and added `compileDebugAndroidTestKotlin` before emulator startup.
+- Latest implementation/CI commit: `bf8a72390ac29f30c25ab861fbdcab1763f41775`.
+- Validation pending: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48435088706. Do not report instrumentation tests as passed until this run completes.
+
+
 ## 2026-12-10 — Room migration instrumentation coverage
-- Added Android instrumentation tests that upgrade a version-1 database through v4 and verify workspace preservation, schema creation, indexes and foreign-key integrity.
-- Added a version-2 fixture with existing product and price-history records; verifies the price-history data survives v2→v3→v4 and that migration creates an explicit legacy PURCHASE operation with amount zero because the original purchase total cannot be reconstructed.
-- Added emulator-backed `connectedDebugAndroidTest` to `.github/workflows/android.yml` using Android API 36.
+- Added Android instrumentation tests that upgrade a version-1 database through v5 and verify workspace preservation, schema creation, indexes and foreign-key integrity.
+- Added a version-2 fixture with existing product and price-history records; verifies the price-history data survives v2→v3→v4→v5 and that migration creates an explicit legacy PURCHASE operation with amount zero because the original purchase total cannot be reconstructed.
+- Added emulator-backed `connectedDebugAndroidTest` to `.github/workflows/android.yml` using Android API 36 initially; later changed to API 35 + SwiftShader after hosted emulator boot failure.
 - Test commit: `ccb18ba43d709a71d0817e09878a633cb9f270ee`.
 - CI workflow commit: `66b97eef464197e4fdda15c11518c79ed1c79f7d`.
 - Current Android CI Run #113 is in progress; do not treat emulator tests as passed until its result is confirmed: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48432052815.
