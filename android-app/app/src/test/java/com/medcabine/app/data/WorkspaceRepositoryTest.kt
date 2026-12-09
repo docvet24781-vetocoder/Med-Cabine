@@ -4,6 +4,8 @@ import com.medcabine.app.data.local.WorkspaceDao
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,14 +30,14 @@ class WorkspaceRepositoryTest {
     }
 
     @Test
-    fun archivedWorkspaceIsRemovedFromActiveListButNotDeleted() = runBlocking {
+    fun archivedWorkspaceIsHiddenButNotDeleted() = runBlocking {
         val dao = FakeWorkspaceDao()
         val repository = WorkspaceRepository(dao) { 1_800_000_000_000L }
         val workspace = repository.createWorkspace("Shop")
 
         repository.archiveWorkspace(workspace.id)
 
-        assertTrue(dao.observeActive().firstValue().isEmpty())
+        assertTrue(dao.observeActive().first().isEmpty())
         assertEquals(1, dao.allRows.size)
         assertTrue(dao.allRows.single().isArchived)
     }
@@ -55,7 +57,7 @@ private class FakeWorkspaceDao : WorkspaceDao {
     val allRows: List<WorkspaceEntity> get() = rows.value
 
     override fun observeActive(): Flow<List<WorkspaceEntity>> =
-        kotlinx.coroutines.flow.map(rows) { items -> items.filterNot { it.isArchived } }
+        rows.map { items -> items.filterNot { it.isArchived } }
 
     override suspend fun insert(workspace: WorkspaceEntity) {
         check(rows.value.none { it.id == workspace.id })
@@ -70,6 +72,3 @@ private class FakeWorkspaceDao : WorkspaceDao {
 
     override suspend fun countActive(): Int = rows.value.count { !it.isArchived }
 }
-
-private suspend fun Flow<List<WorkspaceEntity>>.firstValue(): List<WorkspaceEntity> =
-    kotlinx.coroutines.flow.first(this)
