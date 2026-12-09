@@ -9,17 +9,19 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         WorkspaceEntity::class,
         ProductEntity::class,
+        ProductCodeEntity::class,
         PriceHistoryEntity::class,
         OperationEntity::class,
         PaymentAllocationEntity::class,
         PurchaseLineEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
     abstract fun workspaceDao(): WorkspaceDao
     abstract fun productDao(): ProductDao
+    abstract fun productCodeDao(): ProductCodeDao
     abstract fun operationDao(): OperationDao
 
     companion object {
@@ -150,6 +152,28 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_workspaceId_productId_purchaseAt ON price_history(workspaceId, productId, purchaseAt)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_productId ON price_history(productId)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_price_history_purchaseOperationId_productId ON price_history(purchaseOperationId, productId)")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS product_codes (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        productId TEXT NOT NULL,
+                        value TEXT NOT NULL,
+                        format TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        FOREIGN KEY(productId) REFERENCES products(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_product_codes_workspaceId_value ON product_codes(workspaceId, value)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_product_codes_productId ON product_codes(productId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_product_codes_workspaceId_productId ON product_codes(workspaceId, productId)")
             }
         }
     }
