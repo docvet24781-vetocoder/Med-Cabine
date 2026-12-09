@@ -9,10 +9,10 @@ Every business record must carry a non-null `workspaceId` foreign key. A reposit
 - `Workspace`: stable UUID, name, icon key, color key, currency code, creation/update timestamps, archive state.
 - `Category`: workspace ID, name, kind, display order and archive state.
 - `Product`: workspace ID, name, optional internal code, unit, current reference price (derived or maintained transactionally), archive state.
-- `Operation`: workspace ID, operation kind, occurrence timestamp, creation timestamp, note and optional category.
-- `PurchaseLine`: operation ID, product ID, quantity, unit price and line total.
-- `Payment`: operation ID, amount, payment date and optional link to a payable purchase / balance.
-- `PriceHistory`: product ID, purchase operation ID, unit price and occurrence timestamp; immutable historical source.
+- `Operation`: workspace ID, operation kind (`PURCHASE`, `EXPENSE`, `PAYMENT`, `INCOME`, `TRANSFER`), amount, occurrence timestamp, creation timestamp, note and void state.
+- `PurchaseLine`: operation ID, product ID, quantity in thousandths, unit price in minor currency units and exact line total.
+- `PaymentAllocation`: payment operation ID, purchase operation ID and allocated amount. This records settlement without counting the payment as another purchase or expense.
+- `PriceHistory`: workspace ID, product ID, purchase operation ID, unit price and occurrence timestamp; immutable historical source.
 - `WorkspacePreference`: workspace ID and display / reporting preferences.
 
 The exact schema will be reviewed before transaction implementation. Do not add unused columns speculatively.
@@ -30,7 +30,8 @@ Persist occurrence time as an epoch timestamp and retain the local zone / offset
 - Foreign keys must prevent records from being attached to a missing workspace.
 - Deleting or archiving a product must not erase purchase lines or price history.
 - A purchase price suggestion may only come from a purchase that occurred before or at the new operation's timestamp.
-- A new purchase price updates the catalog reference only after the purchase is successfully committed.
+- A new purchase price updates the catalog reference only after the purchase, its lines and all price-history records are successfully committed.
+- A payment must target a valid purchase in the same workspace and cannot exceed its remaining unpaid balance.
 - Payment records must not be added to purchase / expense totals as if they were another purchase.
 - Aggregate reports must identify the selected workspaces and date range.
 - Large operation lists must use indexed, paged queries rather than loading the entire history into memory.
