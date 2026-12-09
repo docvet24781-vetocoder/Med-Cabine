@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.OperationDao
 import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.PurchaseLineEntity
@@ -99,11 +100,15 @@ class OperationRepository(
             )
             preparedLines.forEach { line ->
                 productDao.recordPurchasePrice(
-                    workspaceId = workspaceId,
-                    productId = line.productId,
-                    purchaseOperationId = operationId,
-                    priceMinor = line.unitPriceMinor,
-                    purchaseAt = occurredAt
+                    PriceHistoryEntity(
+                        id = UUID.randomUUID().toString(),
+                        workspaceId = workspaceId,
+                        productId = line.productId,
+                        purchaseOperationId = operationId,
+                        priceMinor = line.unitPriceMinor,
+                        purchaseAt = occurredAt,
+                        recordedAt = timestamp
+                    )
                 )
             }
             operation
