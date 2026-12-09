@@ -1,0 +1,134 @@
+# Med-Cabine — Canonical Project State
+
+> **This is the single source of truth for project continuity across ChatGPT conversations.**
+> Read this file first before making changes. Update it at the end of every meaningful work session.
+
+Last verified: 2026-12-10  
+Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
+Active development branch: `feature/android-app-foundation`  
+Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
+Latest recorded branch commit: `99ab4f89ba222051f8fd09d400f4d2c66320914a`  
+Latest verified Android CI: Run #87 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48426787633
+
+## 1. Product mission
+
+Med-Cabine is a native Android app for tracking purchases, expenses, payments and other transactions across multiple independent workspaces. A workspace can represent a shop, personal expenses, a clinic or another activity.
+
+The app must be practical for frequent phone use, fast, clear, reliable and visually polished. Quality and data integrity take priority over speed of delivery.
+
+## 2. Non-negotiable product decisions
+
+- Android-first. Do not block the first release on PC, a second phone, cloud hosting or synchronization.
+- Offline-first local Room/SQLite database.
+- No sign-in, people directory, contact records or unnecessary personal profiles.
+- Each workspace is an isolated account/file-like area. Data must never leak between workspaces.
+- First launch is completely empty. No sample records, demo products, HMiDAT data or imported workbook data.
+- No artificial 10,000-row cap. Use pagination and indexes; real capacity is bounded by device storage and performance.
+- The Android app is a redesign for phone UX, not a literal Excel clone.
+- The repository is public: never commit private workbooks, personal financial data, exports or backups.
+- Do not edit or merge `main` directly. Work on the feature branch and PR. Do not merge without explicit user approval.
+- Do not claim a feature is complete because it compiles. Require relevant tests and, where applicable, device validation.
+
+## 3. Core business rules
+
+- Catalogue is the master list of products, scoped to a workspace.
+- A purchase contains one or more product lines.
+- On purchase, preserve the exact entered unit price in immutable price history.
+- The catalogue's suggested/latest purchase price changes only after a purchase is successfully committed.
+- On future purchases, suggest the latest known price, but allow the user to edit it.
+- Operation date defaults to the phone's current date/time at entry; occurrence time and creation time are stored separately.
+- Versement/payment is a separate operation allocated against an existing purchase. It must not be counted as a second purchase or expense.
+- Do not allow allocations to exceed the remaining purchase balance.
+- Store money as integer minor units; avoid binary floating-point for financial amounts.
+- Store quantities in thousandths to avoid floating-point drift.
+
+## 4. Current architecture and implemented foundation
+
+- Native Android: Kotlin, Jetpack Compose, Material 3.
+- Local persistence: Room / SQLite with explicit migrations.
+- Independent workspaces and workspace-scoped product catalogue.
+- Product price history.
+- Operation models for PURCHASE, EXPENSE, PAYMENT, INCOME and TRANSFER.
+- Purchase header and multi-line purchase records.
+- Payment allocations against purchases.
+- Bounded/indexed operation queries.
+- Exact money/quantity calculation helpers and unit tests.
+- Product Barcode/QR data foundation:
+  - Room entity/table: `product_codes`.
+  - Multiple codes can belong to one product.
+  - Unique code value per workspace.
+  - DAO lookup and assignment validation.
+  - Offline repository lookup and add/remove operations.
+  - Supported format identifiers include EAN-8, EAN-13, UPC-A/E, Code 128/39, ITF, Codabar, QR Code, Data Matrix, PDF417, Aztec and UNKNOWN.
+  - Room database schema is version 4; migration 3→4 creates the product-code table and indexes.
+  - **Not yet implemented:** camera scanning, scan-result routing, purchase-form integration and real-device scanner validation.
+
+## 5. Build and CI baseline
+
+- JDK 17.
+- Android Gradle Plugin 9 built-in Kotlin support; avoid adding a redundant Kotlin Android plugin.
+- Android compile SDK is configured to API 37.1 because the resolved AndroidX Compose/Core dependencies require it.
+- targetSdk remains 36; minSdk 26.
+- GitHub Actions workflow: `.github/workflows/android.yml`.
+- Latest verified Android CI Run #87: unit tests PASS and debug APK assembly PASS.
+- The earlier failure was caused by dependencies requiring API 37.1 while compileSdk was 36; this was corrected.
+- A separate earlier plugin conflict was also corrected. Do not reintroduce the legacy Kotlin Android plugin.
+- Always inspect the actual run and job steps before reporting CI status.
+
+## 6. What is not finished
+
+- Workspace dashboard and polished navigation.
+- Full catalogue UI (browse, search, add/edit/archive products, code management).
+- Purchase-entry UI with multi-line products, latest-price suggestion and editable price.
+- Expense and income entry UI.
+- Versement/payment UI with outstanding balances.
+- Transaction history, filters and pagination UI.
+- Barcode/QR camera scanning and purchase workflow integration.
+- Dashboard summaries, monthly trends and charts.
+- Backup/restore and recovery validation.
+- Room migration/integration tests covering all supported schema upgrades and data preservation.
+- Stronger database-level workspace integrity for related records where appropriate.
+- Arabic/French localization and RTL verification.
+- Real Android device testing, camera permission testing and scanner behavior.
+- Accessibility, usability and performance checks.
+- Release APK delivery and installation validation.
+
+## 7. Immediate next actions — execute in this order
+
+1. Inspect the latest branch/PR state and keep CI green.
+2. Add Room migration tests for v1→v2→v3→v4, including foreign keys, indexes and preservation of existing records.
+3. Add focused ProductCodeRepository/DAO tests: lookup, multiple codes for one product, duplicate code rejection in one workspace, same code allowed in a different workspace, wrong-workspace product rejection, removal, normalization and blank/oversized values.
+4. Implement camera scanning using a maintained Android scanning library; support common 1D formats and QR. Request camera permission only when the user invokes scanning. Keep manual code entry as fallback.
+5. Integrate scanning into purchase entry:
+   - Existing code → resolve product in active workspace and add/select purchase line.
+   - Unknown code → offer create-product flow and associate the scanned code.
+   - Duplicate/ambiguous or unsupported code → show a clear recoverable message.
+   - Never rely on internet for codes already stored locally.
+6. Build the actual Catalogue and purchase UI before moving to charts.
+7. Add payment/Versement and outstanding-balance UI, then expenses/income and transaction history.
+8. Implement dashboard analytics only after operation data flows are fully usable and tested.
+9. Add backup/restore, localization/RTL, and real-device test coverage.
+10. Update this file, CHANGELOG and relevant decisions at each milestone.
+
+## 8. Working protocol for every future ChatGPT session
+
+At the beginning:
+1. Read this file first.
+2. Check the active branch, PR #1 and latest CI run.
+3. Inspect recent commits and the actual code before proposing changes.
+4. Continue from the first incomplete item in Section 7; do not restart or ask the user to repeat settled requirements.
+
+At the end of each work session:
+1. Commit code and tests on the feature branch only.
+2. Run or inspect CI; record exact run URL, result and commit SHA.
+3. Update this file's verified date, branch commit, CI result, completed work, unresolved issues and next action.
+4. Append a concise entry to `docs/CHANGELOG.md`.
+5. Record material architecture/product decisions in `docs/DECISIONS.md`.
+6. Leave a concise handoff note in the PR description if appropriate.
+7. Never report unverified work as complete.
+
+## 9. How to resume from any chat
+
+The user can simply say: **"Continue Med-Cabine from GitHub."**
+
+The assistant should use this repository's `docs/PROJECT_STATE.md` as the authoritative handoff, verify it against the current branch/PR/CI, and continue. This repository document is the durable project memory; ChatGPT conversation memory is supplementary only.
