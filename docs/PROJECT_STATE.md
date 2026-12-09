@@ -7,7 +7,7 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest verified code checkpoint: `99ab4f89ba222051f8fd09d400f4d2c66320914a` (subsequent commits add project documentation and correct the Android README build requirement).  
+Latest code commit: `94c72a2f999c739b0c3a277613eeb884e460d445` (adds shared product-code policy and unit tests).  
 Latest verified Android CI: Run #87 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48426787633
 
 ## 1. Product mission
@@ -61,7 +61,7 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
   - Offline repository lookup and add/remove operations.
   - Supported format identifiers include EAN-8, EAN-13, UPC-A/E, Code 128/39, ITF, Codabar, QR Code, Data Matrix, PDF417, Aztec and UNKNOWN.
   - Room database schema is version 4; migration 3→4 creates the product-code table and indexes.
-  - **Not yet implemented:** camera scanning, scan-result routing, purchase-form integration and real-device scanner validation.
+  - Shared ProductCodePolicy validates code values and supported format identifiers; focused JVM tests have been added.\n  - **Not yet implemented:** camera scanning, scan-result routing, purchase-form integration and real-device scanner validation.
 
 ## 5. Build and CI baseline
 
@@ -70,7 +70,7 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 - Android compile SDK is configured to API 37.1 because the resolved AndroidX Compose/Core dependencies require it.
 - targetSdk remains 36; minSdk 26.
 - GitHub Actions workflow: `.github/workflows/android.yml`.
-- Latest verified Android CI Run #87: unit tests PASS and debug APK assembly PASS.
+- Latest verified Android CI Run #87 (code checkpoint `99ab4f89...`): unit tests PASS and debug APK assembly PASS. Later documentation and ProductCodePolicy test commits have not yet produced a new visible CI run; verify them before relying on the result.
 - The earlier failure was caused by dependencies requiring API 37.1 while compileSdk was 36; this was corrected.
 - A separate earlier plugin conflict was also corrected. Do not reintroduce the legacy Kotlin Android plugin.
 - Always inspect the actual run and job steps before reporting CI status.
@@ -97,7 +97,7 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 
 1. Inspect the latest branch/PR state and keep CI green.
 2. Add Room migration tests for v1→v2→v3→v4, including foreign keys, indexes and preservation of existing records.
-3. Add focused ProductCodeRepository/DAO tests: lookup, multiple codes for one product, duplicate code rejection in one workspace, same code allowed in a different workspace, wrong-workspace product rejection, removal, normalization and blank/oversized values.
+3. Verify the newly added ProductCodePolicy unit tests in CI, then add focused ProductCodeRepository/DAO tests: lookup, multiple codes for one product, duplicate code rejection in one workspace, same code allowed in a different workspace, wrong-workspace product rejection, removal, normalization and blank/oversized values.
 4. Implement camera scanning using a maintained Android scanning library; support common 1D formats and QR. Request camera permission only when the user invokes scanning. Keep manual code entry as fallback.
 5. Integrate scanning into purchase entry:
    - Existing code → resolve product in active workspace and add/select purchase line.
