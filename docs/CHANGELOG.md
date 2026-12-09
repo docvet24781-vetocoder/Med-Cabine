@@ -1,5 +1,12 @@
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Register schema v5 migration in production app
+- Found during code review that the production `MainActivity` database builder still registered migrations only through v4. Without correction, existing v4 installations would fail when opening the new v5 database.
+- Registered `MIGRATION_4_5` in the production Room builder.
+- Commit: `e0b33312eb5a76e6de385512f2c772fbdc6562cf`.
+- Android CI queued: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48435308246.
+
+
 ## 2026-12-10 — Product-code isolation hardening and instrumentation coverage
 - Upgraded Room schema v4→v5 with a unique parent key on `(workspaceId, id)` and a composite foreign key from `product_codes(workspaceId, productId)` to `products(workspaceId, id)`. Cross-workspace links are now rejected by SQLite even if a caller bypasses repository/DAO validation.
 - Added ProductCodeRepository Android instrumentation tests for multiple codes per product, duplicate code rejection in a workspace, reuse of a code in a different workspace, wrong-workspace rejection, workspace-scoped lookup/removal, normalization, and direct database FK enforcement.
