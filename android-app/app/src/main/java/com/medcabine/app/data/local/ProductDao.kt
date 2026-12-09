@@ -32,6 +32,15 @@ abstract class ProductDao {
     @Query("SELECT * FROM products WHERE id = :productId AND workspaceId = :workspaceId LIMIT 1")
     abstract suspend fun getProduct(workspaceId: String, productId: String): ProductEntity?
 
+    @Query("""
+        SELECT * FROM products
+        WHERE workspaceId = :workspaceId AND isArchived = 0
+          AND lower(name) = lower(:name)
+        ORDER BY name COLLATE NOCASE ASC
+        LIMIT 10
+    """)
+    abstract suspend fun findExactNameMatches(workspaceId: String, name: String): List<ProductEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProduct(product: ProductEntity)
 
