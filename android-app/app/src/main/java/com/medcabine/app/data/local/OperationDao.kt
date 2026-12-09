@@ -1,0 +1,45 @@
+package com.medcabine.app.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface OperationDao {
+    @Query("""
+        SELECT * FROM operations
+        WHERE workspaceId = :workspaceId AND isVoided = 0
+        ORDER BY occurredAt DESC, createdAt DESC
+        LIMIT :limit OFFSET :offset
+    """)
+    fun observePage(workspaceId: String, limit: Int, offset: Int): Flow<List<OperationEntity>>
+
+    @Query("""
+        SELECT COALESCE(SUM(amountMinor), 0) FROM operations
+        WHERE workspaceId = :workspaceId AND operationType = :operationType
+          AND isVoided = 0 AND occurredAt >= :fromInclusive AND occurredAt < :toExclusive
+    """)
+    fun observeTotal(
+        workspaceId: String,
+        operationType: String,
+        fromInclusive: Long,
+        toExclusive: Long
+    ): Flow<Long>
+
+    @Query("SELECT * FROM operations WHERE id = :id AND workspaceId = :workspaceId LIMIT 1")
+    suspend fun getById(workspaceId: String, id: String): OperationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(operation: OperationEntity)
+
+    @Query("""
+        SELECT COALESCE(SUM(amountMinor), 0) FROM payment_allocations
+        WHERE purchaseOperationId = :purchaseOperationId
+    """)
+    suspend fun allocatedAmount(purchaseOperationId: String): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllocation(allocation: PaymentAllocationEntity)
+}
