@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
             MedCabineDatabase::class.java,
             "med-cabine.db"
         )
-            .addMigrations(MedCabineDatabase.MIGRATION_1_2, MedCabineDatabase.MIGRATION_2_3)
+            .addMigrations(MedCabineDatabase.MIGRATION_1_2, MedCabineDatabase.MIGRATION_2_3, MedCabineDatabase.MIGRATION_3_4)
             .build()
     }
 
