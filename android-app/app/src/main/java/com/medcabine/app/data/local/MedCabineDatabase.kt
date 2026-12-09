@@ -11,7 +11,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProductEntity::class,
         PriceHistoryEntity::class,
         OperationEntity::class,
-        PaymentAllocationEntity::class
+        PaymentAllocationEntity::class,
+        PurchaseLineEntity::class
     ],
     version = 3,
     exportSchema = true
@@ -83,6 +84,14 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_operations_workspaceId_operationType_occurredAt ON operations(workspaceId, operationType, occurredAt)")
 
                 db.execSQL("""
+                    INSERT INTO operations (id, workspaceId, operationType, amountMinor, occurredAt, createdAt, note, isVoided)
+                    SELECT purchaseOperationId, workspaceId, 'PURCHASE', 0, MIN(purchaseAt), MIN(recordedAt),
+                           'Migrated price history; original purchase total unavailable', 0
+                    FROM price_history
+                    GROUP BY purchaseOperationId, workspaceId
+                """.trimIndent())
+
+                db.execSQL("""
                     CREATE TABLE IF NOT EXISTS payment_allocations (
                         id TEXT NOT NULL PRIMARY KEY,
                         paymentOperationId TEXT NOT NULL,
@@ -96,6 +105,23 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 """.trimIndent())
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_allocations_paymentOperationId ON payment_allocations(paymentOperationId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_allocations_purchaseOperationId ON payment_allocations(purchaseOperationId)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS purchase_lines (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        operationId TEXT NOT NULL,
+                        productId TEXT NOT NULL,
+                        quantityMilli INTEGER NOT NULL,
+                        unitPriceMinor INTEGER NOT NULL,
+                        lineTotalMinor INTEGER NOT NULL,
+                        FOREIGN KEY(operationId) REFERENCES operations(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(productId) REFERENCES products(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_lines_operationId ON purchase_lines(operationId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_lines_productId ON purchase_lines(productId)")
 
                 db.execSQL("""
                     CREATE TABLE price_history_new (
