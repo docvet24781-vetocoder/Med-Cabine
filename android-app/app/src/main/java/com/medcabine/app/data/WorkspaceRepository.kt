@@ -19,6 +19,7 @@ class WorkspaceRepository(
             name = name,
             iconKey = "wallet",
             colorKey = "emerald",
+            currencyCode = "DZD",
             createdAt = timestamp,
             updatedAt = timestamp
         )
