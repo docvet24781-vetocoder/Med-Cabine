@@ -1,0 +1,38 @@
+package com.medcabine.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.lifecycle.ViewModelProvider
+import androidx.room.Room
+import com.medcabine.app.data.WorkspaceRepository
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.ui.MedCabineApp
+import com.medcabine.app.ui.WorkspaceViewModel
+import com.medcabine.app.ui.WorkspaceViewModelFactory
+import com.medcabine.app.ui.theme.MedCabineTheme
+
+class MainActivity : ComponentActivity() {
+    private val database by lazy {
+        Room.databaseBuilder(
+            applicationContext,
+            MedCabineDatabase::class.java,
+            "med-cabine.db"
+        ).build()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val repository = WorkspaceRepository(database.workspaceDao())
+        val viewModel = ViewModelProvider(
+            this,
+            WorkspaceViewModelFactory(repository)
+        )[WorkspaceViewModel::class.java]
+
+        setContent {
+            MedCabineTheme {
+                MedCabineApp(viewModel = viewModel)
+            }
+        }
+    }
+}
