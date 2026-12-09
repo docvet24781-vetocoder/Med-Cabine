@@ -7,8 +7,8 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest implementation/CI commit: `66b97eef464197e4fdda15c11518c79ed1c79f7d` (adds Room migration instrumentation coverage and emulator CI). Latest continuity-documentation commit: `b82f9c3ecbdd847e9c0e6dad9dedbe21b62881a4`.  
-Latest verified Android CI: Run #109 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635 (commit `fdebd64...`; includes ProductCodePolicy unit tests). Current migration-test validation: Run #113 — IN PROGRESS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48432052815 (commit `66b97eef...`).
+Latest implementation/CI commit: `bf8a72390ac29f30c25ab861fbdcab1763f41775` (Room schema v5 composite workspace FK, repository instrumentation tests, API 35 emulator configuration and pre-emulator test compilation).  
+Latest confirmed Android baseline: Run #109 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635. Migration run #113 FAILED before tests because the emulator never appeared (`Timeout waiting for emulator to boot`), not because a migration assertion failed. Emulator was reconfigured to API 35 + SwiftShader. Current Android validation for commit `bf8a723...`: Run #122 queued at https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48435088706; do not claim new tests passed until completed.
 
 ## 1. Product mission
 
@@ -60,8 +60,9 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
   - DAO lookup and assignment validation.
   - Offline repository lookup and add/remove operations.
   - Supported format identifiers include EAN-8, EAN-13, UPC-A/E, Code 128/39, ITF, Codabar, QR Code, Data Matrix, PDF417, Aztec and UNKNOWN.
-  - Room database schema is version 4; migration 3→4 creates the product-code table and indexes.
+  - Room database schema is version 5; migration 3→4 creates product-code table and indexes, and migration 4→5 adds a composite `(workspaceId, id)` product key plus a composite product-code FK so SQLite itself rejects cross-workspace links.
   - Shared ProductCodePolicy validates code values and supported format identifiers; focused JVM tests have been added.
+  - Android instrumentation tests cover multiple codes per product, duplicate rejection per workspace, same code across workspaces, workspace validation, scoped deletion and direct database-level rejection of cross-workspace links.
   - **Not yet implemented:** camera scanning, scan-result routing, purchase-form integration and real-device scanner validation.
 
 ## 5. Build and CI baseline
@@ -71,8 +72,10 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 - Android compile SDK is configured to API 37.1 because the resolved AndroidX Compose/Core dependencies require it.
 - targetSdk remains 36; minSdk 26.
 - GitHub Actions workflow: `.github/workflows/android.yml`.
-- Latest verified Android CI Run #109 (commit `fdebd64...`): unit tests PASS and debug APK assembly PASS; this includes the ProductCodePolicy tests.
-- Added Room migration instrumentation tests for v1→v4 and v2→v4 legacy-price preservation. Emulator execution is newly wired into CI; Run #113 is currently in progress. Do not mark migration tests passed until the emulator step completes.
+- Latest verified baseline Run #109 (commit `fdebd64...`): unit tests PASS and debug APK assembly PASS; includes ProductCodePolicy tests.
+- Run #113 failed because the hosted Android emulator did not boot / was not discoverable (`emulator-5554 not found`), before `connectedDebugAndroidTest` executed. This is an environment failure, not a migration-test assertion failure.
+- Updated emulator to API 35 with SwiftShader and no-window options; added a separate `compileDebugAndroidTestKotlin` step so instrumentation source compilation is validated before emulator boot.
+- Room migration instrumentation tests cover v1→v5 and v2→v5; ProductCodeRepository instrumentation tests added. These are NOT yet verified green.
 - The earlier failure was caused by dependencies requiring API 37.1 while compileSdk was 36; this was corrected.
 - A separate earlier plugin conflict was also corrected. Do not reintroduce the legacy Kotlin Android plugin.
 - Always inspect the actual run and job steps before reporting CI status.
@@ -88,8 +91,9 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 - Barcode/QR camera scanning and purchase workflow integration.
 - Dashboard summaries, monthly trends and charts.
 - Backup/restore and recovery validation.
-- Room migration/integration tests: v1→v4 and v2→v4 instrumentation coverage has been added; CI/emulator verification is pending.
-- Stronger database-level workspace integrity for related records where appropriate.
+- Room migration/integration tests: v1→v5 and v2→v5 instrumentation coverage added; emulator execution pending.
+- ProductCodeRepository instrumentation suite added; compile/emulator verification pending.
+- Extend composite workspace foreign-key protection to other related tables such as purchase lines and price history where appropriate; product-code relationship is now protected at SQLite level.
 - Arabic/French localization and RTL verification.
 - Real Android device testing, camera permission testing and scanner behavior.
 - Accessibility, usability and performance checks.
@@ -105,9 +109,9 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 
 ## 8. Immediate next actions — execute in this order
 
-1. Verify Run #113 completes successfully, including the Android Emulator migration tests; diagnose and fix any failures before adding more features.
-2. Add focused ProductCodeRepository/DAO tests: lookup, multiple codes for one product, duplicate code rejection in one workspace, same code allowed in a different workspace, wrong-workspace product rejection, removal, normalization and blank/oversized values.
-4. Implement camera scanning using a maintained Android scanning library; support common 1D formats and QR. Request camera permission only when the user invokes scanning. Keep manual code entry as fallback.
+1. Verify latest Android CI after commit `bf8a723...`: test compilation, Room migration instrumentation and ProductCodeRepository instrumentation. Diagnose and fix all failures.
+2. If emulator boot remains unreliable, move instrumentation execution to a stable supported runner configuration rather than treating the job as passed.
+3. Implement camera scanning using a maintained Android scanning library; support common 1D formats and QR. Request camera permission only when the user invokes scanning. Keep manual code entry as fallback.
 5. Integrate scanning into purchase entry:
    - Existing code → resolve product in active workspace and add/select purchase line.
    - Unknown code → offer create-product flow and associate the scanned code.
