@@ -1,4 +1,4 @@
-name: Android quality
+name: Android quality checks
 
 on:
   push:
