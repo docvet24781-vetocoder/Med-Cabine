@@ -6,13 +6,20 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [WorkspaceEntity::class, ProductEntity::class, PriceHistoryEntity::class],
-    version = 2,
+    entities = [
+        WorkspaceEntity::class,
+        ProductEntity::class,
+        PriceHistoryEntity::class,
+        OperationEntity::class,
+        PaymentAllocationEntity::class
+    ],
+    version = 3,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
     abstract fun workspaceDao(): WorkspaceDao
     abstract fun productDao(): ProductDao
+    abstract fun operationDao(): OperationDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -50,6 +57,70 @@ abstract class MedCabineDatabase : RoomDatabase() {
                             ON UPDATE NO ACTION ON DELETE CASCADE
                     )
                 """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_workspaceId_productId_purchaseAt ON price_history(workspaceId, productId, purchaseAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_productId ON price_history(productId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_price_history_purchaseOperationId_productId ON price_history(purchaseOperationId, productId)")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS operations (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        operationType TEXT NOT NULL,
+                        amountMinor INTEGER NOT NULL,
+                        occurredAt INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        note TEXT,
+                        isVoided INTEGER NOT NULL,
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_operations_workspaceId_occurredAt ON operations(workspaceId, occurredAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_operations_workspaceId_operationType_occurredAt ON operations(workspaceId, operationType, occurredAt)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS payment_allocations (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        paymentOperationId TEXT NOT NULL,
+                        purchaseOperationId TEXT NOT NULL,
+                        amountMinor INTEGER NOT NULL,
+                        FOREIGN KEY(paymentOperationId) REFERENCES operations(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(purchaseOperationId) REFERENCES operations(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_allocations_paymentOperationId ON payment_allocations(paymentOperationId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_allocations_purchaseOperationId ON payment_allocations(purchaseOperationId)")
+
+                db.execSQL("""
+                    CREATE TABLE price_history_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        productId TEXT NOT NULL,
+                        purchaseOperationId TEXT NOT NULL,
+                        priceMinor INTEGER NOT NULL,
+                        purchaseAt INTEGER NOT NULL,
+                        recordedAt INTEGER NOT NULL,
+                        FOREIGN KEY(productId) REFERENCES products(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(purchaseOperationId) REFERENCES operations(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO price_history_new
+                    SELECT id, workspaceId, productId, purchaseOperationId, priceMinor, purchaseAt, recordedAt
+                    FROM price_history
+                """.trimIndent())
+                db.execSQL("DROP TABLE price_history")
+                db.execSQL("ALTER TABLE price_history_new RENAME TO price_history")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_workspaceId_productId_purchaseAt ON price_history(workspaceId, productId, purchaseAt)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_productId ON price_history(productId)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_price_history_purchaseOperationId_productId ON price_history(purchaseOperationId, productId)")
