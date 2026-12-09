@@ -1,0 +1,204 @@
+package com.medcabine.app.data
+
+import androidx.room.withTransaction
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.OperationDao
+import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.PaymentAllocationEntity
+import com.medcabine.app.data.local.ProductDao
+import com.medcabine.app.data.local.PurchaseLineEntity
+import kotlinx.coroutines.flow.Flow
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.UUID
+
+data class PurchaseLineDraft(
+    val productId: String,
+    val quantityMilli: Long,
+    val unitPriceMinor: Long
+)
+
+class OperationRepository(
+    private val database: MedCabineDatabase,
+    private val operationDao: OperationDao,
+    private val productDao: ProductDao,
+    private val now: () -> Long = System::currentTimeMillis
+) {
+    fun observeOperations(
+        workspaceId: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): Flow<List<OperationEntity>> {
+        require(workspaceId.isNotBlank())
+        require(limit in 1..200)
+        require(offset >= 0)
+        return operationDao.observePage(workspaceId, limit, offset)
+    }
+
+    fun observeTotal(
+        workspaceId: String,
+        type: OperationType,
+        fromInclusive: Long,
+        toExclusive: Long
+    ): Flow<Long> {
+        require(workspaceId.isNotBlank())
+        require(toExclusive >= fromInclusive)
+        return operationDao.observeTotal(
+            workspaceId,
+            type.name,
+            fromInclusive,
+            toExclusive
+        )
+    }
+
+    suspend fun recordPurchase(
+        workspaceId: String,
+        lines: List<PurchaseLineDraft>,
+        occurredAt: Long = now(),
+        note: String? = null
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(lines.isNotEmpty()) { "A purchase must contain at least one product." }
+        require(lines.map { it.productId }.distinct().size == lines.size) {
+            "A product can appear only once in a purchase. Combine its quantity instead."
+        }
+        lines.forEach {
+            require(it.productId.isNotBlank()) { "Product is required." }
+            require(it.quantityMilli > 0) { "Quantity must be greater than zero." }
+            require(it.unitPriceMinor >= 0) { "Unit price cannot be negative." }
+        }
+
+        return database.withTransaction {
+            val timestamp = now()
+            val preparedLines = lines.map { draft ->
+                val product = productDao.getProduct(workspaceId, draft.productId)
+                    ?: throw IllegalArgumentException("A selected product does not belong to this workspace.")
+                require(!product.isArchived) { "Archived products cannot be used in new purchases." }
+                val lineTotal = calculateLineTotal(draft.quantityMilli, draft.unitPriceMinor)
+                PurchaseLineEntity(
+                    id = UUID.randomUUID().toString(),
+                    operationId = "",
+                    productId = product.id,
+                    quantityMilli = draft.quantityMilli,
+                    unitPriceMinor = draft.unitPriceMinor,
+                    lineTotalMinor = lineTotal
+                )
+            }
+            val total = preparedLines.fold(0L) { sum, line -> Math.addExact(sum, line.lineTotalMinor) }
+            val operationId = UUID.randomUUID().toString()
+            val operation = OperationEntity(
+                id = operationId,
+                workspaceId = workspaceId,
+                operationType = OperationType.PURCHASE.name,
+                amountMinor = total,
+                occurredAt = occurredAt,
+                createdAt = timestamp,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }
+            )
+            operationDao.insert(operation)
+            operationDao.insertPurchaseLines(
+                preparedLines.map { it.copy(operationId = operationId) }
+            )
+            preparedLines.forEach { line ->
+                productDao.recordPurchasePrice(
+                    workspaceId = workspaceId,
+                    productId = line.productId,
+                    purchaseOperationId = operationId,
+                    priceMinor = line.unitPriceMinor,
+                    purchaseAt = occurredAt
+                )
+            }
+            operation
+        }
+    }
+
+    suspend fun recordExpense(
+        workspaceId: String,
+        amountMinor: Long,
+        occurredAt: Long = now(),
+        note: String? = null
+    ): OperationEntity = recordSimple(
+        workspaceId, OperationType.EXPENSE, amountMinor, occurredAt, note
+    )
+
+    suspend fun recordIncome(
+        workspaceId: String,
+        amountMinor: Long,
+        occurredAt: Long = now(),
+        note: String? = null
+    ): OperationEntity = recordSimple(
+        workspaceId, OperationType.INCOME, amountMinor, occurredAt, note
+    )
+
+    suspend fun recordPayment(
+        workspaceId: String,
+        purchaseOperationId: String,
+        amountMinor: Long,
+        occurredAt: Long = now(),
+        note: String? = null
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(amountMinor > 0) { "Payment must be greater than zero." }
+        require(purchaseOperationId.isNotBlank()) { "Purchase is required." }
+
+        return database.withTransaction {
+            val purchase = operationDao.getById(workspaceId, purchaseOperationId)
+                ?: throw IllegalArgumentException("Purchase was not found in this workspace.")
+            require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
+                "Payments can only be allocated to a valid purchase."
+            }
+            val alreadyPaid = operationDao.allocatedAmount(purchaseOperationId)
+            val outstanding = purchase.amountMinor - alreadyPaid
+            require(amountMinor <= outstanding) { "Payment exceeds the outstanding purchase balance." }
+
+            val timestamp = now()
+            val payment = OperationEntity(
+                id = UUID.randomUUID().toString(),
+                workspaceId = workspaceId,
+                operationType = OperationType.PAYMENT.name,
+                amountMinor = amountMinor,
+                occurredAt = occurredAt,
+                createdAt = timestamp,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }
+            )
+            operationDao.insert(payment)
+            operationDao.insertAllocation(
+                PaymentAllocationEntity(
+                    id = UUID.randomUUID().toString(),
+                    paymentOperationId = payment.id,
+                    purchaseOperationId = purchaseOperationId,
+                    amountMinor = amountMinor
+                )
+            )
+            payment
+        }
+    }
+
+    private suspend fun recordSimple(
+        workspaceId: String,
+        type: OperationType,
+        amountMinor: Long,
+        occurredAt: Long,
+        note: String?
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(amountMinor > 0) { "Amount must be greater than zero." }
+        val operation = OperationEntity(
+            id = UUID.randomUUID().toString(),
+            workspaceId = workspaceId,
+            operationType = type.name,
+            amountMinor = amountMinor,
+            occurredAt = occurredAt,
+            createdAt = now(),
+            note = note?.trim()?.takeIf { it.isNotEmpty() }
+        )
+        operationDao.insert(operation)
+        return operation
+    }
+
+    private fun calculateLineTotal(quantityMilli: Long, unitPriceMinor: Long): Long =
+        BigDecimal.valueOf(quantityMilli)
+            .multiply(BigDecimal.valueOf(unitPriceMinor))
+            .divide(BigDecimal.valueOf(1_000L), 0, RoundingMode.HALF_UP)
+            .longValueExact()
+}
