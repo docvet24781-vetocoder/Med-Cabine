@@ -18,7 +18,9 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             MedCabineDatabase::class.java,
             "med-cabine.db"
-        ).build()
+        )
+            .addMigrations(MedCabineDatabase.MIGRATION_1_2)
+            .build()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
