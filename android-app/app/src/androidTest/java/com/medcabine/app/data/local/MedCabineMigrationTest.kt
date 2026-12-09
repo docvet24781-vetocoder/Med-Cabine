@@ -28,7 +28,7 @@ class MedCabineMigrationTest {
     }
 
     @Test
-    fun migratesVersion1ThroughVersion4AndPreservesWorkspace() {
+    fun migratesVersion1ThroughVersion5AndPreservesWorkspace() {
         val name = newDatabaseName()
         createVersion1Database(name)
 
