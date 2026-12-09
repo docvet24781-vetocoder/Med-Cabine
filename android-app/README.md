@@ -8,6 +8,7 @@ Native Android application for independent financial workspaces and day-to-day t
 - Room / SQLite local persistence with explicit migrations.
 - Independent workspaces with isolated data ownership.
 - Workspace-scoped product catalog and immutable purchase-price history.
+- Workspace-scoped product identifiers supporting multiple Barcode / QR Code values per product, with unique-code enforcement and a Room v3→v4 migration.
 - Purchase records with multiple product lines and exact integer-based money calculations.
 - Expense and income records.
 - Payment allocations against an existing purchase; payments are kept separate from purchase totals.
