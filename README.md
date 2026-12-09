@@ -15,6 +15,12 @@ The primary application project is in [android-app](android-app/).
 
 See [Android project instructions](android-app/README.md).
 
+## Project continuity and engineering log
+
+- [Canonical project state and next steps](docs/PROJECT_STATE.md) — read this first when resuming work in a new chat.
+- [Architecture and product decisions](docs/DECISIONS.md).
+- [Development changelog](docs/CHANGELOG.md).
+
 ## Legacy workbook prototype
 
 The Python workbook generator at the repository root is retained as a reference for some business rules only. It is not the Android application's database and is not used to seed or import application data.
