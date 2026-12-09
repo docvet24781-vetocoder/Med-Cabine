@@ -8,8 +8,6 @@ import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.PurchaseLineEntity
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.util.UUID
 
 data class PurchaseLineDraft(
@@ -74,7 +72,7 @@ class OperationRepository(
                 val product = productDao.getProduct(workspaceId, draft.productId)
                     ?: throw IllegalArgumentException("A selected product does not belong to this workspace.")
                 require(!product.isArchived) { "Archived products cannot be used in new purchases." }
-                val lineTotal = calculateLineTotal(draft.quantityMilli, draft.unitPriceMinor)
+                val lineTotal = PurchaseMath.calculateLineTotal(draft.quantityMilli, draft.unitPriceMinor)
                 PurchaseLineEntity(
                     id = UUID.randomUUID().toString(),
                     operationId = "",
@@ -196,9 +194,4 @@ class OperationRepository(
         return operation
     }
 
-    private fun calculateLineTotal(quantityMilli: Long, unitPriceMinor: Long): Long =
-        BigDecimal.valueOf(quantityMilli)
-            .multiply(BigDecimal.valueOf(unitPriceMinor))
-            .divide(BigDecimal.valueOf(1_000L), 0, RoundingMode.HALF_UP)
-            .longValueExact()
 }
