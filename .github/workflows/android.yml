@@ -39,7 +39,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-37" \
+            "platforms;android-36" \
             "platform-tools" \
             "build-tools;36.0.0"
 
