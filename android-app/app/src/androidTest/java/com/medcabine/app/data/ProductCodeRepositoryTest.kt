@@ -1,0 +1,169 @@
+package com.medcabine.app.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.ProductCodeRepository
+import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ProductCodeRepositoryTest {
+    private val database = Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext(),
+        MedCabineDatabase::class.java
+    ).allowMainThreadQueries().build()
+
+    private val repository = ProductCodeRepository(database.productCodeDao()) { FIXED_TIME }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    @Test
+    fun supportsMultipleCodesForOneProductAndResolvesEachCode() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+
+        val ean = repository.addCode("w1", "p1", " 0012345678905 ", "ean_13")
+        val qr = repository.addCode("w1", "p1", "https://example.invalid/item/1", "qr_code")
+
+        assertEquals("0012345678905", ean.value)
+        assertEquals("EAN_13", ean.format)
+        assertEquals(FIXED_TIME, ean.createdAt)
+        assertEquals(ean.id, repository.findProductByCode("w1", "0012345678905")?.id)
+        assertEquals(qr.id, repository.findProductByCode("w1", "https://example.invalid/item/1")?.id)
+        assertEquals(2, repository.observeCodes("w1", "p1").first().size)
+    }
+
+    @Test
+    fun sameCodeCannotBeAssignedTwiceInsideOneWorkspace() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        seedProduct("w1", "p2")
+        repository.addCode("w1", "p1", "1234567890123", "EAN_13")
+
+        val error = runCatching {
+            repository.addCode("w1", "p2", "1234567890123", "EAN_13")
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(error is IllegalArgumentException || error is android.database.sqlite.SQLiteConstraintException)
+        assertNull(repository.findProductByCode("w1", "1234567890123").let { code ->
+            if (code?.productId == "p2") code else null
+        })
+        assertEquals(1, repository.observeCodes("w1", "p1").first().size)
+        assertTrue(repository.observeCodes("w1", "p2").first().isEmpty())
+    }
+
+    @Test
+    fun sameCodeCanExistInDifferentWorkspaces() = runBlocking {
+        seedWorkspace("w1")
+        seedWorkspace("w2")
+        seedProduct("w1", "p1")
+        seedProduct("w2", "p2")
+
+        val first = repository.addCode("w1", "p1", "shared-code", "CODE_128")
+        val second = repository.addCode("w2", "p2", "shared-code", "CODE_128")
+
+        assertEquals("p1", repository.findProductByCode("w1", "shared-code")?.productId)
+        assertEquals("p2", repository.findProductByCode("w2", "shared-code")?.productId)
+        assertTrue(first.id != second.id)
+    }
+
+    @Test
+    fun rejectsProductFromAnotherWorkspaceWithoutWritingCode() = runBlocking {
+        seedWorkspace("w1")
+        seedWorkspace("w2")
+        seedProduct("w2", "p2")
+
+        val error = runCatching {
+            repository.addCode("w1", "p2", "wrong-workspace", "QR_CODE")
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertNull(repository.findProductByCode("w1", "wrong-workspace"))
+        assertTrue(repository.observeCodes("w2", "p2").first().isEmpty())
+    }
+
+    @Test
+    fun removeIsWorkspaceScopedAndReportsWhetherAnythingWasDeleted() = runBlocking {
+        seedWorkspace("w1")
+        seedWorkspace("w2")
+        seedProduct("w1", "p1")
+        seedProduct("w2", "p2")
+        val code = repository.addCode("w1", "p1", "remove-me", "QR_CODE")
+
+        assertFalse(repository.removeCode("w2", code.id))
+        assertNotNull(repository.findProductByCode("w1", "remove-me"))
+        assertTrue(repository.removeCode("w1", code.id))
+        assertFalse(repository.removeCode("w1", code.id))
+        assertNull(repository.findProductByCode("w1", "remove-me"))
+    }
+
+    @Test
+    fun lookupIsWorkspaceScopedAndNormalizesInput() = runBlocking {
+        seedWorkspace("w1")
+        seedWorkspace("w2")
+        seedProduct("w1", "p1")
+        repository.addCode("w1", "p1", "  000123  ", "EAN_8")
+
+        assertEquals("000123", repository.findProductByCode("w1", " 000123 ")?.value)
+        assertNull(repository.findProductByCode("w2", "000123"))
+    }
+
+    @Test
+    fun rejectsBlankWorkspaceAndProductIdentifiers() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+
+        assertTrue(runCatching { repository.findProductByCode(" ", "123") }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { repository.addCode("w1", " ", "123", "QR_CODE") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    private suspend fun seedWorkspace(id: String) {
+        database.workspaceDao().insert(
+            WorkspaceEntity(
+                id = id,
+                name = "Workspace $id",
+                iconKey = "wallet",
+                colorKey = "green",
+                currencyCode = "DZD",
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+        )
+    }
+
+    private suspend fun seedProduct(workspaceId: String, productId: String) {
+        database.productDao().insertProduct(
+            ProductEntity(
+                id = productId,
+                workspaceId = workspaceId,
+                name = "Product $productId",
+                internalCode = null,
+                unit = "piece",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+        )
+    }
+
+    private companion object {
+        const val FIXED_TIME = 1_800_000_000_000L
+    }
+}
