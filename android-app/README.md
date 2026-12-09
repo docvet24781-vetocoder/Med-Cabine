@@ -2,26 +2,37 @@
 
 Native Android application for independent financial workspaces and day-to-day transaction tracking.
 
-## Current foundation
+## Implemented foundation
 
 - Kotlin, Jetpack Compose and Material 3.
-- Room / SQLite local persistence.
-- Independent workspaces; each workspace will own its catalog, transactions, categories and analytics.
-- No sign-in, people directory, cloud backend or device synchronization in the first release.
-- Future desktop and multi-device support is deferred; stable IDs and workspace ownership are included in the data design from the start.
-- New installation starts with an empty database. No HMiDAT data, sample products, imported prices or demo transactions are bundled.
+- Room / SQLite local persistence with explicit migrations.
+- Independent workspaces with isolated data ownership.
+- Workspace-scoped product catalog and immutable purchase-price history.
+- Purchase records with multiple product lines and exact integer-based money calculations.
+- Expense and income records.
+- Payment allocations against an existing purchase; payments are kept separate from purchase totals.
+- Indexed, bounded operation queries (no artificial 10,000-row cap).
+- Empty first-run database: no sample workspace, demo products, prices, transactions or HMiDAT imports.
+
+## First-release boundaries
+
+- Offline-first; no sign-in, contact directory, cloud backend or device synchronization.
+- Desktop and second-device synchronization are deferred.
+- Backup / restore, full transaction UI, catalog UI, charts and device-level validation remain required before production release.
 
 ## Build
 
-The project uses Gradle 9.6.0 and JDK 17. Open the android-app directory in Android Studio.
+Requires JDK 17 and Android SDK Platform 37.
 
-    gradle -p android-app :app:testDebugUnitTest :app:assembleDebug
+    gradle -p android-app :app:testDebugUnitTest
+    gradle -p android-app :app:assembleDebug
 
 ## Data principles
 
-- No artificial row-count cap is imposed on workspaces, products or transactions.
-- Actual capacity is bounded by device storage and SQLite / device performance; large histories will use indexed queries and paging.
-- Each business record belongs to one workspace. Cross-workspace reporting is read-only and opt-in.
-- Transaction timestamps are stored as immutable epoch values; the UI displays local device time.
-- Money will be stored as integer minor units, never floating-point values.
-- Historical purchase prices are preserved. A product's current reference price is derived from its latest valid purchase.
+- Every business record is scoped to a workspace.
+- No artificial row-count limit is imposed; practical capacity depends on device storage and performance.
+- Money is persisted as integer minor units; binary floating-point is not used for financial values.
+- Quantity is persisted in thousandths to avoid floating-point drift.
+- A purchase's recorded price is preserved in history. The catalog's suggested price changes only when a newer purchase is committed.
+- Occurrence time and record-creation time are stored separately.
+- Large operation histories are retrieved in bounded pages.
