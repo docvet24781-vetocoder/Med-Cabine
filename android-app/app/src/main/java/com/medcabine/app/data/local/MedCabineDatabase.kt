@@ -52,7 +52,7 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 """.trimIndent())
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_workspaceId_productId_purchaseAt ON price_history(workspaceId, productId, purchaseAt)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_productId ON price_history(productId)")
-                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_price_history_purchaseOperationId ON price_history(purchaseOperationId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_price_history_purchaseOperationId_productId ON price_history(purchaseOperationId, productId)")
             }
         }
     }
