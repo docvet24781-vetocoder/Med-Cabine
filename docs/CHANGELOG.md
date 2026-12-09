@@ -1,11 +1,20 @@
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Room migration instrumentation coverage
+- Added Android instrumentation tests that upgrade a version-1 database through v4 and verify workspace preservation, schema creation, indexes and foreign-key integrity.
+- Added a version-2 fixture with existing product and price-history records; verifies the price-history data survives v2→v3→v4 and that migration creates an explicit legacy PURCHASE operation with amount zero because the original purchase total cannot be reconstructed.
+- Added emulator-backed `connectedDebugAndroidTest` to `.github/workflows/android.yml` using Android API 36.
+- Test commit: `ccb18ba43d709a71d0817e09878a633cb9f270ee`.
+- CI workflow commit: `66b97eef464197e4fdda15c11518c79ed1c79f7d`.
+- Current Android CI Run #113 is in progress; do not treat emulator tests as passed until its result is confirmed: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48432052815.
+
+
 ## 2026-12-10 — Barcode validation policy and tests
 - Extracted pure `ProductCodePolicy` for safe code-value trimming/length validation and supported format normalization.
 - Updated `ProductCodeRepository` to use the shared policy.
 - Added five JVM unit tests for whitespace, blank values, maximum length, format normalization and unsupported formats.
 - Commit containing the test addition: `94c72a2f999c739b0c3a277613eeb884e460d445`.
-- **Verification pending:** no CI run was returned for this latest test commit at the time of this update. Do not mark the new tests as passing until a run confirms it.
+- Verified by Android CI Run #109 (commit `fdebd64cb71fa2be9b235641f0073db86a3ce6e0`): unit tests PASS and debug APK assembly PASS. https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635
 
 
 ## 2026-12-10 — Permanent cross-chat project memory

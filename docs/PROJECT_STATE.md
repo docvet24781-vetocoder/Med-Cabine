@@ -7,8 +7,8 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest code commit: `94c72a2f999c739b0c3a277613eeb884e460d445` (adds shared product-code policy and unit tests).  
-Latest verified Android CI: Run #87 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48426787633
+Latest branch commit: `66b97eef464197e4fdda15c11518c79ed1c79f7d` (adds Room migration instrumentation coverage and emulator CI).  
+Latest verified Android CI: Run #109 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635 (commit `fdebd64...`; includes ProductCodePolicy unit tests). Current migration-test validation: Run #113 — IN PROGRESS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48432052815 (commit `66b97eef...`).
 
 ## 1. Product mission
 
@@ -61,7 +61,8 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
   - Offline repository lookup and add/remove operations.
   - Supported format identifiers include EAN-8, EAN-13, UPC-A/E, Code 128/39, ITF, Codabar, QR Code, Data Matrix, PDF417, Aztec and UNKNOWN.
   - Room database schema is version 4; migration 3→4 creates the product-code table and indexes.
-  - Shared ProductCodePolicy validates code values and supported format identifiers; focused JVM tests have been added.\n  - **Not yet implemented:** camera scanning, scan-result routing, purchase-form integration and real-device scanner validation.
+  - Shared ProductCodePolicy validates code values and supported format identifiers; focused JVM tests have been added.
+  - **Not yet implemented:** camera scanning, scan-result routing, purchase-form integration and real-device scanner validation.
 
 ## 5. Build and CI baseline
 
@@ -70,7 +71,8 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 - Android compile SDK is configured to API 37.1 because the resolved AndroidX Compose/Core dependencies require it.
 - targetSdk remains 36; minSdk 26.
 - GitHub Actions workflow: `.github/workflows/android.yml`.
-- Latest verified Android CI Run #87 (code checkpoint `99ab4f89...`): unit tests PASS and debug APK assembly PASS. Later documentation and ProductCodePolicy test commits have not yet produced a new visible CI run; verify them before relying on the result.
+- Latest verified Android CI Run #109 (commit `fdebd64...`): unit tests PASS and debug APK assembly PASS; this includes the ProductCodePolicy tests.
+- Added Room migration instrumentation tests for v1→v4 and v2→v4 legacy-price preservation. Emulator execution is newly wired into CI; Run #113 is currently in progress. Do not mark migration tests passed until the emulator step completes.
 - The earlier failure was caused by dependencies requiring API 37.1 while compileSdk was 36; this was corrected.
 - A separate earlier plugin conflict was also corrected. Do not reintroduce the legacy Kotlin Android plugin.
 - Always inspect the actual run and job steps before reporting CI status.
@@ -86,18 +88,25 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 - Barcode/QR camera scanning and purchase workflow integration.
 - Dashboard summaries, monthly trends and charts.
 - Backup/restore and recovery validation.
-- Room migration/integration tests covering all supported schema upgrades and data preservation.
+- Room migration/integration tests: v1→v4 and v2→v4 instrumentation coverage has been added; CI/emulator verification is pending.
 - Stronger database-level workspace integrity for related records where appropriate.
 - Arabic/French localization and RTL verification.
 - Real Android device testing, camera permission testing and scanner behavior.
 - Accessibility, usability and performance checks.
 - Release APK delivery and installation validation.
 
-## 7. Central continuity system established\n\n- `docs/PROJECT_STATE.md` is the canonical handoff and must be read first in every new chat.\n- `docs/DECISIONS.md` records accepted architecture/product decisions.\n- `docs/CHANGELOG.md` records dated engineering progress and CI evidence.\n- Root README links to all three documents.\n- Keep these files synchronized with actual code and CI; the repository is authoritative, chat memory is supplementary.\n\n## 8. Immediate next actions — execute in this order
+## 7. Central continuity system established
 
-1. Inspect the latest branch/PR state and keep CI green.
-2. Add Room migration tests for v1→v2→v3→v4, including foreign keys, indexes and preservation of existing records.
-3. Verify the newly added ProductCodePolicy unit tests in CI, then add focused ProductCodeRepository/DAO tests: lookup, multiple codes for one product, duplicate code rejection in one workspace, same code allowed in a different workspace, wrong-workspace product rejection, removal, normalization and blank/oversized values.
+- `docs/PROJECT_STATE.md` is the canonical handoff and must be read first in every new chat.
+- `docs/DECISIONS.md` records accepted architecture/product decisions.
+- `docs/CHANGELOG.md` records dated engineering progress and CI evidence.
+- Root README links to all three documents.
+- Keep these files synchronized with actual code and CI; the repository is authoritative, chat memory is supplementary.
+
+## 8. Immediate next actions — execute in this order
+
+1. Verify Run #113 completes successfully, including the Android Emulator migration tests; diagnose and fix any failures before adding more features.
+2. Add focused ProductCodeRepository/DAO tests: lookup, multiple codes for one product, duplicate code rejection in one workspace, same code allowed in a different workspace, wrong-workspace product rejection, removal, normalization and blank/oversized values.
 4. Implement camera scanning using a maintained Android scanning library; support common 1D formats and QR. Request camera permission only when the user invokes scanning. Keep manual code entry as fallback.
 5. Integrate scanning into purchase entry:
    - Existing code → resolve product in active workspace and add/select purchase line.
