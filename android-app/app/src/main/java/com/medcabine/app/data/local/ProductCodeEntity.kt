@@ -10,8 +10,8 @@ import androidx.room.PrimaryKey
     foreignKeys = [
         ForeignKey(
             entity = ProductEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["productId"],
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["workspaceId", "productId"],
             onDelete = ForeignKey.CASCADE
         ),
         ForeignKey(
