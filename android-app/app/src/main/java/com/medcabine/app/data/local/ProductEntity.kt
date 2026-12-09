@@ -17,6 +17,7 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["workspaceId", "isArchived", "name"]),
+        Index(value = ["workspaceId", "id"], unique = true),
         Index(value = ["workspaceId", "internalCode"], unique = true)
     ]
 )
