@@ -28,7 +28,7 @@ abstract class MedCabineDatabase : RoomDatabase() {
                         latestPurchaseAt INTEGER,
                         createdAt INTEGER NOT NULL,
                         updatedAt INTEGER NOT NULL,
-                        isArchived INTEGER NOT NULL DEFAULT 0,
+                        isArchived INTEGER NOT NULL,
                         FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
                             ON UPDATE NO ACTION ON DELETE CASCADE
                     )
@@ -51,6 +51,7 @@ abstract class MedCabineDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_workspaceId_productId_purchaseAt ON price_history(workspaceId, productId, purchaseAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_price_history_productId ON price_history(productId)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_price_history_purchaseOperationId ON price_history(purchaseOperationId)")
             }
         }
