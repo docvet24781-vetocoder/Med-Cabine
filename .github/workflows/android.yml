@@ -49,6 +49,9 @@ jobs:
       - name: Assemble debug APK
         run: gradle -p android-app :app:assembleDebug
 
+      - name: Compile Android instrumentation tests
+        run: gradle -p android-app :app:compileDebugAndroidTestKotlin
+
       - name: Run Room migration instrumentation tests
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
