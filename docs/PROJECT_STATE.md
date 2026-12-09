@@ -7,7 +7,7 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest recorded branch commit: `99ab4f89ba222051f8fd09d400f4d2c66320914a`  
+Latest verified code checkpoint: `99ab4f89ba222051f8fd09d400f4d2c66320914a` (subsequent commits add project documentation and correct the Android README build requirement).  
 Latest verified Android CI: Run #87 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48426787633
 
 ## 1. Product mission
@@ -93,7 +93,7 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 - Accessibility, usability and performance checks.
 - Release APK delivery and installation validation.
 
-## 7. Immediate next actions — execute in this order
+## 7. Central continuity system established\n\n- `docs/PROJECT_STATE.md` is the canonical handoff and must be read first in every new chat.\n- `docs/DECISIONS.md` records accepted architecture/product decisions.\n- `docs/CHANGELOG.md` records dated engineering progress and CI evidence.\n- Root README links to all three documents.\n- Keep these files synchronized with actual code and CI; the repository is authoritative, chat memory is supplementary.\n\n## 8. Immediate next actions — execute in this order
 
 1. Inspect the latest branch/PR state and keep CI green.
 2. Add Room migration tests for v1→v2→v3→v4, including foreign keys, indexes and preservation of existing records.
@@ -110,7 +110,7 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 9. Add backup/restore, localization/RTL, and real-device test coverage.
 10. Update this file, CHANGELOG and relevant decisions at each milestone.
 
-## 8. Working protocol for every future ChatGPT session
+## 9. Working protocol for every future ChatGPT session
 
 At the beginning:
 1. Read this file first.
@@ -127,7 +127,7 @@ At the end of each work session:
 6. Leave a concise handoff note in the PR description if appropriate.
 7. Never report unverified work as complete.
 
-## 9. How to resume from any chat
+## 10. How to resume from any chat
 
 The user can simply say: **"Continue Med-Cabine from GitHub."**
 
