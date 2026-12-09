@@ -1,5 +1,14 @@
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Permanent cross-chat project memory
+- Added `docs/PROJECT_STATE.md` as the canonical handoff with mission, settled requirements, architecture, verified CI, unfinished work and ordered next steps.
+- Added `docs/DECISIONS.md` for accepted product and architecture decisions.
+- Added this `docs/CHANGELOG.md` as the dated engineering history.
+- Linked the documents from the repository root README.
+- Updated Android README to require compileSdk API 37.1 (targetSdk 36, minSdk 26).
+- Resume protocol: read PROJECT_STATE, verify branch/PR/CI, then continue from the first unfinished task; update all project logs at the end of each session.
+
+
 Append newest entries at the top. Each entry should reference commit, PR and CI evidence when available.
 
 ## 2026-12-10 — Barcode/QR data foundation and CI recovery
