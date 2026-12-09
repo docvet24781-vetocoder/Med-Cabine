@@ -1,24 +1,26 @@
-# Med-Cabine — Suivi des achats
+# Med-Cabine
 
-Projet autonome de génération de classeurs Excel pour le suivi des achats et opérations quotidiennes. Le classeur prévoit 10 000 lignes d'opérations et fonctionne sans macros VBA.
+Med-Cabine is being developed as a native Android application for managing multiple independent financial workspaces: a shop, personal spending, a clinic, or any other activity.
 
-## Génération locale
+## Android application
 
-```bash
-python -m pip install -r requirements.txt
-python build_workbook.py --source /chemin/prive/HMiDAT.xlsx --out-dir dist
-```
+The primary application project is in [android-app](android-app/).
 
-Le script lit uniquement les colonnes B et C de la feuille `Liste`, à partir de la ligne 5. Le fichier source reste local et n'est jamais copié dans le dépôt. Deux classeurs sont générés : un modèle vide et une version avec les montants importés.
+- Kotlin, Jetpack Compose and Material 3.
+- Local Room / SQLite storage; works offline.
+- Independent workspaces with isolated catalogs, operations and analytics.
+- No people directory, sign-in system, cloud backend or device synchronization in the first release.
+- Future desktop and multi-device support is deferred, not part of the first delivery.
+- The database starts completely empty. No HMiDAT workbook data, imported products, prices, sample accounts or demo transactions are included.
 
-## Règles de confidentialité
+See [Android project instructions](android-app/README.md).
 
-Le dépôt GitHub est public. Ne jamais y ajouter le fichier source, les classeurs contenant des achats réels ou des données personnelles. Les extensions Excel sont exclues par `.gitignore`.
+## Legacy workbook prototype
 
-## Tests
+The Python workbook generator at the repository root is retained as a reference for some business rules only. It is not the Android application's database and is not used to seed or import application data.
 
-```bash
-python -m unittest -v
-```
+Never commit real purchase records, private workbooks or personal data to this public repository.
 
-GitHub Actions lance les tests à chaque push et pull request.
+## Privacy
+
+The repository is public. Do not upload user-owned Excel workbooks, exports, backups, financial records or other private data.
