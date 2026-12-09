@@ -24,7 +24,7 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["workspaceId", "productId", "purchaseAt"]),
         Index(value = ["productId"]),
-        Index(value = ["purchaseOperationId"], unique = true)
+        Index(value = ["purchaseOperationId", "productId"], unique = true)
     ]
 )
 data class PriceHistoryEntity(
