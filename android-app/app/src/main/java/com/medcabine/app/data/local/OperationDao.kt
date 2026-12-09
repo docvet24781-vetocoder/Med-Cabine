@@ -34,6 +34,9 @@ interface OperationDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(operation: OperationEntity)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPurchaseLines(lines: List<PurchaseLineEntity>)
+
     @Query("""
         SELECT COALESCE(SUM(amountMinor), 0) FROM payment_allocations
         WHERE purchaseOperationId = :purchaseOperationId
