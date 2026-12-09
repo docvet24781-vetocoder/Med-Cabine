@@ -1,5 +1,13 @@
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Barcode validation policy and tests
+- Extracted pure `ProductCodePolicy` for safe code-value trimming/length validation and supported format normalization.
+- Updated `ProductCodeRepository` to use the shared policy.
+- Added five JVM unit tests for whitespace, blank values, maximum length, format normalization and unsupported formats.
+- Commit containing the test addition: `94c72a2f999c739b0c3a277613eeb884e460d445`.
+- **Verification pending:** no CI run was returned for this latest test commit at the time of this update. Do not mark the new tests as passing until a run confirms it.
+
+
 ## 2026-12-10 — Permanent cross-chat project memory
 - Added `docs/PROJECT_STATE.md` as the canonical handoff with mission, settled requirements, architecture, verified CI, unfinished work and ordered next steps.
 - Added `docs/DECISIONS.md` for accepted product and architecture decisions.
