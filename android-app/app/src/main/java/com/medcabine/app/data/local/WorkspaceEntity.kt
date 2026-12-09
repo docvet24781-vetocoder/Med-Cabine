@@ -13,6 +13,7 @@ data class WorkspaceEntity(
     val name: String,
     val iconKey: String,
     val colorKey: String,
+    val currencyCode: String,
     val createdAt: Long,
     val updatedAt: Long,
     val isArchived: Boolean = false
