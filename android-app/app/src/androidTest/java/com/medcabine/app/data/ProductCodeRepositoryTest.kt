@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
-import com.medcabine.app.data.local.ProductCodeRepository
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
