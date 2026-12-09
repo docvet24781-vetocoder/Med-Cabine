@@ -48,3 +48,12 @@ jobs:
 
       - name: Assemble debug APK
         run: gradle -p android-app :app:assembleDebug
+
+      - name: Run Room migration instrumentation tests
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: gradle -p android-app :app:connectedDebugAndroidTest
