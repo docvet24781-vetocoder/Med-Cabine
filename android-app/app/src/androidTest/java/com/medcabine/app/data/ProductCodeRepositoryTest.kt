@@ -3,6 +3,8 @@ package com.medcabine.app.data
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.database.sqlite.SQLiteConstraintException
+import com.medcabine.app.data.local.ProductCodeEntity
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -130,6 +132,29 @@ class ProductCodeRepositoryTest {
 
         assertTrue(runCatching { repository.findProductByCode(" ", "123") }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(runCatching { repository.addCode("w1", " ", "123", "QR_CODE") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
+    fun databaseRejectsCrossWorkspaceProductCodeEvenWhenDaoGuardIsBypassed() = runBlocking {
+        seedWorkspace("w1")
+        seedWorkspace("w2")
+        seedProduct("w2", "p2")
+
+        val error = runCatching {
+            database.productCodeDao().insert(
+                ProductCodeEntity(
+                    id = "invalid-cross-workspace",
+                    workspaceId = "w1",
+                    productId = "p2",
+                    value = "must-not-cross",
+                    format = "QR_CODE",
+                    createdAt = FIXED_TIME
+                )
+            )
+        }.exceptionOrNull()
+
+        assertTrue("Expected SQLite foreign-key protection, got $error", error is SQLiteConstraintException)
+        assertNull(repository.findProductByCode("w1", "must-not-cross"))
     }
 
     private suspend fun seedWorkspace(id: String) {
