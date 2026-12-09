@@ -6,7 +6,7 @@ plugins {
 }
 android {
     namespace = "com.medcabine.app"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.medcabine.app"
         minSdk = 26
