@@ -22,7 +22,7 @@ Native Android application for independent financial workspaces and day-to-day t
 
 ## Build
 
-Requires JDK 17 and Android SDK Platform 37.
+Requires JDK 17 and Android SDK Platform 36.
 
     gradle -p android-app :app:testDebugUnitTest
     gradle -p android-app :app:assembleDebug
