@@ -42,6 +42,7 @@ class MedCabineMigrationTest {
             assertForeignKeysAreValid(sql)
             assertIndexExists(sql, "index_product_codes_workspaceId_value")
             assertIndexExists(sql, "index_product_codes_workspaceId_productId")
+            assertIndexExists(sql, "index_products_workspaceId_id")
         } finally {
             database.close()
         }
@@ -72,6 +73,7 @@ class MedCabineMigrationTest {
             assertForeignKeysAreValid(sql)
             assertIndexExists(sql, "index_price_history_purchaseOperationId_productId")
             assertIndexExists(sql, "index_product_codes_workspaceId_value")
+            assertIndexExists(sql, "index_products_workspaceId_id")
         } finally {
             database.close()
         }
@@ -85,7 +87,8 @@ class MedCabineMigrationTest {
             .addMigrations(
                 MedCabineDatabase.MIGRATION_1_2,
                 MedCabineDatabase.MIGRATION_2_3,
-                MedCabineDatabase.MIGRATION_3_4
+                MedCabineDatabase.MIGRATION_3_4,
+                MedCabineDatabase.MIGRATION_4_5
             )
             .build()
 
