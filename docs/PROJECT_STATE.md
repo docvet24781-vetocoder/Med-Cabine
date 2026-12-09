@@ -7,7 +7,7 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest branch commit: `66b97eef464197e4fdda15c11518c79ed1c79f7d` (adds Room migration instrumentation coverage and emulator CI).  
+Latest implementation/CI commit: `66b97eef464197e4fdda15c11518c79ed1c79f7d` (adds Room migration instrumentation coverage and emulator CI). Latest continuity-documentation commit: `b82f9c3ecbdd847e9c0e6dad9dedbe21b62881a4`.  
 Latest verified Android CI: Run #109 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635 (commit `fdebd64...`; includes ProductCodePolicy unit tests). Current migration-test validation: Run #113 — IN PROGRESS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48432052815 (commit `66b97eef...`).
 
 ## 1. Product mission
