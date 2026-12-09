@@ -23,6 +23,7 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["workspaceId", "productId", "purchaseAt"]),
+        Index(value = ["productId"]),
         Index(value = ["purchaseOperationId"], unique = true)
     ]
 )
