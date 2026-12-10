@@ -124,7 +124,7 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Transfers reject same-workspace targets, missing/archived workspaces, currency mismatches and non-positive amounts. Transfers are not classified as EXPENSE or INCOME.
 - Added instrumentation tests for expense/income totals, paired transfer records, separate transfer totals, no expense/income double-counting, invalid amounts, same-workspace and cross-currency rejection. Extended migration coverage through schema v7.
 - Implementation commit: `f4a133abf7a4a64e0b81f916c053a6baab2e88ce`.
-- Current Android validation is running on PR #277: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48597768538 and Push #276: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48597749679. Do not mark this phase verified until APK build, instrumentation compile, emulator tests and XML inspection all pass.
+- Validation attempts: PR #277 failed during unit-test compilation because the new WorkspaceDao.getById method was not added to the existing FakeWorkspaceDao test double. Added the missing fake method in commit `fd7a7c170f124cd265c2301aeea59dccf9607c85`. Push #279 then failed before project configuration because Gradle could not resolve the existing Kotlin Compose 2.4.10 plugin marker (same transient dependency-resolution issue seen earlier; not a source/test failure). Current PR #280 is running on the fixed head `fd7a7c170f124cd265c2301aeea59dccf9607c85`: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48598418029. Phase remains unverified until full Android workflow and XML inspection pass.
 
 ## Remaining work
 

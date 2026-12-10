@@ -1,3 +1,9 @@
+## 2026-12-10 — Correct operations-phase test-double contract and retry CI
+- Android PR Run #277 compiled application sources successfully but failed at `compileDebugUnitTestKotlin`: the new `WorkspaceDao.getById` method was missing from the test-only `FakeWorkspaceDao` implementation.
+- Added the fake lookup implementation without changing production behavior. Fix commit: `fd7a7c170f124cd265c2301aeea59dccf9607c85`.
+- Push Run #279 subsequently failed before project configuration because Gradle could not resolve the Kotlin Compose plugin marker `2.4.10`; this is a dependency repository resolution failure, not a Kotlin source or test assertion failure.
+- Current PR validation Run #280 is running on the fixed head: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48598418029. Full validation and emulator XML evidence remain pending.
+
 ## 2026-12-10 — Add expense, income and atomic workspace transfers
 - Added a unified Compose entry screen for EXPENSE, INCOME and TRANSFER operations, with exact amount parsing, date and optional note.
 - Added Room schema v7 and migration 6→7 for workspace_transfers and its indexes/foreign keys.
