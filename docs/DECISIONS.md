@@ -1,3 +1,12 @@
+## ADR-011 — Bounded searchable Catalogue and reversible product archive
+- Status: Implemented; Android CI validation pending on commit `0219e4bab4742bdb266786f2c98db354f73682b3`.
+- Catalogue observation is workspace-scoped and bounded to at most 200 rows by default (repository permits an explicitly bounded page size up to 500). Search matches product name, internal code and assigned Barcode/QR values using literal substring matching.
+- Product editing is restricted to name and unit in this phase. The update statement must not touch latest purchase price, purchase timestamp, product identifiers, immutable price history or transaction records.
+- Product removal is archival, not physical deletion. Archived products are excluded from the normal catalogue; the user may reveal them and restore them. Existing product codes and all historical/financial relations remain intact.
+- All mutations verify workspace ownership and run through repository transactions. Invalid names/units and attempts to edit archived products are rejected.
+- Rationale: avoid accidental historical data loss, keep large catalogues responsive, and preserve financial traceability.
+- Consequences: instrument tests must prove search workspace isolation, price-field preservation on edit, and barcode/product retention through archive/restore. Product detail and multi-code management remain the next Catalogue work.
+
 ## ADR-010 — Transactional Catalogue creation and scanner integration
 - Status: Accepted; initial Catalogue screen and repository are committed, Android CI pending.
 - The Catalogue screen is scoped to the selected active workspace. All product listing and code lookup APIs require the workspace identifier.
