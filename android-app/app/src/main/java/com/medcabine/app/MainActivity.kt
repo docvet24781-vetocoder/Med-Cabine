@@ -6,11 +6,14 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import com.medcabine.app.data.CatalogueRepository
+import com.medcabine.app.data.OperationRepository
 import com.medcabine.app.data.WorkspaceRepository
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.ui.CatalogueViewModel
 import com.medcabine.app.ui.CatalogueViewModelFactory
 import com.medcabine.app.ui.MedCabineApp
+import com.medcabine.app.ui.PurchaseViewModel
+import com.medcabine.app.ui.PurchaseViewModelFactory
 import com.medcabine.app.ui.WorkspaceViewModel
 import com.medcabine.app.ui.WorkspaceViewModelFactory
 import com.medcabine.app.ui.theme.MedCabineTheme
@@ -48,12 +51,22 @@ class MainActivity : ComponentActivity() {
             this,
             CatalogueViewModelFactory(catalogueRepository)
         )[CatalogueViewModel::class.java]
+        val operationRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao()
+        )
+        val purchaseViewModel = ViewModelProvider(
+            this,
+            PurchaseViewModelFactory(catalogueRepository, operationRepository)
+        )[PurchaseViewModel::class.java]
 
         setContent {
             MedCabineTheme {
                 MedCabineApp(
                     viewModel = viewModel,
-                    catalogueViewModel = catalogueViewModel
+                    catalogueViewModel = catalogueViewModel,
+                    purchaseViewModel = purchaseViewModel
                 )
             }
         }
