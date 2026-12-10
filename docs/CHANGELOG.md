@@ -1,3 +1,11 @@
+## 2026-12-10 — Capture Room instrumentation failure diagnostics
+- Rechecked Android Run #163 after the TCG change. Unit tests, debug APK assembly, and instrumentation Kotlin compilation passed; the emulator booted successfully and Gradle executed `:app:connectedDebugAndroidTest`.
+- The instrumentation task failed after running on the emulator. The job log only reported that there were failing tests and pointed to the HTML report path; the run had no uploaded artifacts, so individual failing test names/assertions were not recoverable from the available evidence.
+- Added an `if: always()` GitHub Actions artifact upload for connected Android instrumentation HTML/XML reports (14-day retention), so future failures provide actionable test-level evidence.
+- Workflow change commit: `aa854015d3cd64ed7f82c51a02d5d07422ee158d`.
+- Validation runs #166 (push) and #167 (PR) are in progress. Do not classify Room migration or ProductCodeRepository instrumentation as passing until reports are inspected and all tests pass.
+- PR #1 remains open and unmerged.
+
 ## 2026-12-10 — Diagnose and correct emulator software-acceleration startup
 - Inspected Android Run #151 job logs rather than treating the failure as a database-test failure.
 - Confirmed unit tests, debug APK assembly and `compileDebugAndroidTestKotlin` all passed. `connectedDebugAndroidTest` never began.
