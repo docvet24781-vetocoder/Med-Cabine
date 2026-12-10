@@ -1,3 +1,13 @@
+## 2026-12-10 — Correct incomplete schema-v4 migration fixture
+- Downloaded and inspected the HTML/XML artifacts from Android Runs #166 and #167 rather than relying on the generic Gradle failure line.
+- Confirmed 10/11 instrumentation tests passed: ProductCodeRepositoryTest 8/8 and MedCabineMigrationTest 2/2. The only failure was ProductCodeMigrationTest.version4To5PreservesExistingCodesAndEnforcesCompositeWorkspaceForeignKey.
+- Exact Room error: migration validation expected the existing v4 `price_history` table (including columns, foreign keys and indexes), but the hand-built fixture had no such table. The fixture also omitted the other v4 tables created by MIGRATION_2_3, so it was not a faithful schema-v4 database.
+- Corrected the fixture to include the complete v4 operations, payment_allocations, purchase_lines and price_history schema and indexes; seeded a purchase plus price-history row; added a post-migration assertion that the history row remains intact. The production MIGRATION_4_5 was not changed because the evidence isolated the defect to the test fixture.
+- Code/test commit: `11b53f2e03529c6d6631c27d8dc22527e67ff792`.
+- The corrected fixture is awaiting a fresh CI run. Do not call migration instrumentation green until the new run completes and its reports are inspected.
+- Run #166: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48479202154; Run #167: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48479206880.
+- PR #1 remains open and unmerged.
+
 ## 2026-12-10 — Capture Room instrumentation failure diagnostics
 - Rechecked Android Run #163 after the TCG change. Unit tests, debug APK assembly, and instrumentation Kotlin compilation passed; the emulator booted successfully and Gradle executed `:app:connectedDebugAndroidTest`.
 - The instrumentation task failed after running on the emulator. The job log only reported that there were failing tests and pointed to the HTML report path; the run had no uploaded artifacts, so individual failing test names/assertions were not recoverable from the available evidence.
