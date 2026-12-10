@@ -53,7 +53,8 @@ fun MedCabineApp(
     catalogueViewModel: CatalogueViewModel,
     purchaseViewModel: PurchaseViewModel,
     paymentViewModel: PaymentViewModel,
-    operationEntryViewModel: OperationEntryViewModel
+    operationEntryViewModel: OperationEntryViewModel,
+    operationHistoryViewModel: OperationHistoryViewModel
 ) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     var selectedWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -62,8 +63,14 @@ fun MedCabineApp(
     var showPurchase by rememberSaveable { mutableStateOf(false) }
     var showPayments by rememberSaveable { mutableStateOf(false) }
     var showOperationEntry by rememberSaveable { mutableStateOf(false) }
+    var showOperationHistory by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
+
+    if (showOperationHistory && selectedWorkspace != null) {
+        OperationHistoryScreen(workspace = selectedWorkspace, viewModel = operationHistoryViewModel, onBack = { showOperationHistory = false })
+        return
+    }
 
     if (showOperationEntry && selectedWorkspace != null) {
         OperationEntryScreen(workspace = selectedWorkspace, workspaces = workspaces, viewModel = operationEntryViewModel, onBack = { showOperationEntry = false })
@@ -150,7 +157,8 @@ fun MedCabineApp(
                         onOpenCatalogue = { showCatalogue = true },
                         onOpenPurchase = { showPurchase = true },
                         onOpenPayments = { showPayments = true },
-                        onOpenOperations = { showOperationEntry = true }
+                        onOpenOperations = { showOperationEntry = true },
+                        onOpenHistory = { showOperationHistory = true }
                     )
                 }
                 item {
@@ -230,7 +238,8 @@ private fun WorkspaceOverviewCard(
     onOpenCatalogue: () -> Unit,
     onOpenPurchase: () -> Unit,
     onOpenPayments: () -> Unit,
-    onOpenOperations: () -> Unit
+    onOpenOperations: () -> Unit,
+    onOpenHistory: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -254,6 +263,10 @@ private fun WorkspaceOverviewCard(
             OutlinedButton(onClick = onOpenOperations, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text("  Dépenses, revenus et transferts")
+            }
+            OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Analytics, contentDescription = null)
+                Text("  Historique des opérations")
             }
             OutlinedButton(onClick = onOpenPayments, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.AccountBalanceWallet, contentDescription = null)

@@ -3,6 +3,7 @@ package com.medcabine.app.data
 import androidx.room.withTransaction
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.OperationDao
+import com.medcabine.app.data.local.OperationHistoryRow
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
@@ -33,6 +34,27 @@ class OperationRepository(
         require(limit in 1..200)
         require(offset >= 0)
         return operationDao.observePage(workspaceId, limit, offset)
+    }
+
+
+    fun observeHistory(workspaceId: String, filter: OperationHistoryFilter): Flow<List<OperationHistoryRow>> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(filter.limit in 1..100) { "History page size must be between 1 and 100." }
+        require(filter.offset >= 0) { "History offset cannot be negative." }
+        require(filter.search.length <= 100) { "History search cannot exceed 100 characters." }
+        require(filter.fromInclusive == null || filter.toExclusive == null || filter.toExclusive >= filter.fromInclusive) {
+            "The end date must not be earlier than the start date."
+        }
+        return operationDao.observeHistoryPage(
+            workspaceId = workspaceId,
+            operationType = filter.operationType?.name,
+            search = filter.search.trim(),
+            fromInclusive = filter.fromInclusive,
+            toExclusive = filter.toExclusive,
+            sortOrder = filter.sortOrder.name,
+            limit = filter.limit,
+            offset = filter.offset
+        )
     }
 
     fun observeTotal(

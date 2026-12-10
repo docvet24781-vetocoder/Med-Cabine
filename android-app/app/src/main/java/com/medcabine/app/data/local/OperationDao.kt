@@ -17,6 +17,50 @@ interface OperationDao {
     """)
     fun observePage(workspaceId: String, limit: Int, offset: Int): Flow<List<OperationEntity>>
 
+
+    @Query("""
+        SELECT op.id AS id, op.workspaceId AS workspaceId, op.operationType AS operationType,
+               op.amountMinor AS amountMinor, op.occurredAt AS occurredAt, op.createdAt AS createdAt,
+               op.note AS note, op.isVoided AS isVoided, op.supplierName AS supplierName,
+               wt.id AS transferId,
+               CASE WHEN wt.id IS NULL THEN NULL
+                    WHEN wt.sourceOperationId = op.id THEN 'OUTGOING' ELSE 'INCOMING' END AS transferDirection,
+               counterparty.name AS counterpartyWorkspaceName
+        FROM operations op
+        LEFT JOIN workspace_transfers wt
+          ON wt.sourceOperationId = op.id OR wt.destinationOperationId = op.id
+        LEFT JOIN workspaces counterparty
+          ON counterparty.id = CASE
+              WHEN wt.sourceWorkspaceId = op.workspaceId THEN wt.destinationWorkspaceId
+              ELSE wt.sourceWorkspaceId END
+        WHERE op.workspaceId = :workspaceId
+          AND op.isVoided = 0
+          AND (:operationType IS NULL OR op.operationType = :operationType)
+          AND (:fromInclusive IS NULL OR op.occurredAt >= :fromInclusive)
+          AND (:toExclusive IS NULL OR op.occurredAt < :toExclusive)
+          AND (:search = '' OR
+               instr(lower(COALESCE(op.note, '')), lower(:search)) > 0 OR
+               instr(lower(COALESCE(op.supplierName, '')), lower(:search)) > 0 OR
+               instr(lower(COALESCE(counterparty.name, '')), lower(:search)) > 0)
+        ORDER BY
+          CASE WHEN :sortOrder = 'DATE_ASC' THEN op.occurredAt END ASC,
+          CASE WHEN :sortOrder = 'AMOUNT_ASC' THEN op.amountMinor END ASC,
+          CASE WHEN :sortOrder = 'AMOUNT_DESC' THEN op.amountMinor END DESC,
+          op.occurredAt DESC, op.createdAt DESC, op.id ASC
+        LIMIT :limit OFFSET :offset
+    """)
+    fun observeHistoryPage(
+        workspaceId: String,
+        operationType: String?,
+        search: String,
+        fromInclusive: Long?,
+        toExclusive: Long?,
+        sortOrder: String,
+        limit: Int,
+        offset: Int
+    ): Flow<List<OperationHistoryRow>>
+
+
     @Query("""
         SELECT COALESCE(SUM(amountMinor), 0) FROM operations
         WHERE workspaceId = :workspaceId AND operationType = :operationType
