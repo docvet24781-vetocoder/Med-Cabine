@@ -54,10 +54,17 @@ class OperationRepository(
         workspaceId: String,
         lines: List<PurchaseLineDraft>,
         occurredAt: Long = now(),
-        note: String? = null
+        note: String? = null,
+        supplierName: String? = null
     ): OperationEntity {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(lines.isNotEmpty()) { "A purchase must contain at least one product." }
+        require(supplierName.isNullOrBlank() || supplierName.trim().length <= 120) {
+            "Supplier name must not exceed 120 characters."
+        }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) {
+            "Purchase note must not exceed 2,000 characters."
+        }
         require(lines.map { it.productId }.distinct().size == lines.size) {
             "A product can appear only once in a purchase. Combine its quantity instead."
         }
@@ -92,7 +99,8 @@ class OperationRepository(
                 amountMinor = total,
                 occurredAt = occurredAt,
                 createdAt = timestamp,
-                note = note?.trim()?.takeIf { it.isNotEmpty() }
+                note = note?.trim()?.takeIf { it.isNotEmpty() },
+                supplierName = supplierName?.trim()?.takeIf { it.isNotEmpty() }
             )
             operationDao.insert(operation)
             operationDao.insertPurchaseLines(
