@@ -1,3 +1,11 @@
+## 2026-12-10 — Select offline-first barcode scanner architecture
+- Reviewed the current app dependency catalog, manifest, workspace UI, and ProductCodeRepository API after the database instrumentation suite turned green.
+- Selected CameraX 1.6.2 stable (avoid the 1.7 RC line) plus bundled ML Kit Barcode Scanning 17.3.0. Bundled model chosen to avoid first-use network/model-download dependency and to support immediate offline scanning after installation.
+- Scanner will request CAMERA permission only when explicitly opened, bind to the visible lifecycle, throttle duplicate frame results, always close ImageProxy, and return a scan result without writing to the database. Workspace-scoped ProductCodeRepository will resolve known codes; unknown codes will lead to an explicit add-to-catalogue path; manual entry remains available.
+- Decision recorded in `docs/DECISIONS.md`. This is an architecture decision only; scanner dependencies and runtime implementation have not yet been committed.
+- Official references: https://developers.google.com/ml-kit/vision/barcode-scanning/android and https://developer.android.com/jetpack/androidx/releases/camera.
+- PR #1 remains open and unmerged.
+
 ## 2026-12-10 — All Android instrumentation tests green; migration fixture correction verified
 - Verified both Android CI runs #170 (push) and #171 (PR) completed successfully, including unit tests, debug APK assembly, instrumentation compilation, emulator boot, `:app:connectedDebugAndroidTest` and report upload.
 - Downloaded and inspected Run #170's XML and HTML reports: 11 tests, 0 failures, 0 errors, 0 skipped; ProductCodeRepositoryTest 8/8, MedCabineMigrationTest 2/2, ProductCodeMigrationTest 1/1. HTML report shows 100% success.
