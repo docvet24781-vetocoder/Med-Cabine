@@ -4,9 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.medcabine.app.data.CatalogueRepository
+import com.medcabine.app.data.ProductCodeInput
 import com.medcabine.app.data.ProductCodeLookup
 import com.medcabine.app.data.local.ProductEntity
-import com.medcabine.app.ui.scanner.ScannedProductCode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -24,7 +24,7 @@ class CatalogueViewModel(private val repository: CatalogueRepository) : ViewMode
         workspaceId: String,
         name: String,
         unit: String,
-        scannedCode: ScannedProductCode?,
+        scannedCode: ProductCodeInput?,
         onResult: (Result<ProductEntity>) -> Unit
     ) {
         viewModelScope.launch {
