@@ -7,6 +7,20 @@
 - Rationale: avoid accidental historical data loss, keep large catalogues responsive, and preserve financial traceability.
 - Consequences: instrument tests must prove search workspace isolation, price-field preservation on edit, and barcode/product retention through archive/restore. Product detail and multi-code management remain the next Catalogue work.
 
+## ADR-015 — Separate supplier field and Room schema v6
+- Status: Accepted; implementation committed, Android CI pending.
+- Purchase supplier is stored as nullable operations.supplierName, separate from the free-form purchase note.
+- Upgrade schema v5→v6 with a nullable column migration; preserve existing rows and leave supplier null for historical operations.
+- Rationale: supplier must remain independently queryable and must not be encoded into the note field, which is reserved for free-form context.
+
+## ADR-014 — Atomic multi-line purchase entry
+- Status: Implemented; Android CI validation pending.
+- The purchase screen supports multiple distinct products, quantity in thousandths, unit price in integer minor units, purchase date, supplier and note. Last recorded unit price is a suggestion only and remains editable.
+- Product selection, code lookup and scan resolution are scoped to the active workspace. Archived products are excluded; unknown scanned codes never create catalogue records implicitly.
+- Persist the purchase operation, all line items and per-product immutable price-history rows in one Room transaction. Update the catalogue's latest price only after successful commit and only if the purchase date is not older than the current latest price.
+- Rationale: prevent partial invoices, preserve historical price traceability and keep currency/quantity calculations deterministic.
+- Consequences: instrumentation covers multi-line totals, history, workspace isolation, archived/duplicate rejection and rollback on overflow.
+
 ## ADR-013 — Workspace-scoped transactional product-code removal
 - Status: Implemented; awaiting current-head CI verification.
 - Preserve the repository API `removeCode(workspaceId, codeId)` while enforcing the DAO's stricter product ownership predicate.
@@ -14,7 +28,7 @@
 - Rationale: keep existing callers stable while making identifier removal atomic and explicitly scoped to the selected workspace and product.
 
 ## ADR-012 — Product detail, price history and multiple identifiers
-- Status: Implemented; Android CI validation pending after compile fix `c54845d6603ddd9fb245e305d0e7c11bc213e0a2`.
+- Status: Implemented and verified on Android PR Run #235 (21 instrumentation tests, 0 failures/errors/skips).
 - Product detail is a read-focused view of the product master, latest purchase suggestion and bounded historical purchase prices.
 - Price history remains immutable and sorted by purchase timestamp descending, then record timestamp and stable ID. The UI displays purchase time separately from record time.
 - A product may have multiple identifiers; manual entry and scanner results share the same normalization and format policy. Code values remain unique per workspace, preserve leading zeroes and are not globally unique across separate workspaces.
