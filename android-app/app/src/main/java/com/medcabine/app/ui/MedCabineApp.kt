@@ -51,15 +51,22 @@ import com.medcabine.app.data.local.WorkspaceEntity
 fun MedCabineApp(
     viewModel: WorkspaceViewModel,
     catalogueViewModel: CatalogueViewModel,
-    purchaseViewModel: PurchaseViewModel
+    purchaseViewModel: PurchaseViewModel,
+    paymentViewModel: PaymentViewModel
 ) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     var selectedWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var showCatalogue by rememberSaveable { mutableStateOf(false) }
     var showPurchase by rememberSaveable { mutableStateOf(false) }
+    var showPayments by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
+
+    if (showPayments && selectedWorkspace != null) {
+        PaymentScreen(workspace = selectedWorkspace, viewModel = paymentViewModel, onBack = { showPayments = false })
+        return
+    }
 
     if (showPurchase && selectedWorkspace != null) {
         PurchaseScreen(
@@ -134,7 +141,8 @@ fun MedCabineApp(
                         workspace = selectedWorkspace,
                         onAddAnother = { showCreateDialog = true },
                         onOpenCatalogue = { showCatalogue = true },
-                        onOpenPurchase = { showPurchase = true }
+                        onOpenPurchase = { showPurchase = true },
+                        onOpenPayments = { showPayments = true }
                     )
                 }
                 item {
@@ -212,7 +220,8 @@ private fun WorkspaceOverviewCard(
     workspace: WorkspaceEntity,
     onAddAnother: () -> Unit,
     onOpenCatalogue: () -> Unit,
-    onOpenPurchase: () -> Unit
+    onOpenPurchase: () -> Unit,
+    onOpenPayments: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -232,6 +241,10 @@ private fun WorkspaceOverviewCard(
             Button(onClick = onOpenPurchase, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text("  Enregistrer un achat")
+            }
+            OutlinedButton(onClick = onOpenPayments, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null)
+                Text("  Gérer les versements")
             }
             OutlinedButton(onClick = onOpenCatalogue, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Storefront, contentDescription = null)

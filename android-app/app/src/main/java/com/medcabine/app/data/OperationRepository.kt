@@ -141,6 +141,13 @@ class OperationRepository(
         workspaceId, OperationType.INCOME, amountMinor, occurredAt, note
     )
 
+    fun observeOpenPurchaseBalances(workspaceId: String, limit: Int = 100, offset: Int = 0): Flow<List<com.medcabine.app.data.local.PurchaseBalanceRow>> {
+        require(workspaceId.isNotBlank())
+        require(limit in 1..200)
+        require(offset >= 0)
+        return operationDao.observeOpenPurchaseBalances(workspaceId, limit, offset)
+    }
+
     suspend fun recordPayment(
         workspaceId: String,
         purchaseOperationId: String,
@@ -151,6 +158,7 @@ class OperationRepository(
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(amountMinor > 0) { "Payment must be greater than zero." }
         require(purchaseOperationId.isNotBlank()) { "Purchase is required." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Payment note must not exceed 2,000 characters." }
 
         return database.withTransaction {
             val purchase = operationDao.getById(workspaceId, purchaseOperationId)
@@ -159,7 +167,9 @@ class OperationRepository(
                 "Payments can only be allocated to a valid purchase."
             }
             val alreadyPaid = operationDao.allocatedAmount(purchaseOperationId)
-            val outstanding = purchase.amountMinor - alreadyPaid
+            require(purchase.amountMinor > 0 && alreadyPaid in 0..purchase.amountMinor) { "Invalid purchase balance; payment is blocked." }
+            val outstanding = Math.subtractExact(purchase.amountMinor, alreadyPaid)
+            require(outstanding > 0) { "This purchase is already fully paid." }
             require(amountMinor <= outstanding) { "Payment exceeds the outstanding purchase balance." }
 
             val timestamp = now()

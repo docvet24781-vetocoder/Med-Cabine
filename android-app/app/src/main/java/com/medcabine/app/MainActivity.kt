@@ -14,6 +14,8 @@ import com.medcabine.app.ui.CatalogueViewModelFactory
 import com.medcabine.app.ui.MedCabineApp
 import com.medcabine.app.ui.PurchaseViewModel
 import com.medcabine.app.ui.PurchaseViewModelFactory
+import com.medcabine.app.ui.PaymentViewModel
+import com.medcabine.app.ui.PaymentViewModelFactory
 import com.medcabine.app.ui.WorkspaceViewModel
 import com.medcabine.app.ui.WorkspaceViewModelFactory
 import com.medcabine.app.ui.theme.MedCabineTheme
@@ -61,12 +63,15 @@ class MainActivity : ComponentActivity() {
             PurchaseViewModelFactory(catalogueRepository, operationRepository)
         )[PurchaseViewModel::class.java]
 
+        val paymentViewModel = ViewModelProvider(this, PaymentViewModelFactory(operationRepository))[PaymentViewModel::class.java]
+
         setContent {
             MedCabineTheme {
                 MedCabineApp(
                     viewModel = viewModel,
                     catalogueViewModel = catalogueViewModel,
-                    purchaseViewModel = purchaseViewModel
+                    purchaseViewModel = purchaseViewModel,
+                    paymentViewModel = paymentViewModel
                 )
             }
         }

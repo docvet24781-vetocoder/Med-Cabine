@@ -43,6 +43,33 @@ interface OperationDao {
     """)
     suspend fun allocatedAmount(purchaseOperationId: String): Long
 
+    @Query("""
+        SELECT purchase.id AS purchaseOperationId,
+               purchase.amountMinor AS purchaseAmountMinor,
+               COALESCE(SUM(CASE WHEN payment.id IS NOT NULL THEN pa.amountMinor ELSE 0 END), 0) AS paidAmountMinor,
+               purchase.occurredAt AS occurredAt,
+               purchase.supplierName AS supplierName,
+               purchase.note AS note
+        FROM operations purchase
+        LEFT JOIN payment_allocations pa ON pa.purchaseOperationId = purchase.id
+        LEFT JOIN operations payment ON payment.id = pa.paymentOperationId
+          AND payment.operationType = 'PAYMENT' AND payment.isVoided = 0
+          AND payment.workspaceId = purchase.workspaceId
+        WHERE purchase.workspaceId = :workspaceId
+          AND purchase.operationType = 'PURCHASE' AND purchase.isVoided = 0
+        GROUP BY purchase.id
+        HAVING purchase.amountMinor > COALESCE(
+          SUM(CASE WHEN payment.id IS NOT NULL THEN pa.amountMinor ELSE 0 END), 0
+        )
+        ORDER BY purchase.occurredAt DESC, purchase.createdAt DESC
+        LIMIT :limit OFFSET :offset
+    """)
+    fun observeOpenPurchaseBalances(
+        workspaceId: String,
+        limit: Int,
+        offset: Int
+    ): Flow<List<PurchaseBalanceRow>>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAllocation(allocation: PaymentAllocationEntity)
 }
