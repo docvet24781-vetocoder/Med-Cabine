@@ -4,7 +4,7 @@ Last updated: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest implementation commit: `0219e4bab4742bdb266786f2c98db354f73682b3`
+Latest feature-branch fix commit: `c54845d6603ddd9fb245e305d0e7c11bc213e0a2`
 
 ## Fixed product scope
 
@@ -77,7 +77,7 @@ Latest implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`.
 
 ## Product details, price history and multi-code management — implementation committed, CI pending
 
-Latest implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`.
+Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Latest compile-fix commit: `c54845d6603ddd9fb245e305d0e7c11bc213e0a2`.
 
 - Added a product details screen reachable from each catalogue row.
 - Displays product unit/internal code, latest purchase price and latest purchase date.
@@ -86,7 +86,9 @@ Latest implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`.
 - Added per-identifier removal with confirmation; removing a code does not delete the product or price history.
 - Repository mutations are workspace-scoped and transactional. Adding identifiers to archived products is rejected; duplicate values remain prohibited within a workspace.
 - Added instrumentation coverage for multi-code add/remove, duplicate protection, cross-workspace isolation, archived-product rejection, bounded history and ordering.
-- CI must run on the current PR head and the instrumentation XML must be inspected before marking this phase verified.
+- First validation attempt failed before unit tests could execute: Android PR Run #229 (`48543033721`) stopped at Kotlin compilation because `ProductCodeRepository.removeCode` still called the older two-argument DAO delete after the DAO had been tightened to require workspace + product + code ownership. APK assembly, instrumentation compilation and emulator tests were skipped; no instrumentation artifact was produced.
+- Corrected the mismatch without weakening the ownership guard: DAO now resolves the code ID inside the supplied workspace and performs the product-scoped deletion inside a Room transaction. The repository retains its existing public `removeCode(workspaceId, codeId)` API. Fix commit: `c54845d6603ddd9fb245e305d0e7c11bc213e0a2` (DAO change `f030f2c5e585ca73608134d352382ec0e4cd9889`).
+- CI must rerun on the latest PR head and the instrumentation XML must be inspected before marking this phase verified.
 
 ## Remaining work
 
