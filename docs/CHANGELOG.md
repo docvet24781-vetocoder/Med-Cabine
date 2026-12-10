@@ -1,3 +1,11 @@
+# Changelog
+
+## 2026-12-10 — Product detail and identifier management implementation
+- Added product detail screen with latest purchase price/date and bounded historical price presentation.
+- Added manual and camera-scanned multi-identifier management, including confirmed per-code removal.
+- Added workspace-scoped repository operations and instrumentation tests for multi-code, archive, duplicate, and price-history behavior.
+- Validation pending on the updated PR head; do not treat the phase as verified until Android CI and its XML report are inspected.
+
 ## 2026-12-10 — Catalogue search, product editing and reversible archive
 - Added a bounded reactive catalogue query, default maximum 200 rows, searching product name, internal code and assigned Barcode/QR values using literal substring matching.
 - Added transactional product name/unit editing. The update deliberately leaves latest purchase price/time, identifiers and historical price/operation records untouched.
