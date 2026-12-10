@@ -90,7 +90,7 @@ fun PurchaseScreen(
                 PurchaseLineUi(
                     product = product,
                     quantity = "1",
-                    unitPrice = product.latestPurchasePriceMinor?.let(MoneyAmount::formatMinorUnits) ?: ""
+                    unitPrice = product.latestPurchasePriceMinor?.let { MoneyAmount.formatMinorUnits(it) } ?: ""
                 )
             )
             feedback = null
@@ -115,7 +115,7 @@ fun PurchaseScreen(
         )
     }.getOrNull()
 
-    val drafts = lines.map(::parseLine)
+    val drafts = lines.map { line -> parseLine(line) }
     val validDrafts = drafts.filterNotNull()
     val totalMinor = runCatching {
         validDrafts.fold(0L) { total, draft ->
