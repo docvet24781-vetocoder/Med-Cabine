@@ -6,6 +6,7 @@ import com.medcabine.app.data.local.OperationDao
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
+import com.medcabine.app.data.local.TransferEntity
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.PurchaseLineEntity
 import kotlinx.coroutines.flow.Flow
@@ -195,24 +196,35 @@ class OperationRepository(
         }
     }
 
-    private suspend fun recordSimple(
-        workspaceId: String,
-        type: OperationType,
-        amountMinor: Long,
-        occurredAt: Long,
-        note: String?
-    ): OperationEntity {
+    suspend fun recordTransfer(sourceWorkspaceId: String, destinationWorkspaceId: String, amountMinor: Long, occurredAt: Long = now(), note: String? = null): TransferEntity {
+        require(sourceWorkspaceId.isNotBlank() && destinationWorkspaceId.isNotBlank()) { "Both workspaces are required." }
+        require(sourceWorkspaceId != destinationWorkspaceId) { "Source and destination workspaces must be different." }
+        require(amountMinor > 0) { "Transfer amount must be greater than zero." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Transfer note must not exceed 2,000 characters." }
+        return database.withTransaction {
+            val workspaces = database.workspaceDao()
+            val source = workspaces.getById(sourceWorkspaceId) ?: throw IllegalArgumentException("Source workspace was not found.")
+            val destination = workspaces.getById(destinationWorkspaceId) ?: throw IllegalArgumentException("Destination workspace was not found.")
+            require(!source.isArchived && !destination.isArchived) { "Transfers are only allowed between active workspaces." }
+            require(source.currencyCode == destination.currencyCode) { "Transfers require the same currency in both workspaces." }
+            val timestamp = now()
+            val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+            val sourceOp = OperationEntity(UUID.randomUUID().toString(), sourceWorkspaceId, OperationType.TRANSFER.name, amountMinor, occurredAt, timestamp, cleanNote?.let { "Transfert sortant — $it" } ?: "Transfert sortant vers ${destination.name}")
+            val destinationOp = OperationEntity(UUID.randomUUID().toString(), destinationWorkspaceId, OperationType.TRANSFER.name, amountMinor, occurredAt, timestamp, cleanNote?.let { "Transfert entrant — $it" } ?: "Transfert reçu de ${source.name}")
+            operationDao.insert(sourceOp)
+            operationDao.insert(destinationOp)
+            val transfer = TransferEntity(UUID.randomUUID().toString(), sourceWorkspaceId, destinationWorkspaceId, sourceOp.id, destinationOp.id, amountMinor, occurredAt, timestamp, cleanNote)
+            operationDao.insertTransfer(transfer)
+            transfer
+        }
+    }
+
+    private suspend fun recordSimple(workspaceId: String, type: OperationType, amountMinor: Long, occurredAt: Long, note: String?): OperationEntity {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(type == OperationType.EXPENSE || type == OperationType.INCOME) { "Only expense and income operations can use this entry path." }
         require(amountMinor > 0) { "Amount must be greater than zero." }
-        val operation = OperationEntity(
-            id = UUID.randomUUID().toString(),
-            workspaceId = workspaceId,
-            operationType = type.name,
-            amountMinor = amountMinor,
-            occurredAt = occurredAt,
-            createdAt = now(),
-            note = note?.trim()?.takeIf { it.isNotEmpty() }
-        )
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Operation note must not exceed 2,000 characters." }
+        val operation = OperationEntity(UUID.randomUUID().toString(), workspaceId, type.name, amountMinor, occurredAt, now(), note?.trim()?.takeIf { it.isNotEmpty() })
         operationDao.insert(operation)
         return operation
     }

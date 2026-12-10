@@ -11,6 +11,9 @@ interface WorkspaceDao {
     @Query("SELECT * FROM workspaces WHERE isArchived = 0 ORDER BY updatedAt DESC, name COLLATE NOCASE ASC")
     fun observeActive(): Flow<List<WorkspaceEntity>>
 
+    @Query("SELECT * FROM workspaces WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): WorkspaceEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(workspace: WorkspaceEntity)
 

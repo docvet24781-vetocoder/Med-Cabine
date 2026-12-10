@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.medcabine.app.data.local.TransferEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -78,4 +79,7 @@ interface OperationDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAllocation(allocation: PaymentAllocationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTransfer(transfer: TransferEntity)
 }

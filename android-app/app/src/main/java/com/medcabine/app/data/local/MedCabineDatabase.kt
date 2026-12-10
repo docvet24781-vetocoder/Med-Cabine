@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PriceHistoryEntity::class,
         OperationEntity::class,
         PaymentAllocationEntity::class,
-        PurchaseLineEntity::class
+        PurchaseLineEntity::class,
+        TransferEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -206,8 +207,25 @@ abstract class MedCabineDatabase : RoomDatabase() {
         }
 
         val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) { db.execSQL("ALTER TABLE operations ADD COLUMN supplierName TEXT") }
+        }
+        val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE operations ADD COLUMN supplierName TEXT")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS workspace_transfers (
+                        id TEXT NOT NULL PRIMARY KEY, sourceWorkspaceId TEXT NOT NULL, destinationWorkspaceId TEXT NOT NULL,
+                        sourceOperationId TEXT NOT NULL, destinationOperationId TEXT NOT NULL, amountMinor INTEGER NOT NULL,
+                        occurredAt INTEGER NOT NULL, createdAt INTEGER NOT NULL, note TEXT,
+                        FOREIGN KEY(sourceWorkspaceId) REFERENCES workspaces(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(destinationWorkspaceId) REFERENCES workspaces(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(sourceOperationId) REFERENCES operations(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(destinationOperationId) REFERENCES operations(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_workspace_transfers_sourceOperationId ON workspace_transfers(sourceOperationId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_workspace_transfers_destinationOperationId ON workspace_transfers(destinationOperationId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_workspace_transfers_sourceWorkspaceId_occurredAt ON workspace_transfers(sourceWorkspaceId, occurredAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_workspace_transfers_destinationWorkspaceId_occurredAt ON workspace_transfers(destinationWorkspaceId, occurredAt)")
             }
         }
 
