@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.WorkspaceEntity
-import com.medcabine.app.ui.scanner.ScannedProductCode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -41,7 +40,7 @@ class CatalogueRepositoryTest {
             workspaceId = WORKSPACE_ID,
             rawName = "  Produit   test ",
             rawUnit = " boîte ",
-            scannedCode = ScannedProductCode("0001234567890", "EAN_13")
+            scannedCode = ProductCodeInput("0001234567890", "EAN_13")
         )
 
         assertEquals("Produit test", product.name)
