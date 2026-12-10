@@ -48,12 +48,22 @@ import com.medcabine.app.data.WorkspaceNamePolicy
 import com.medcabine.app.data.local.WorkspaceEntity
 
 @Composable
-fun MedCabineApp(viewModel: WorkspaceViewModel) {
+fun MedCabineApp(viewModel: WorkspaceViewModel, catalogueViewModel: CatalogueViewModel) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     var selectedWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    var showCatalogue by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
+
+    if (showCatalogue && selectedWorkspace != null) {
+        CatalogueScreen(
+            workspace = selectedWorkspace,
+            viewModel = catalogueViewModel,
+            onBack = { showCatalogue = false }
+        )
+        return
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -108,7 +118,8 @@ fun MedCabineApp(viewModel: WorkspaceViewModel) {
                 item {
                     WorkspaceOverviewCard(
                         workspace = selectedWorkspace,
-                        onAddAnother = { showCreateDialog = true }
+                        onAddAnother = { showCreateDialog = true },
+                        onOpenCatalogue = { showCatalogue = true }
                     )
                 }
                 item {
@@ -182,7 +193,11 @@ private fun EmptyStartCard(onCreate: () -> Unit) {
 }
 
 @Composable
-private fun WorkspaceOverviewCard(workspace: WorkspaceEntity, onAddAnother: () -> Unit) {
+private fun WorkspaceOverviewCard(
+    workspace: WorkspaceEntity,
+    onAddAnother: () -> Unit,
+    onOpenCatalogue: () -> Unit
+) {
     Card(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -198,6 +213,10 @@ private fun WorkspaceOverviewCard(workspace: WorkspaceEntity, onAddAnother: () -
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
+            Button(onClick = onOpenCatalogue, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Storefront, contentDescription = null)
+                Text("  Ouvrir le catalogue")
+            }
             OutlinedButton(onClick = onAddAnother) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text("  Nouvel espace")
