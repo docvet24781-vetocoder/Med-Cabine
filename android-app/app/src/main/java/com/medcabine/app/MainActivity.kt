@@ -26,7 +26,8 @@ class MainActivity : ComponentActivity() {
                 MedCabineDatabase.MIGRATION_1_2,
                 MedCabineDatabase.MIGRATION_2_3,
                 MedCabineDatabase.MIGRATION_3_4,
-                MedCabineDatabase.MIGRATION_4_5
+                MedCabineDatabase.MIGRATION_4_5,
+                MedCabineDatabase.MIGRATION_5_6
             )
             .build()
     }
