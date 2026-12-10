@@ -1,3 +1,14 @@
+## 2026-12-10 — Catalogue search, product editing and reversible archive
+- Added a bounded reactive catalogue query, default maximum 200 rows, searching product name, internal code and assigned Barcode/QR values using literal substring matching.
+- Added transactional product name/unit editing. The update deliberately leaves latest purchase price/time, identifiers and historical price/operation records untouched.
+- Added reversible archive/restore. Archived products are hidden by default but can be revealed; archive retains product rows, identifiers and history rather than deleting data.
+- Added UI search, archived-item visibility, edit dialog, archive confirmation and restore action.
+- Added three Room instrumentation tests: workspace-scoped name/code search, edit preserving latest purchase price, and archive/restore preserving product/barcode.
+- Implementation commits: `4ed9758f27b3377712a2fa999155b07dbcd2d8cb`, `a0af90325ce1f4dca98ee8a860d3458bcb2b909b`, `f6522ce77c8af1a26604a9d669a14b2a32c1e1ca`, `3a76a5929d262412c45e3a0436df686f771b7129`, `0219e4bab4742bdb266786f2c98db354f73682b3`.
+- Android CI is pending: Push #213 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48534895165 and PR #214 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48534907006. Inspect full emulator report before marking this phase verified.
+- Initial Catalogue baseline on commit `84e440fc45b02563fbf3d91950778fe6989286cb` is verified: PR Run #204 completed and its XML report showed 15 tests, 0 failures/errors/skips.
+- PR #1 remains Draft, open and unmerged.
+
 ## 2026-12-10 — Integrate Barcode/QR scanning with the active Catalogue workspace
 - Added a workspace-scoped `CatalogueRepository` for product listing, offline code lookup and product creation.
 - Added `ProductCodeInput` in the data layer so persistence code does not depend on UI scanner classes.
