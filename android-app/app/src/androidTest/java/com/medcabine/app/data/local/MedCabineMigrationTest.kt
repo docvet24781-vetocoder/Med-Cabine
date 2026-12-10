@@ -65,12 +65,13 @@ class MedCabineMigrationTest {
             assertEquals(1, sql.query("SELECT COUNT(*) FROM price_history WHERE id = 'price-1' AND priceMinor = 1250").use { it.moveToFirst(); it.getInt(0) })
 
             sql.query(
-                "SELECT operationType, amountMinor, note FROM operations WHERE id = 'legacy-purchase-1'"
+                "SELECT operationType, amountMinor, note, supplierName FROM operations WHERE id = 'legacy-purchase-1'"
             ).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("PURCHASE", cursor.getString(0))
                 assertEquals(0L, cursor.getLong(1))
                 assertTrue(cursor.getString(2).contains("original purchase total unavailable"))
+                assertTrue(cursor.isNull(3))
             }
 
             assertEquals(0, sql.query("SELECT COUNT(*) FROM purchase_lines").use { it.moveToFirst(); it.getInt(0) })
