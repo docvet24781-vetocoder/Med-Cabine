@@ -4,7 +4,7 @@ Last updated: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest feature-branch fix commit: `c54845d6603ddd9fb245e305d0e7c11bc213e0a2`
+Latest implementation commit before this documentation update: `97494338d04914ddd3322f2d83d57c905adad243`
 
 ## Fixed product scope
 
@@ -22,7 +22,7 @@ Latest feature-branch fix commit: `c54845d6603ddd9fb245e305d0e7c11bc213e0a2`
 
 ## Implemented data foundation
 
-- Room schema v5 and registered migrations 1→2→3→4→5.
+- Room schema v6 and registered migrations 1→2→3→4→5→6. Migration 5→6 adds a separate nullable supplierName field to operations without changing existing purchase records.
 - Workspace, product, product-code, price history, operation, purchase-line and payment-allocation entities.
 - Workspace-scoped repositories and product-code uniqueness per workspace.
 - Product codes have composite FK protection to prevent a code in one workspace pointing to a product in another.
@@ -75,7 +75,7 @@ Latest implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`.
   - Unit tests, debug APK assembly and instrumentation compilation also passed.
   - The first emulator attempt had ADB/Broken pipe instability; the successful rerun produced the complete XML report. Treat the rerun evidence, not the earlier empty artifact attempt, as the validation source.
 
-## Product details, price history and multi-code management — implementation committed, CI pending
+## Product details, price history and multi-code management — verified
 
 Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Latest compile-fix commit: `c54845d6603ddd9fb245e305d0e7c11bc213e0a2`.
 
@@ -88,19 +88,32 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Added instrumentation coverage for multi-code add/remove, duplicate protection, cross-workspace isolation, archived-product rejection, bounded history and ordering.
 - First validation attempt failed before unit tests could execute: Android PR Run #229 (`48543033721`) stopped at Kotlin compilation because `ProductCodeRepository.removeCode` still called the older two-argument DAO delete after the DAO had been tightened to require workspace + product + code ownership. APK assembly, instrumentation compilation and emulator tests were skipped; no instrumentation artifact was produced.
 - Corrected the mismatch without weakening the ownership guard: DAO now resolves the code ID inside the supplied workspace and performs the product-scoped deletion inside a Room transaction. The repository retains its existing public `removeCode(workspaceId, codeId)` API. Fix commit: `c54845d6603ddd9fb245e305d0e7c11bc213e0a2` (DAO change `f030f2c5e585ca73608134d352382ec0e4cd9889`).
-- CI must rerun on the latest PR head and the instrumentation XML must be inspected before marking this phase verified.
+- Verified on Android PR Run #235: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48544375305. Downloaded and inspected android-instrumentation-reports XML: 21 tests, 0 failures, 0 errors, 0 skipped (CatalogueRepositoryTest 10/10, ProductCodeRepositoryTest 8/8, MedCabineMigrationTest 2/2, ProductCodeMigrationTest 1/1). Unit tests, debug APK assembly, instrumentation compilation and emulator-backed Room tests all completed successfully.
+
+## Multi-line purchase entry — implementation committed, CI pending
+
+- Added a dedicated purchase screen reachable from the active workspace overview.
+- Product selection is scoped to the current workspace, excludes archived products, searches by product name/internal code/assigned Barcode or QR, and is bounded to 30 visible matches.
+- Supports scanner lookup of an already registered product code; unknown codes do not silently create products and direct the user to add the product to the catalogue first.
+- Multiple distinct product lines are supported. Each line stores quantity in thousandths and unit price in integer minor units; quantity accepts at most three decimal places and money uses exact currency precision parsing. Line and purchase totals use exact decimal/integer arithmetic and checked overflow.
+- The most recent purchase unit price is prefilled as an editable suggestion; products without history require an explicit price.
+- Purchase date, supplier and note are entered separately. Supplier is stored in a dedicated nullable operations.supplierName column; Room schema v6 migration 5→6 preserves all existing rows and leaves historical suppliers null.
+- Purchase repository commits the operation, all purchase lines and each product's price-history record in one Room transaction. Latest product price is updated only after the purchase is committed and only when the purchase date is not older than the currently recorded latest price.
+- Added four Android instrumentation tests for multi-line totals and history updates, workspace/archived/duplicate rejection with rollback, overflow rollback, and workspace-scoped purchase totals; added JVM tests for exact quantity parsing/formatting.
+- Current implementation commits: supplier schema f7958fe97ce67d551933e5d481313ee1b61366fa; migration 4065c3ee76846889c85ab42bfaaf216700ccee6f; purchase repository 072ba6bb4643c3a4f5ae1c4f9c55c37f8c9b3353; quantity helper/tests 909b4008ec9ee89a4d5780e9fd377babef02a441, 05eae61c4bd10dfaaeebfbd16aa4c934157dabe9; UI/ViewModel/navigation c1ed2e189f8424ac336c20135fe228428d0836b5, fa57f92447c7d738f69e9d507395468be64e1c76, 42e10fd8d7dafd10abd847b5b13a526079445754, e253745734f50bfb1d4fcbb653b71af9d8bef133; instrumentation 792101c2d1bc05c243ac343692a98b91d3feb15c; final test/UX adjustments 0dc4471733fab181623f44d50896a8de2296fdf4, dc6c5b812693fae843b48af1b480ce19091146f0, 97494338d04914ddd3322f2d83d57c905adad243.
+- CI for this purchase-entry implementation is pending. Do not mark it verified until unit tests, APK assembly, instrumentation compilation, emulator tests and XML report are all inspected.
 
 ## Remaining work
 
-1. Purchase entry: multi-line purchase, quantity/unit, entered price, latest-price suggestion/edit, purchase date and supplier/note.
-2. Payments/Versement allocation, outstanding balance and overpayment prevention UI.
-3. Expense/income and transfer forms.
-4. Transaction history, filters and pagination.
-5. Dashboard metrics and monthly charts after data-entry flows stabilize.
-6. Backup/restore, recovery tests and data export/import workflows.
-7. Arabic/French localization, RTL, accessibility and usability.
-8. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
-9. Extend workspace-level DB constraints to remaining related tables where appropriate.
+1. Payments/Versement allocation UI, outstanding balance and overpayment prevention UI.
+2. Expense/income and transfer forms.
+3. Transaction history, filters and pagination.
+4. Dashboard metrics and monthly charts after data-entry flows stabilize.
+5. Backup/restore, recovery tests and data export/import workflows.
+6. Arabic/French localization, RTL, accessibility and usability.
+7. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
+8. Extend workspace-level DB constraints to remaining related tables where appropriate.
+
 
 ## Continuity and quality protocol
 
