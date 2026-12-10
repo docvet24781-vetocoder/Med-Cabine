@@ -106,6 +106,8 @@ fun OperationHistoryScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = selectedType == null, onClick = { selectedType = null; offset = 0 }, label = { Text("Tout") })
                     FilterChip(selected = selectedType == OperationType.PURCHASE, onClick = { selectedType = OperationType.PURCHASE; offset = 0 }, label = { Text("Achats") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = selectedType == OperationType.EXPENSE, onClick = { selectedType = OperationType.EXPENSE; offset = 0 }, label = { Text("Dépenses") })
                     FilterChip(selected = selectedType == OperationType.INCOME, onClick = { selectedType = OperationType.INCOME; offset = 0 }, label = { Text("Revenus") })
                 }
@@ -128,6 +130,8 @@ fun OperationHistoryScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = sort == OperationHistorySort.DATE_DESC, onClick = { sort = OperationHistorySort.DATE_DESC; offset = 0 }, label = { Text("Plus récent") })
                     FilterChip(selected = sort == OperationHistorySort.DATE_ASC, onClick = { sort = OperationHistorySort.DATE_ASC; offset = 0 }, label = { Text("Plus ancien") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = sort == OperationHistorySort.AMOUNT_DESC, onClick = { sort = OperationHistorySort.AMOUNT_DESC; offset = 0 }, label = { Text("Montant ↓") })
                     FilterChip(selected = sort == OperationHistorySort.AMOUNT_ASC, onClick = { sort = OperationHistorySort.AMOUNT_ASC; offset = 0 }, label = { Text("Montant ↑") })
                 }

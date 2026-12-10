@@ -39,6 +39,7 @@ class OperationHistoryRepositoryTest {
         repository.recordExpense(SOURCE, 1_000L, OCCURRED_AT, "Fuel 100%")
         repository.recordIncome(SOURCE, 2_000L, OCCURRED_AT + 1, "Consulting")
         repository.recordExpense(OTHER, 9_000L, OCCURRED_AT, "Fuel 100%")
+        repository.recordExpense(OTHER, 9_000L, OCCURRED_AT, "Fuel 100%")
 
         val filtered = repository.observeHistory(
             SOURCE,
@@ -59,9 +60,9 @@ class OperationHistoryRepositoryTest {
             OperationHistoryFilter(search = "%")
         ).first()
         assertEquals(1, wildcardOnly.size)
-        assertTrue(repository.observeHistory(OTHER, OperationHistoryFilter()).first().all {
-            it.workspaceId == OTHER
-        })
+        val otherWorkspaceRows = repository.observeHistory(OTHER, OperationHistoryFilter()).first()
+        assertEquals(1, otherWorkspaceRows.size)
+        assertTrue(otherWorkspaceRows.all { it.workspaceId == OTHER })
     }
 
     @Test
