@@ -35,7 +35,7 @@ class ProductCodeMigrationTest {
         createVersion4DatabaseWithProductCode(name)
 
         val database = Room.databaseBuilder(context, MedCabineDatabase::class.java, name)
-            .addMigrations(MedCabineDatabase.MIGRATION_4_5)
+            .addMigrations(MedCabineDatabase.MIGRATION_4_5, MedCabineDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
 
