@@ -1,5 +1,15 @@
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Fix migration test coroutine compilation failure
+- Inspected Android Run #149 logs. Unit tests and debug APK assembly passed; instrumentation-test compilation failed because the new v4→v5 migration test called suspend DAO methods from a non-coroutine JUnit test.
+- Confirmed this was a test-source compilation issue, not a Room migration/runtime failure. The emulator test step was correctly skipped.
+- Wrapped the three suspend DAO calls in `runBlocking` in `ProductCodeMigrationTest`.
+- Fix commit: `a2e03635bfeeea4c84cae802b737a862133c203d`.
+- Validation is pending for the fix commit; do not report migration instrumentation as passed.
+- Failed run evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48438212440
+- PR #1 remains open and unmerged: https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1.
+
+
 ## 2026-12-10 — Direct v4→v5 product-code migration regression test
 - Added a dedicated Room instrumentation fixture starting from a real schema-v4 layout with an existing workspace, product and EAN-13 product code.
 - The test opens the database with only MIGRATION_4_5, verifies the existing code's identifier/value/format/timestamp are preserved, checks foreign-key integrity, then verifies SQLite rejects a cross-workspace product-code association.
