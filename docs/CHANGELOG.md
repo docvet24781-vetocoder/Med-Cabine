@@ -1,3 +1,12 @@
+## 2026-12-10 — All Android instrumentation tests green; migration fixture correction verified
+- Verified both Android CI runs #170 (push) and #171 (PR) completed successfully, including unit tests, debug APK assembly, instrumentation compilation, emulator boot, `:app:connectedDebugAndroidTest` and report upload.
+- Downloaded and inspected Run #170's XML and HTML reports: 11 tests, 0 failures, 0 errors, 0 skipped; ProductCodeRepositoryTest 8/8, MedCabineMigrationTest 2/2, ProductCodeMigrationTest 1/1. HTML report shows 100% success.
+- This confirms the earlier migration-test failure was caused by an incomplete hand-built v4 fixture, not a demonstrated production MIGRATION_4_5 defect. The corrected fixture includes the complete v4 tables/indexes and verifies preservation of an existing price-history row.
+- Corrected test commit: `11b53f2e03529c6d6631c27d8dc22527e67ff792`.
+- Run #170: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48488771486; Run #171: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48488776972.
+- Next: inspect CameraX/ML Kit dependency compatibility and current app navigation/repository APIs, then implement camera scanning, offline lookup and manual fallback as a separate tested stage. No scanner feature is claimed complete yet.
+- PR #1 remains open and unmerged.
+
 ## 2026-12-10 — Correct incomplete schema-v4 migration fixture
 - Downloaded and inspected the HTML/XML artifacts from Android Runs #166 and #167 rather than relying on the generic Gradle failure line.
 - Confirmed 10/11 instrumentation tests passed: ProductCodeRepositoryTest 8/8 and MedCabineMigrationTest 2/2. The only failure was ProductCodeMigrationTest.version4To5PreservesExistingCodesAndEnforcesCompositeWorkspaceForeignKey.
