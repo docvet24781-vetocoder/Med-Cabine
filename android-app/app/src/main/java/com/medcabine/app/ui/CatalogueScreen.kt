@@ -54,6 +54,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
     var pendingCode by remember { mutableStateOf<ScannedProductCode?>(null) }
     var matchedProduct by remember { mutableStateOf<ProductEntity?>(null) }
     var productToEdit by remember { mutableStateOf<ProductEntity?>(null) }
+    var productToView by remember { mutableStateOf<ProductEntity?>(null) }
     var productToArchive by remember { mutableStateOf<ProductEntity?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
@@ -73,6 +74,16 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                 feedback = error.message ?: "Impossible de rechercher ce code."
             }
         }
+    }
+
+    productToView?.let { product ->
+        ProductDetailScreen(
+            workspace = workspace,
+            product = product,
+            viewModel = viewModel,
+            onBack = { productToView = null }
+        )
+        return
     }
 
     Scaffold(
@@ -171,6 +182,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { productToView = product }) { Text("Détails") }
                                 if (!product.isArchived) {
                                     OutlinedButton(onClick = { productToEdit = product }) { Text("Modifier") }
                                     TextButton(onClick = { productToArchive = product }) { Text("أرشفة") }
