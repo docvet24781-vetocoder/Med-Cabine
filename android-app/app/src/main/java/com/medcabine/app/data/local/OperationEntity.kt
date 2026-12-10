@@ -28,5 +28,6 @@ data class OperationEntity(
     val occurredAt: Long,
     val createdAt: Long,
     val note: String?,
-    val isVoided: Boolean = false
+    val isVoided: Boolean = false,
+    val supplierName: String? = null
 )
