@@ -28,7 +28,7 @@ class MedCabineMigrationTest {
     }
 
     @Test
-    fun migratesVersion1ThroughVersion5AndPreservesWorkspace() {
+    fun migratesVersion1ThroughVersion6AndPreservesWorkspace() {
         val name = newDatabaseName()
         createVersion1Database(name)
 
@@ -43,6 +43,11 @@ class MedCabineMigrationTest {
             assertIndexExists(sql, "index_product_codes_workspaceId_value")
             assertIndexExists(sql, "index_product_codes_workspaceId_productId")
             assertIndexExists(sql, "index_products_workspaceId_id")
+            assertTrue(sql.query("PRAGMA table_info(operations)").use { cursor ->
+                var found = false
+                while (cursor.moveToNext()) if (cursor.getString(1) == "supplierName") found = true
+                found
+            })
         } finally {
             database.close()
         }
@@ -88,7 +93,8 @@ class MedCabineMigrationTest {
                 MedCabineDatabase.MIGRATION_1_2,
                 MedCabineDatabase.MIGRATION_2_3,
                 MedCabineDatabase.MIGRATION_3_4,
-                MedCabineDatabase.MIGRATION_4_5
+                MedCabineDatabase.MIGRATION_4_5,
+                MedCabineDatabase.MIGRATION_5_6
             )
             .build()
 
