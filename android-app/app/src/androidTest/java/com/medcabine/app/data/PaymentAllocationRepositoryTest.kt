@@ -1,0 +1,144 @@
+package com.medcabine.app.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PaymentAllocationRepositoryTest {
+    private val database = Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext(),
+        MedCabineDatabase::class.java
+    ).allowMainThreadQueries().build()
+
+    private val repository = OperationRepository(
+        database,
+        database.operationDao(),
+        database.productDao()
+    ) { RECORDED_AT }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    @Test
+    fun partialAndFinalPaymentsUpdateBalanceWithoutCountingAsPurchases() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("product-1", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE,
+            listOf(PurchaseLineDraft(product.id, 1_000L, 10_000L)),
+            occurredAt = PURCHASE_AT
+        )
+
+        val firstPayment = repository.recordPayment(
+            WORKSPACE, purchase.id, 3_500L, PAYMENT_AT, "Acompte"
+        )
+        assertEquals(OperationType.PAYMENT.name, firstPayment.operationType)
+        assertEquals(3_500L, firstPayment.amountMinor)
+
+        val partial = repository.observeOpenPurchaseBalances(WORKSPACE).first().single()
+        assertEquals(purchase.id, partial.purchaseOperationId)
+        assertEquals(10_000L, partial.purchaseAmountMinor)
+        assertEquals(3_500L, partial.paidAmountMinor)
+        assertEquals(6_500L, partial.outstandingAmountMinor)
+
+        assertEquals(
+            10_000L,
+            repository.observeTotal(WORKSPACE, OperationType.PURCHASE, 0L, Long.MAX_VALUE).first()
+        )
+        assertEquals(
+            3_500L,
+            repository.observeTotal(WORKSPACE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first()
+        )
+
+        repository.recordPayment(WORKSPACE, purchase.id, 6_500L, PAYMENT_AT + 1L)
+        assertTrue(repository.observeOpenPurchaseBalances(WORKSPACE).first().isEmpty())
+        assertEquals(10_000L, database.operationDao().allocatedAmount(purchase.id))
+    }
+
+    @Test
+    fun rejectsOverpaymentAndForeignWorkspacePurchaseWithoutPartialWrites() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        seedWorkspace(OTHER_WORKSPACE)
+        val product = seedProduct("product-local", WORKSPACE)
+        val foreignProduct = seedProduct("product-foreign", OTHER_WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L))
+        )
+        val foreignPurchase = repository.recordPurchase(
+            OTHER_WORKSPACE, listOf(PurchaseLineDraft(foreignProduct.id, 1_000L, 9_000L))
+        )
+
+        val overpayment = runCatching {
+            repository.recordPayment(WORKSPACE, purchase.id, 2_001L, PAYMENT_AT)
+        }.exceptionOrNull()
+        assertNotNull(overpayment)
+
+        val foreignAllocation = runCatching {
+            repository.recordPayment(WORKSPACE, foreignPurchase.id, 100L, PAYMENT_AT)
+        }.exceptionOrNull()
+        assertNotNull(foreignAllocation)
+
+        assertEquals(
+            0,
+            database.openHelper.readableDatabase.query(
+                "SELECT id FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+                arrayOf(WORKSPACE)
+            ).use { it.count }
+        )
+        assertEquals(
+            0,
+            database.openHelper.readableDatabase.query("SELECT id FROM payment_allocations").use { it.count }
+        )
+        val remaining = repository.observeOpenPurchaseBalances(WORKSPACE).first().single()
+        assertEquals(2_000L, remaining.outstandingAmountMinor)
+    }
+
+    private suspend fun seedWorkspace(id: String) {
+        database.workspaceDao().insert(
+            WorkspaceEntity(
+                id = id,
+                name = id,
+                iconKey = "wallet",
+                colorKey = "green",
+                currencyCode = "DZD",
+                createdAt = RECORDED_AT,
+                updatedAt = RECORDED_AT
+            )
+        )
+    }
+
+    private suspend fun seedProduct(id: String, workspaceId: String) =
+        ProductEntity(
+            id = id,
+            workspaceId = workspaceId,
+            name = id,
+            internalCode = null,
+            unit = "unité",
+            latestPurchasePriceMinor = null,
+            latestPurchaseAt = null,
+            createdAt = RECORDED_AT,
+            updatedAt = RECORDED_AT
+        ).also { database.productDao().insertProduct(it) }
+
+    private companion object {
+        const val WORKSPACE = "payments-workspace"
+        const val OTHER_WORKSPACE = "payments-other-workspace"
+        const val PURCHASE_AT = 1_799_000_000_000L
+        const val PAYMENT_AT = 1_800_000_000_000L
+        const val RECORDED_AT = 1_800_000_100_000L
+    }
+}
