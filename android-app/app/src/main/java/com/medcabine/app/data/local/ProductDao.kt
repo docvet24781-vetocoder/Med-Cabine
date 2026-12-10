@@ -136,7 +136,7 @@ abstract class ProductDao {
     @Query("""
         SELECT * FROM price_history
         WHERE workspaceId = :workspaceId AND productId = :productId
-        ORDER BY purchaseAt DESC, recordedAt DESC
+        ORDER BY purchaseAt DESC, recordedAt DESC, id DESC
         LIMIT :limit
     """)
     abstract suspend fun priceHistory(
