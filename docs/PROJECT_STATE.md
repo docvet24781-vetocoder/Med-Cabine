@@ -7,7 +7,7 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest branch HEAD: `aa854015d3cd64ed7f82c51a02d5d07422ee158d` (CI instrumentation-report upload); prior emulator TCG fix: `30bd1957a246b8f5d233701eee76001554c5209b`; prior test-source fix: `a2e03635bfeeea4c84ca802b737a862133c203d`.
+Latest branch HEAD: `c381f6efa90292c98c0d10bf48730d85c002a1c3` (canonical state/changelog synchronization; CI instrumentation-report upload commit `aa854015d3cd64ed7f82c51a02d5d07422ee158d`); prior emulator TCG fix: `30bd1957a246b8f5d233701eee76001554c5209b`; prior test-source fix: `a2e03635bfeeea4c84ca802b737a862133c203d`.
 Latest completed Android validation Run #163: unit tests PASS, debug APK assembly PASS, instrumentation Kotlin compilation PASS, emulator boot PASS, but `connectedDebugAndroidTest` FAILED because one or more instrumentation tests failed. Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48443072103. The available job log confirms the test task failed but did not expose individual assertion details, and Run #163 produced no artifacts. Added an `if: always()` upload step for connected Android test HTML/XML reports; commit `aa854015d3cd64ed7f82c51a02d5d07422ee158d`. New Android validation runs #166 (push) and #167 (PR) are in progress. Do not mark migration or ProductCodeRepository instrumentation green until individual results are inspected and all tests pass.
 ## 1. Product mission
 
