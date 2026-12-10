@@ -10,7 +10,8 @@
 - Implementation commits include f7958fe97ce67d551933e5d481313ee1b61366fa, 4065c3ee76846889c85ab42bfaaf216700ccee6f, 072ba6bb4643c3a4f5ae1c4f9c55c37f8c9b3353, 909b4008ec9ee89a4d5780e9fd377babef02a441, 05eae61c4bd10dfaaeebfbd16aa4c934157dabe9, c1ed2e189f8424ac336c20135fe228428d0836b5, fa57f92447c7d738f69e9d507395468be64e1c76, 42e10fd8d7dafd10abd847b5b13a526079445754, e253745734f50bfb1d4fcbb653b71af9d8bef133, 792101c2d1bc05c243ac343692a98b91d3feb15c, and follow-up test/UX commits.
 - Added an explicit guard so scanning a code linked to an archived product is rejected with a restore instruction instead of adding it to a draft purchase.
 - Follow-up fix commit: f32970570985f6aa16170ea100a0e4899bf7d05d.
-- Purchase-entry CI is pending; no success is claimed until all Android CI steps and the instrumentation XML report are inspected.
+- Android PR Run #259 failed before Gradle project configuration because the runner could not resolve the Kotlin Compose 2.4.10 plugin marker. The official Gradle Plugin Portal lists version 2.4.10, so this single resolution failure is treated as repository/network resolution until retry evidence says otherwise; no dependency version was changed.
+- Retries are in progress: Push #260 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552551760, PR #261 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552566995, latest PR #262 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552636049. No success is claimed until a current-head run completes all Android steps and the instrumentation XML is inspected.
 
 ## 2026-12-10 — Verify product details and multi-identifier management
 - Android PR Run #235 completed successfully: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48544375305.
