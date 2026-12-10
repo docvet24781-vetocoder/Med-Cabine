@@ -7,7 +7,7 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest branch HEAD: `ed150fb8f32d644a953c9e6fbbf8167dee6bc108` (documentation/PR handoff update); latest implementation/test commit: `ac8f70e98def5e43146a0f313cd380b52bdf93bd` (adds a direct v4→v5 migration test proving existing product codes survive and the composite workspace FK rejects cross-workspace links). PR #1 remains open and draft; no merge has occurred.  
+Latest branch HEAD: `d8a703aa416df40a8e4b75d75247e1cddbe262eb` (logs the CI diagnosis); latest test fix commit: `a2e03635bfeeea4c84cae802b737a862133c203d` (runs suspend DAO calls inside runBlocking in ProductCodeMigrationTest).
 Latest confirmed baseline: Run #109 PASS (unit tests + debug APK assembly): https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635. On commit `7b0af91...`, Android runs #140/#141 passed unit tests, APK assembly and instrumentation-test compilation; emulator-backed migration/repository tests were still running at last inspection. On current commit `ac8f70e...`, Android Run #143 is in progress: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48437947861. Do not claim instrumentation tests passed until a completed green emulator run confirms them.
 
 ## 1. Product mission
@@ -76,7 +76,7 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 - Latest verified baseline Run #109 (commit `fdebd64...`): unit tests PASS and debug APK assembly PASS; includes ProductCodePolicy tests.
 - Run #113 failed because the hosted Android emulator did not boot / was not discoverable (`emulator-5554 not found`), before `connectedDebugAndroidTest` executed. This is an environment failure, not a migration-test assertion failure.
 - Updated emulator to API 35 with SwiftShader and no-window options; added a separate `compileDebugAndroidTestKotlin` step so instrumentation source compilation is validated before emulator boot.
-- Room migration instrumentation tests cover v1→v5 and v2→v5; ProductCodeRepository instrumentation tests added. These are NOT yet verified green. Instrumentation test source compilation is a separate CI step before emulator startup.
+- Room migration instrumentation tests cover v1→v5 and v2→v5; ProductCodeRepository instrumentation tests added. These are NOT yet verified green. Run #149 exposed and then prompted a fix for suspend DAO calls in the newly added v4→v5 fixture; the fix is committed, but no successful rerun has yet confirmed it. Instrumentation test source compilation is a separate CI step before emulator startup.
 - The earlier failure was caused by dependencies requiring API 37.1 while compileSdk was 36; this was corrected.
 - A separate earlier plugin conflict was also corrected. Do not reintroduce the legacy Kotlin Android plugin.
 - Always inspect the actual run and job steps before reporting CI status.
@@ -110,7 +110,7 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 
 ## 8. Immediate next actions — execute in this order
 
-1. Verify Android Run #143 for commit `ac8f70e...`: unit tests, APK assembly, instrumentation compilation, emulator boot, v1→v5/v2→v5/v4→v5 migrations and ProductCodeRepository instrumentation. Diagnose and fix actual failures.
+1. Verify the first Android CI run on or after fix commit `a2e0363...`: confirm instrumentation compilation now passes, then emulator boot and v1→v5/v2→v5/v4→v5 migrations plus ProductCodeRepository instrumentation. Diagnose actual failures before scanner work.
 2. If emulator boot remains unreliable, move instrumentation execution to a stable supported runner configuration rather than treating the job as passed.
 3. After database and repository instrumentation are green, implement camera scanning using a maintained Android scanning library; support common 1D formats and QR. Request camera permission only when the user invokes scanning. Keep manual code entry as fallback.
 5. Integrate scanning into purchase entry:
