@@ -38,8 +38,14 @@ interface OperationDao {
     suspend fun insertPurchaseLines(lines: List<PurchaseLineEntity>)
 
     @Query("""
-        SELECT COALESCE(SUM(amountMinor), 0) FROM payment_allocations
-        WHERE purchaseOperationId = :purchaseOperationId
+        SELECT COALESCE(SUM(pa.amountMinor), 0)
+        FROM payment_allocations pa
+        INNER JOIN operations payment ON payment.id = pa.paymentOperationId
+        INNER JOIN operations purchase ON purchase.id = pa.purchaseOperationId
+        WHERE pa.purchaseOperationId = :purchaseOperationId
+          AND payment.operationType = 'PAYMENT' AND payment.isVoided = 0
+          AND purchase.operationType = 'PURCHASE' AND purchase.isVoided = 0
+          AND payment.workspaceId = purchase.workspaceId
     """)
     suspend fun allocatedAmount(purchaseOperationId: String): Long
 
