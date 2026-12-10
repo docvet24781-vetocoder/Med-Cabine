@@ -11,6 +11,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 class CatalogueViewModel(private val repository: CatalogueRepository) : ViewModel() {
+    fun observeCatalogue(
+        workspaceId: String,
+        query: String,
+        includeArchived: Boolean
+    ): Flow<List<ProductEntity>> =
+        repository.observeCatalogue(workspaceId, query, includeArchived)
+
     fun observeProducts(workspaceId: String): Flow<List<ProductEntity>> =
         repository.observeProducts(workspaceId)
 
@@ -29,6 +36,29 @@ class CatalogueViewModel(private val repository: CatalogueRepository) : ViewMode
     ) {
         viewModelScope.launch {
             onResult(runCatching { repository.createProduct(workspaceId, name, unit, scannedCode) })
+        }
+    }
+
+    fun updateProduct(
+        workspaceId: String,
+        productId: String,
+        name: String,
+        unit: String,
+        onResult: (Result<ProductEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.updateProduct(workspaceId, productId, name, unit) })
+        }
+    }
+
+    fun setProductArchived(
+        workspaceId: String,
+        productId: String,
+        archived: Boolean,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.setProductArchived(workspaceId, productId, archived) })
         }
     }
 }
