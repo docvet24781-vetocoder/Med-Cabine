@@ -1,11 +1,20 @@
 ## ADR-011 — Bounded searchable Catalogue and reversible product archive
-- Status: Implemented; Android CI validation pending on commit `0219e4bab4742bdb266786f2c98db354f73682b3`.
+- Status: Implemented and verified; Android PR Run #217 reports 18 instrumentation tests with 0 failures/errors/skips.
 - Catalogue observation is workspace-scoped and bounded to at most 200 rows by default (repository permits an explicitly bounded page size up to 500). Search matches product name, internal code and assigned Barcode/QR values using literal substring matching.
 - Product editing is restricted to name and unit in this phase. The update statement must not touch latest purchase price, purchase timestamp, product identifiers, immutable price history or transaction records.
 - Product removal is archival, not physical deletion. Archived products are excluded from the normal catalogue; the user may reveal them and restore them. Existing product codes and all historical/financial relations remain intact.
 - All mutations verify workspace ownership and run through repository transactions. Invalid names/units and attempts to edit archived products are rejected.
 - Rationale: avoid accidental historical data loss, keep large catalogues responsive, and preserve financial traceability.
 - Consequences: instrument tests must prove search workspace isolation, price-field preservation on edit, and barcode/product retention through archive/restore. Product detail and multi-code management remain the next Catalogue work.
+
+## ADR-012 — Product detail, price history and multiple identifiers
+- Status: Implemented; Android CI validation pending on PR #1 head `a7d675118b768a9687c534c13a5e4018dfcc4166`.
+- Product detail is a read-focused view of the product master, latest purchase suggestion and bounded historical purchase prices.
+- Price history remains immutable and sorted by purchase timestamp descending, then record timestamp and stable ID. The UI displays purchase time separately from record time.
+- A product may have multiple identifiers; manual entry and scanner results share the same normalization and format policy. Code values remain unique per workspace, preserve leading zeroes and are not globally unique across separate workspaces.
+- Add/remove identifier operations are transactional and require exact workspace/product/code ownership. Archived products cannot receive new identifiers; removal only dissociates the selected code and never deletes product or financial history.
+- History reads require a product belonging to the requested workspace and are bounded (default 100, hard maximum 200).
+- Consequences: instrumentation must prove multi-code behavior, duplicate rejection, archive/workspace protections, history ordering and bounded reads before phase sign-off.
 
 ## ADR-010 — Transactional Catalogue creation and scanner integration
 - Status: Accepted; initial Catalogue screen and repository are committed, Android CI pending.
