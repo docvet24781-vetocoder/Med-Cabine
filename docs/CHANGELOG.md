@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-10 — Implement multi-line purchase entry and supplier migration (CI pending)
+- Added a purchase screen from the active workspace with bounded workspace-scoped product search, Barcode/QR scan lookup, multi-line editing, quantity/unit price entry, editable latest-price suggestions, purchase date, supplier and note.
+- Added QuantityAmount for exact thousandth-unit parsing/formatting; unit tests cover decimals, comma decimal separator, invalid precision and zero/negative quantities.
+- Wired PurchaseViewModel and OperationRepository into app navigation. Purchase totals are computed with exact arithmetic and overflow checks.
+- Extended OperationEntity with nullable supplierName and Room schema v6; migration 5→6 adds the field without rewriting old rows. Registered the migration in the production database builder and migration tests.
+- Added four Room instrumentation tests for atomic multi-line purchase persistence, per-product price history/latest-price updates, workspace and archive guards, duplicate rejection, overflow rollback and workspace-scoped totals.
+- Purchase repository now persists supplier separately from note. Operation + purchase lines + immutable price history remain a single transaction.
+- Implementation commits include f7958fe97ce67d551933e5d481313ee1b61366fa, 4065c3ee76846889c85ab42bfaaf216700ccee6f, 072ba6bb4643c3a4f5ae1c4f9c55c37f8c9b3353, 909b4008ec9ee89a4d5780e9fd377babef02a441, 05eae61c4bd10dfaaeebfbd16aa4c934157dabe9, c1ed2e189f8424ac336c20135fe228428d0836b5, fa57f92447c7d738f69e9d507395468be64e1c76, 42e10fd8d7dafd10abd847b5b13a526079445754, e253745734f50bfb1d4fcbb653b71af9d8bef133, 792101c2d1bc05c243ac343692a98b91d3feb15c, and follow-up test/UX commits.
+- Purchase-entry CI is pending; no success is claimed until all Android CI steps and the instrumentation XML report are inspected.
+
+## 2026-12-10 — Verify product details and multi-identifier management
+- Android PR Run #235 completed successfully: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48544375305.
+- Downloaded and inspected android-instrumentation-reports XML: 21 tests, 0 failures, 0 errors, 0 skipped. CatalogueRepositoryTest 10/10, ProductCodeRepositoryTest 8/8, MedCabineMigrationTest 2/2, ProductCodeMigrationTest 1/1.
+- Unit tests, debug APK assembly, instrumentation compilation, emulator-backed Room tests and artifact upload all passed.
+- The preceding Run #229 failure was a compile-time DAO/repository signature mismatch; it was fixed with workspace-scoped transactional identifier deletion and then verified in Run #235.
+- PR #1 remains Draft, open and unmerged.
+
 ## 2026-12-10 — Fix workspace-scoped identifier removal and record CI diagnosis
 - Inspected Android PR Run #229 job logs. The failure was a Kotlin compile error in `ProductCodeRepository.removeCode`: it called `ProductCodeDao.delete(workspaceId, codeId)` after the DAO had been changed to require `workspaceId, productId, codeId`.
 - This was an API synchronization defect, not a failing test assertion or Room migration problem. Unit tests stopped at compilation; APK assembly, instrumentation compilation and emulator tests were skipped, and no instrumentation report was generated.
