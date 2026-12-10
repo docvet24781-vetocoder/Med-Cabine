@@ -164,6 +164,7 @@
 # Med-Cabine — Development Changelog
 
 ## 2026-12-10 — Harden Android instrumentation CI against emulator false-green
+- Follow-up workflow commit `0c6fd7e766c6f5d6c905c26f928c70b3ff7beaf1` normalizes the emulator boot-property output before readiness evaluation. The CI runs initiated by the first workflow hardening commit are not accepted as final validation for this follow-up; a run on the latest workflow head is still required.
 
 - Downloaded and inspected PR Run #283 artifact `android-instrumentation-reports`: XML and HTML both reported **0 tests**. The job log shows AndroidTestRunner failed to install the app because the emulator's `activity` and `package` services were unavailable; Gradle nevertheless exited with `BUILD SUCCESSFUL`. This is not a test pass.
 - Inspected Push Run #282 logs: emulator startup timed out. Unit tests, APK assembly and instrumentation compilation passed, but emulator-backed tests did not run.
