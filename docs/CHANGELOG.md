@@ -163,6 +163,15 @@
 
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Correct emulator readiness probe shell execution
+
+- PR Run #48613197603: unit tests, debug APK assembly and instrumentation compilation passed; the emulator booted, but the readiness loop failed because the emulator runner executes each script line separately with `sh -c`, splitting a multiline `for` loop before its `done`. No Room tests ran and no XML report was produced; the mandatory report guard correctly failed.
+- Replaced the multiline shell loop with a single-command Python readiness probe that polls boot completion and Android package/activity services before invoking Gradle.
+- Workflow correction: `5c18f52d09e554b5969b59f69fa5dcd87ff47891`; project-state documentation: `99c9ef7f3e6892ddd443d212e6b1fe029e30aa93`.
+- Fresh PR CI and downloaded XML report inspection are required before accepting the financial operations phase.
+- Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48613197603.
+
+
 ## 2026-12-10 — Harden Android instrumentation CI against emulator false-green
 - Follow-up workflow commit `0c6fd7e766c6f5d6c905c26f928c70b3ff7beaf1` normalizes the emulator boot-property output before readiness evaluation. The CI runs initiated by the first workflow hardening commit are not accepted as final validation for this follow-up; a run on the latest workflow head is still required.
 
