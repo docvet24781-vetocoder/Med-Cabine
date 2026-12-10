@@ -1,6 +1,15 @@
+## ADR-019 — Workspace financial dashboard and reporting semantics
+- Status: Implemented; Android emulator validation pending on Run #48635327059.
+- Dashboard queries must always be scoped to one active workspace. No cross-workspace aggregation is permitted.
+- Monthly summaries use the device's local calendar month and fill months without activity with zero values. The default chart window is six months; repository bounds are 3–24 months.
+- Purchase value, operating expenses, income and payment events are distinct series. Payments are not added to purchases a second time; transfers are excluded from revenue/expense metrics.
+- Outstanding purchase balance is derived from non-voided purchase operations less valid, non-voided PAYMENT allocations in the same workspace. Do not persist a second mutable balance.
+- Money remains integer minor units. Do not convert financial values to floating point for persistence or aggregation.
+- Instrumentation must verify workspace isolation, transfer/voided-row exclusion, payment allocation semantics, month-boundary handling and zero-filled months. The complete suite must contain at least 36 tests with zero failures/errors/skips.
+
 ## ADR-018 — Workspace-scoped searchable transaction history
 
-- Status: Implemented; Android emulator validation pending.
+- Status: Implemented and verified on Android quality run #48629135597 (33 instrumentation tests, 0 failures/errors/skips).
 - History reads are scoped to exactly one workspace and return a projection that includes paired transfer identity, incoming/outgoing direction and the counterparty workspace name.
 - Filters include operation type, literal substring search, occurrence-time range and deterministic date/amount sort modes.
 - Keep each page bounded: UI page size 50; repository accepts a hard maximum of 100 rows. Use SQL LIMIT/OFFSET; do not load the complete transaction table into memory.
