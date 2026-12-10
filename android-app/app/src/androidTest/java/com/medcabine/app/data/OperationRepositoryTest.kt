@@ -161,7 +161,7 @@ class OperationRepositoryTest {
     }
 
     @Test
-    fun purchaseSearchAndOperationTotalsRemainWorkspaceScoped() = runBlocking {
+    fun purchaseHistoryAndTotalsRemainWorkspaceScoped() = runBlocking {
         seedWorkspace()
         seedWorkspace("other-workspace")
         val product = seedProduct("local-product", "Produit local")
@@ -173,6 +173,15 @@ class OperationRepositoryTest {
         val localPurchases = repository.observeOperations(WORKSPACE_ID).first()
         assertEquals(1, localPurchases.size)
         assertEquals(1_000L, localPurchases.single().amountMinor)
+        assertEquals(
+            1_000L,
+            repository.observeTotal(
+                WORKSPACE_ID,
+                OperationType.PURCHASE,
+                FIXED_RECORDED_AT - 1_000L,
+                FIXED_RECORDED_AT + 1_000L
+            ).first()
+        )
     }
 
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
