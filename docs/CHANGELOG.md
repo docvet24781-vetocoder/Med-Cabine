@@ -163,6 +163,17 @@
 
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Harden Android instrumentation CI against emulator false-green
+
+- Downloaded and inspected PR Run #283 artifact `android-instrumentation-reports`: XML and HTML both reported **0 tests**. The job log shows AndroidTestRunner failed to install the app because the emulator's `activity` and `package` services were unavailable; Gradle nevertheless exited with `BUILD SUCCESSFUL`. This is not a test pass.
+- Inspected Push Run #282 logs: emulator startup timed out. Unit tests, APK assembly and instrumentation compilation passed, but emulator-backed tests did not run.
+- Updated `.github/workflows/android.yml` with an explicit emulator framework readiness check before Gradle connected tests and a mandatory report validator. CI now fails if no XML report exists, fewer than 30 tests are reported, or any failures/errors/skips are present.
+- Workflow hardening commit: `f6a75657d7b82a6c608a0698c6649780ec1e96fd`. Project-state update: `01d3c38ba929cfb3c33e1dc466ea2bc452388d48`.
+- New CI runs must validate this guard. The expense/income/transfer phase remains implemented but unverified until a non-empty complete XML report is downloaded and inspected.
+- Evidence: PR Run #283 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48604680397; Push Run #282 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48604661173.
+- PR #1 remains Draft, open and unmerged; `main` remains untouched.
+
+
 ## 2026-12-10 — Fix migration test coroutine compilation failure
 - Inspected Android Run #149 logs. Unit tests and debug APK assembly passed; instrumentation-test compilation failed because the new v4→v5 migration test called suspend DAO methods from a non-coroutine JUnit test.
 - Confirmed this was a test-source compilation issue, not a Room migration/runtime failure. The emulator test step was correctly skipped.
