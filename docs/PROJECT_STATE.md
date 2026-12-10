@@ -7,8 +7,8 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest branch HEAD: `30bd1957a246b8f5d233701eee76001554c5209b` (CI emulator acceleration fix); previous code/test fix: `a2e03635bfeeea4c84cae802b737a862133c203d`.
-Latest confirmed Android Run #151: unit tests PASS, debug APK assembly PASS, and instrumentation-test Kotlin compilation PASS; the emulator did not start because the runner launched it with `-accel off` and the emulator explicitly rejected software CPU emulation unless `ANDROID_I_WANT_MY_TCG=yes` is set. No migration/repository instrumentation test executed. Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48440454639. Workflow correction committed as `30bd1957a246b8f5d233701eee76001554c5209b`; its CI result is pending.
+Latest branch HEAD: `209fd5abe5aa902170a00d7272f96a43c13640f0` (CI diagnosis log; workflow fix `30bd1957a246b8f5d233701eee76001554c5209b`); previous code/test fix: `a2e03635bfeeea4c84cae802b737a862133c203d`.
+Latest confirmed Android Run #151: unit tests PASS, debug APK assembly PASS, and instrumentation-test Kotlin compilation PASS; the emulator did not start because the runner launched it with `-accel off` and the emulator explicitly rejected software CPU emulation unless `ANDROID_I_WANT_MY_TCG=yes` is set. No migration/repository instrumentation test executed. Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48440454639. Workflow correction committed as `30bd1957a246b8f5d233701eee76001554c5209b`; validation Run #159 is in progress: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48442990856.
 ## 1. Product mission
 
 Med-Cabine is a native Android app for tracking purchases, expenses, payments and other transactions across multiple independent workspaces. A workspace can represent a shop, personal expenses, a clinic or another activity.
