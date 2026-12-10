@@ -1,3 +1,16 @@
+## 2026-12-10 — Implement workspace dashboard and monthly financial analytics
+
+- Added workspace-scoped Room monthly aggregates for PURCHASE, EXPENSE, INCOME and PAYMENT, grouped by the device-local calendar month. Dashboard defaults to six months and zero-fills months without operations.
+- Added a derived outstanding purchase balance using valid same-workspace payment allocations; voided payments and voided purchases do not reduce/inflate the balance.
+- Kept transfers out of financial totals and payments separate from purchase value to prevent double-counting.
+- Added dashboard metric cards and monthly four-series bar chart, reachable from the active workspace overview.
+- Added three Room instrumentation tests for workspace isolation, excluded transfer/voided rows, payment allocation correctness, month boundaries and empty months.
+- Updated the mandatory instrumentation XML gate from 33 to 36 tests.
+- Implementation commit: 3060a5d85974ea2d9d54eea2e32bcd49673ee059.
+- Android quality run #48635327059 is pending; do not mark dashboard verified until its XML artifact is downloaded and inspected.
+- Transaction history is verified on Run #48629135597: 33 tests, 0 failures, 0 errors, 0 skipped.
+- PR #1 remains Draft, open and unmerged; main remains untouched.
+
 ## 2026-12-10 — Harden emulator validation and correct transaction-history test fixture
 
 - Inspected Android quality run #48625426244 and downloaded artifact ID `16447140247`. Unit tests, debug APK assembly and instrumentation compilation passed, but connected tests did not execute: APK installation failed inside the API 35 emulator with a PackageManager/StorageManager internal null dereference. The XML report contained 0 tests; the CI report gate correctly failed. This run is not accepted as history validation.
