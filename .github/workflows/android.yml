@@ -71,7 +71,7 @@ jobs:
             adb wait-for-device
             ready=0
             for attempt in $(seq 1 90); do
-              boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | xargs || true)"
               if [ "$boot_completed" = "1" ] && adb shell cmd package list packages >/dev/null 2>&1 && adb shell dumpsys activity >/dev/null 2>&1; then
                 ready=1
                 break
