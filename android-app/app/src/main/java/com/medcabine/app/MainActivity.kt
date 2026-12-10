@@ -5,8 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
+import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.WorkspaceRepository
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.ui.CatalogueViewModel
+import com.medcabine.app.ui.CatalogueViewModelFactory
 import com.medcabine.app.ui.MedCabineApp
 import com.medcabine.app.ui.WorkspaceViewModel
 import com.medcabine.app.ui.WorkspaceViewModelFactory
@@ -35,10 +38,22 @@ class MainActivity : ComponentActivity() {
             this,
             WorkspaceViewModelFactory(repository)
         )[WorkspaceViewModel::class.java]
+        val catalogueRepository = CatalogueRepository(
+            database = database,
+            productDao = database.productDao(),
+            productCodeDao = database.productCodeDao()
+        )
+        val catalogueViewModel = ViewModelProvider(
+            this,
+            CatalogueViewModelFactory(catalogueRepository)
+        )[CatalogueViewModel::class.java]
 
         setContent {
             MedCabineTheme {
-                MedCabineApp(viewModel = viewModel)
+                MedCabineApp(
+                    viewModel = viewModel,
+                    catalogueViewModel = catalogueViewModel
+                )
             }
         }
     }
