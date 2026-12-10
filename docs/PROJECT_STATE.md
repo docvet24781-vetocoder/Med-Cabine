@@ -7,8 +7,8 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest implementation commit: `e0b33312eb5a76e6de385512f2c772fbdc6562cf` (registers the v4→v5 migration in the production database builder). Previous implementation/CI commit: `bf8a72390ac29f30c25ab861fbdcab1763f41775`.  
-Latest confirmed Android baseline: Run #109 — PASS — https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635. Migration run #113 FAILED before tests because the emulator never appeared (`Timeout waiting for emulator to boot`), not because a migration assertion failed. Emulator was reconfigured to API 35 + SwiftShader. Current Android validation for the latest branch commit is queued: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48435308246. Earlier Android run for the schema-v5/test commit remains in progress: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48435185181. Do not claim new instrumentation tests passed until a completed green run confirms them.
+Latest branch commit: `ac8f70e98def5e43146a0f313cd380b52bdf93bd` (adds a direct v4→v5 migration test proving existing product codes survive and the composite workspace FK rejects cross-workspace links). PR #1 remains open and draft; no merge has occurred.  
+Latest confirmed baseline: Run #109 PASS (unit tests + debug APK assembly): https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635. On commit `7b0af91...`, Android runs #140/#141 passed unit tests, APK assembly and instrumentation-test compilation; emulator-backed migration/repository tests were still running at last inspection. On current commit `ac8f70e...`, Android Run #143 is in progress: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48437947861. Do not claim instrumentation tests passed until a completed green emulator run confirms them.
 
 ## 1. Product mission
 
@@ -63,6 +63,7 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
   - Room database schema is version 5; migration 3→4 creates product-code table and indexes, and migration 4→5 adds a composite `(workspaceId, id)` product key plus a composite product-code FK so SQLite itself rejects cross-workspace links. The production `MainActivity` database builder registers all migrations through 4→5.
   - Shared ProductCodePolicy validates code values and supported format identifiers; focused JVM tests have been added.
   - Android instrumentation tests cover multiple codes per product, duplicate rejection per workspace, same code across workspaces, workspace validation, scoped deletion and direct database-level rejection of cross-workspace links.
+  - Added a dedicated v4→v5 fixture with a pre-existing product code to verify row preservation, foreign-key integrity and rejection of a cross-workspace association after migration. This test is committed but awaiting CI execution.
   - **Not yet implemented:** camera scanning, scan-result routing, purchase-form integration and real-device scanner validation.
 
 ## 5. Build and CI baseline
@@ -109,9 +110,9 @@ The app must be practical for frequent phone use, fast, clear, reliable and visu
 
 ## 8. Immediate next actions — execute in this order
 
-1. Verify latest Android CI after commit `e0b3331...`: test compilation, Room migration instrumentation and ProductCodeRepository instrumentation. Diagnose and fix all failures.
+1. Verify Android Run #143 for commit `ac8f70e...`: unit tests, APK assembly, instrumentation compilation, emulator boot, v1→v5/v2→v5/v4→v5 migrations and ProductCodeRepository instrumentation. Diagnose and fix actual failures.
 2. If emulator boot remains unreliable, move instrumentation execution to a stable supported runner configuration rather than treating the job as passed.
-3. Implement camera scanning using a maintained Android scanning library; support common 1D formats and QR. Request camera permission only when the user invokes scanning. Keep manual code entry as fallback.
+3. After database and repository instrumentation are green, implement camera scanning using a maintained Android scanning library; support common 1D formats and QR. Request camera permission only when the user invokes scanning. Keep manual code entry as fallback.
 5. Integrate scanning into purchase entry:
    - Existing code → resolve product in active workspace and add/select purchase line.
    - Unknown code → offer create-product flow and associate the scanned code.
