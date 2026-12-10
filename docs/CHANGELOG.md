@@ -1,3 +1,14 @@
+## 2026-12-10 — Integrate Barcode/QR scanning with the active Catalogue workspace
+- Added a workspace-scoped `CatalogueRepository` for product listing, offline code lookup and product creation.
+- Added `ProductCodeInput` in the data layer so persistence code does not depend on UI scanner classes.
+- Product creation plus optional scanned/manual code assignment now executes in one Room transaction. Duplicate/invalid code assignment rolls back the new product, avoiding orphan catalogue rows.
+- Added `CatalogueViewModel` and a Catalogue screen reachable from the active workspace. It lists products, supports manual product creation, opens the offline scanner, supports manual code input, resolves known codes within the active workspace and offers creation for unknown codes.
+- Added instrumentation tests covering transactional product+code creation, duplicate-code rollback, workspace isolation and invalid-name rejection.
+- Commits: `dbcd78f3aa795ade5a396e3671ec2e0594551340`, `0ff079543577278fe10083bc9ee274e09e400295`, `e5a69b949d17ecd20a07f170894f0d80b6360b69`, `567c103322f9f0f3cefab206cdd55099c30e127e`, `4a8cfd03045025c0dfa9def5adf221f0b2d7f523`, `4f49fe4e2e5d7cfbde5be111bfb10e1306a62712`, `83167c81164a8574c6003d4735f88228eb4b3f61`, `922a451c6f869c0ff46eebc389f77789bf90cee8`, `ba36a0f84acabb86be24fbc75fdcfbf65c477007`, `476b7d4b118e90dacd65650627da11895db84bfa`.
+- Current-HEAD Android validation is pending: Push #48522863367 and PR #48522869409. No success is claimed until APK build and instrumentation reports complete.
+- Scanner-only CI had previously passed on commit `f69669c0655caad3bb3b2a6d6187d41c25f8fad1`, Run #48515746245.
+- PR #1 remains Draft, open and unmerged.
+
 ## 2026-12-10 — Implement initial offline Barcode/QR scanner component
 - Added CameraX 1.6.2 (core, camera2, lifecycle, view) and bundled ML Kit Barcode Scanning 17.3.0 to the version catalog and app dependencies.
 - Added optional camera hardware feature declaration and CAMERA permission in the manifest. Runtime permission is requested only when the scanner composable is opened.
