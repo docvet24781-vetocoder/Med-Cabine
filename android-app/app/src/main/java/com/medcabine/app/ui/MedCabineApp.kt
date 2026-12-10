@@ -48,13 +48,27 @@ import com.medcabine.app.data.WorkspaceNamePolicy
 import com.medcabine.app.data.local.WorkspaceEntity
 
 @Composable
-fun MedCabineApp(viewModel: WorkspaceViewModel, catalogueViewModel: CatalogueViewModel) {
+fun MedCabineApp(
+    viewModel: WorkspaceViewModel,
+    catalogueViewModel: CatalogueViewModel,
+    purchaseViewModel: PurchaseViewModel
+) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     var selectedWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var showCatalogue by rememberSaveable { mutableStateOf(false) }
+    var showPurchase by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
+
+    if (showPurchase && selectedWorkspace != null) {
+        PurchaseScreen(
+            workspace = selectedWorkspace,
+            viewModel = purchaseViewModel,
+            onBack = { showPurchase = false }
+        )
+        return
+    }
 
     if (showCatalogue && selectedWorkspace != null) {
         CatalogueScreen(
@@ -119,7 +133,8 @@ fun MedCabineApp(viewModel: WorkspaceViewModel, catalogueViewModel: CatalogueVie
                     WorkspaceOverviewCard(
                         workspace = selectedWorkspace,
                         onAddAnother = { showCreateDialog = true },
-                        onOpenCatalogue = { showCatalogue = true }
+                        onOpenCatalogue = { showCatalogue = true },
+                        onOpenPurchase = { showPurchase = true }
                     )
                 }
                 item {
@@ -196,7 +211,8 @@ private fun EmptyStartCard(onCreate: () -> Unit) {
 private fun WorkspaceOverviewCard(
     workspace: WorkspaceEntity,
     onAddAnother: () -> Unit,
-    onOpenCatalogue: () -> Unit
+    onOpenCatalogue: () -> Unit,
+    onOpenPurchase: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -213,7 +229,11 @@ private fun WorkspaceOverviewCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
-            Button(onClick = onOpenCatalogue, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onOpenPurchase, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Text("  Enregistrer un achat")
+            }
+            OutlinedButton(onClick = onOpenCatalogue, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Storefront, contentDescription = null)
                 Text("  Ouvrir le catalogue")
             }
