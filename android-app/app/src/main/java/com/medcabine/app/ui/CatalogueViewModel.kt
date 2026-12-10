@@ -51,6 +51,40 @@ class CatalogueViewModel(private val repository: CatalogueRepository) : ViewMode
         }
     }
 
+    fun observeProductCodes(workspaceId: String, productId: String) =
+        repository.observeProductCodes(workspaceId, productId)
+
+    fun loadPriceHistory(
+        workspaceId: String,
+        productId: String,
+        onResult: (Result<List<com.medcabine.app.data.local.PriceHistoryEntity>>) -> Unit
+    ) {
+        viewModelScope.launch { onResult(runCatching { repository.getPriceHistory(workspaceId, productId) }) }
+    }
+
+    fun addProductCode(
+        workspaceId: String,
+        productId: String,
+        value: String,
+        format: String,
+        onResult: (Result<com.medcabine.app.data.local.ProductCodeEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.addProductCode(workspaceId, productId, value, format) })
+        }
+    }
+
+    fun removeProductCode(
+        workspaceId: String,
+        productId: String,
+        codeId: String,
+        onResult: (Result<Boolean>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.removeProductCode(workspaceId, productId, codeId) })
+        }
+    }
+
     fun setProductArchived(
         workspaceId: String,
         productId: String,
