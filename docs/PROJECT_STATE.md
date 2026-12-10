@@ -4,7 +4,7 @@ Last updated: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest implementation commit: `59fec2f48d9e000cf0490ff1d3a85ea72a2c8e20`
+Latest implementation/test-fix commit: `f3e5f4fb35625c65b8a72569b86784343dc3c4f5`
 
 ## Fixed product scope
 
@@ -22,7 +22,7 @@ Latest implementation commit: `59fec2f48d9e000cf0490ff1d3a85ea72a2c8e20`
 
 ## Implemented data foundation
 
-- Room schema v6 and registered migrations 1→2→3→4→5→6. Migration 5→6 adds a separate nullable supplierName field to operations without changing existing purchase records.
+- Room schema v7 and registered migrations 1→2→3→4→5→6→7. Migration 5→6 adds a separate nullable supplierName field to operations; migration 6→7 adds indexed workspace_transfers with paired operation/workspace foreign keys.
 - Workspace, product, product-code, price history, operation, purchase-line and payment-allocation entities.
 - Workspace-scoped repositories and product-code uniqueness per workspace.
 - Product codes have composite FK protection to prevent a code in one workspace pointing to a product in another.
@@ -115,16 +115,16 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Implementation commit: `1c7caa7049027ea0e2cc11fe797d275f1d0d6931`; instrumentation test commit: `cfcc7d6a0a2746a9090dd3a31281aa90b72ecc57`; allocation-query hardening: `59fec2f48d9e000cf0490ff1d3a85ea72a2c8e20`.
 - Current-head Android CI is running: PR Run #271 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589421174; Push Run #270 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589400569. The earlier purchase-phase retry of Run #267 is also in progress. No phase is marked verified until the latest run completes and its instrumentation XML is inspected.
 
-## Expense, income and workspace transfers — implementation committed, CI pending
+## Expense, income and workspace transfers — implemented; test correction committed, validation pending
 
 - Added a unified operation-entry screen for expenses, income and transfers, with exact money parsing, date, note and active-workspace context.
 - Expense and income remain distinct operation types and reject non-positive amounts and overlong notes.
 - Added Room schema v7 and migration 6→7 for `workspace_transfers`, with source/destination workspaces, paired operation IDs, amount, occurrence/record timestamps and note.
-- A transfer is represented by two linked TRANSFER operations: an outgoing entry in the source workspace and an incoming entry in the destination workspace. Both operation rows and the transfer relation are persisted in one Room transaction.
-- Transfers reject same-workspace targets, missing/archived workspaces, currency mismatches and non-positive amounts. Transfers are not classified as EXPENSE or INCOME.
-- Added instrumentation tests for expense/income totals, paired transfer records, separate transfer totals, no expense/income double-counting, invalid amounts, same-workspace and cross-currency rejection. Extended migration coverage through schema v7.
-- Implementation commit: `f4a133abf7a4a64e0b81f916c053a6baab2e88ce`.
-- Validation attempts: PR #277 failed during unit-test compilation because the new WorkspaceDao.getById method was not added to the existing FakeWorkspaceDao test double. Added the missing fake method in commit `fd7a7c170f124cd265c2301aeea59dccf9607c85`. Push #279 then failed before project configuration because Gradle could not resolve the existing Kotlin Compose 2.4.10 plugin marker (same transient dependency-resolution issue seen earlier; not a source/test failure). Current PR #280 is running on the fixed head `fd7a7c170f124cd265c2301aeea59dccf9607c85`: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48598418029. Phase remains unverified until full Android workflow and XML inspection pass.
+- A transfer is represented by two linked TRANSFER operations, persisted with the relation row in one Room transaction. Transfers reject same-workspace targets, missing/archived workspaces, currency mismatches and non-positive amounts; they are not EXPENSE or INCOME.
+- Instrumentation report from PR Run #280 (head `fd7a7c170f124cd265c2301aeea59dccf9607c85`) was downloaded and inspected: 30 tests total, 29 passed, 1 failed, 0 errors, 0 skipped. All 3 FinancialOperationRepositoryTest cases passed, including paired transfer persistence and expense/income separation. The only failure was ProductCodeMigrationTest: its v4 fixture registered migrations 4→5 and 5→6 but omitted the newly required 6→7 migration, so Room could not find a complete v4→v7 path. This was a test-builder registration defect; production MainActivity already registers MIGRATION_6_7.
+- Corrected the test to register MIGRATION_4_5, MIGRATION_5_6 and MIGRATION_6_7, and renamed the test to reflect its v4→v7 path. Fix commit: `f3e5f4fb35625c65b8a72569b86784343dc3c4f5`.
+- PR Run #281 attempt 2 also encountered a separate Gradle plugin-marker resolution failure for Kotlin Compose 2.4.10 before any build task; no dependency version was changed based on this transient repository-resolution error. A retry was queued, but the new code-fix commit requires its own current-head validation.
+- The phase remains unverified until current-head CI completes unit tests, APK assembly, instrumentation compilation, emulator tests and the XML report is inspected. Do not infer test success from build completion alone.
 
 ## Remaining work
 
