@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.medcabine.app.data.ProductCodeInput
 import com.medcabine.app.data.ProductNamePolicy
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -201,7 +202,10 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
             },
             onCreate = { name, unit ->
                 isSaving = true
-                viewModel.createProduct(workspace.id, name, unit, pendingCode) { result ->
+                viewModel.createProduct(
+                    workspace.id, name, unit,
+                    pendingCode?.let { ProductCodeInput(it.value, it.format) }
+                ) { result ->
                     isSaving = false
                     result.onSuccess { product ->
                         showCreateDialog = false
