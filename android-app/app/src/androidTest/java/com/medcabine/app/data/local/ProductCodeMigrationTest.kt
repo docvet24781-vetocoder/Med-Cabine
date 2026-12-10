@@ -53,6 +53,11 @@ class ProductCodeMigrationTest {
                 assertEquals(1_700_000_000_000L, cursor.getLong(4))
             }
 
+            assertEquals(
+                1,
+                sql.query("SELECT COUNT(*) FROM price_history WHERE id = 'price-1' AND priceMinor = 1250")
+                    .use { it.moveToFirst(); it.getInt(0) }
+            )
             assertForeignKeysAreValid(sql)
 
             runBlocking { database.workspaceDao().insert(
@@ -150,7 +155,82 @@ class ProductCodeMigrationTest {
                 """.trimIndent()
             )
             db.execSQL("CREATE INDEX index_products_workspaceId_isArchived_name ON products(workspaceId, isArchived, name)")
+
             db.execSQL("CREATE UNIQUE INDEX index_products_workspaceId_internalCode ON products(workspaceId, internalCode)")
+            db.execSQL(
+                """
+                CREATE TABLE operations (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    workspaceId TEXT NOT NULL,
+                    operationType TEXT NOT NULL,
+                    amountMinor INTEGER NOT NULL,
+                    occurredAt INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    note TEXT,
+                    isVoided INTEGER NOT NULL,
+                    FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX index_operations_workspaceId_occurredAt ON operations(workspaceId, occurredAt)")
+            db.execSQL("CREATE INDEX index_operations_workspaceId_operationType_occurredAt ON operations(workspaceId, operationType, occurredAt)")
+            db.execSQL(
+                """
+                CREATE TABLE payment_allocations (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    paymentOperationId TEXT NOT NULL,
+                    purchaseOperationId TEXT NOT NULL,
+                    amountMinor INTEGER NOT NULL,
+                    FOREIGN KEY(paymentOperationId) REFERENCES operations(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(purchaseOperationId) REFERENCES operations(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX index_payment_allocations_paymentOperationId ON payment_allocations(paymentOperationId)")
+            db.execSQL("CREATE INDEX index_payment_allocations_purchaseOperationId ON payment_allocations(purchaseOperationId)")
+            db.execSQL(
+                """
+                CREATE TABLE purchase_lines (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    operationId TEXT NOT NULL,
+                    productId TEXT NOT NULL,
+                    quantityMilli INTEGER NOT NULL,
+                    unitPriceMinor INTEGER NOT NULL,
+                    lineTotalMinor INTEGER NOT NULL,
+                    FOREIGN KEY(operationId) REFERENCES operations(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(productId) REFERENCES products(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX index_purchase_lines_operationId ON purchase_lines(operationId)")
+            db.execSQL("CREATE INDEX index_purchase_lines_productId ON purchase_lines(productId)")
+            db.execSQL(
+                """
+                CREATE TABLE price_history (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    workspaceId TEXT NOT NULL,
+                    productId TEXT NOT NULL,
+                    purchaseOperationId TEXT NOT NULL,
+                    priceMinor INTEGER NOT NULL,
+                    purchaseAt INTEGER NOT NULL,
+                    recordedAt INTEGER NOT NULL,
+                    FOREIGN KEY(productId) REFERENCES products(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(purchaseOperationId) REFERENCES operations(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX index_price_history_workspaceId_productId_purchaseAt ON price_history(workspaceId, productId, purchaseAt)")
+            db.execSQL("CREATE INDEX index_price_history_productId ON price_history(productId)")
+            db.execSQL("CREATE UNIQUE INDEX index_price_history_purchaseOperationId_productId ON price_history(purchaseOperationId, productId)")
             db.execSQL(
                 """
                 CREATE TABLE product_codes (
@@ -196,6 +276,29 @@ class ProductCodeMigrationTest {
                 put("isArchived", 0)
             }
             db.insertOrThrow("products", null, product)
+
+            val operation = ContentValues().apply {
+                put("id", "purchase-1")
+                put("workspaceId", "workspace-1")
+                put("operationType", "PURCHASE")
+                put("amountMinor", 1250L)
+                put("occurredAt", 1_700_000_000_000L)
+                put("createdAt", 1_700_000_000_100L)
+                putNull("note")
+                put("isVoided", 0)
+            }
+            db.insertOrThrow("operations", null, operation)
+
+            val priceHistory = ContentValues().apply {
+                put("id", "price-1")
+                put("workspaceId", "workspace-1")
+                put("productId", "product-1")
+                put("purchaseOperationId", "purchase-1")
+                put("priceMinor", 1250L)
+                put("purchaseAt", 1_700_000_000_000L)
+                put("recordedAt", 1_700_000_000_100L)
+            }
+            db.insertOrThrow("price_history", null, priceHistory)
 
             val code = ContentValues().apply {
                 put("id", "code-1")
