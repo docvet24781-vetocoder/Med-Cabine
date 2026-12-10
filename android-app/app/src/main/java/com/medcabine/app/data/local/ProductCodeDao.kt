@@ -37,10 +37,23 @@ abstract class ProductCodeDao {
     abstract suspend fun findById(workspaceId: String, productId: String, codeId: String): ProductCodeEntity?
 
     @Query("""
+        SELECT * FROM product_codes
+        WHERE workspaceId = :workspaceId AND id = :codeId
+        LIMIT 1
+    """)
+    abstract suspend fun findById(workspaceId: String, codeId: String): ProductCodeEntity?
+
+    @Query("""
         DELETE FROM product_codes
         WHERE id = :codeId AND workspaceId = :workspaceId AND productId = :productId
     """)
     abstract suspend fun delete(workspaceId: String, productId: String, codeId: String): Int
+
+    @Transaction
+    open suspend fun deleteById(workspaceId: String, codeId: String): Int {
+        val existing = findById(workspaceId, codeId) ?: return 0
+        return delete(workspaceId, existing.productId, codeId)
+    }
 
     @Transaction
     open suspend fun addToProduct(code: ProductCodeEntity) {
