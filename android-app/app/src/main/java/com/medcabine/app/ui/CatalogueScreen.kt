@@ -41,7 +41,11 @@ import com.medcabine.app.ui.scanner.ScannedProductCode
 
 @Composable
 fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, onBack: () -> Unit) {
-    val productsFlow = remember(workspace.id) { viewModel.observeProducts(workspace.id) }
+    var searchQuery by rememberSaveable(workspace.id) { mutableStateOf("") }
+    var showArchived by rememberSaveable(workspace.id) { mutableStateOf(false) }
+    val productsFlow = remember(workspace.id, searchQuery, showArchived) {
+        viewModel.observeCatalogue(workspace.id, searchQuery, showArchived)
+    }
     val products by productsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     var showScanner by rememberSaveable { mutableStateOf(false) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
@@ -49,6 +53,8 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
     var manualCode by rememberSaveable { mutableStateOf("") }
     var pendingCode by remember { mutableStateOf<ScannedProductCode?>(null) }
     var matchedProduct by remember { mutableStateOf<ProductEntity?>(null) }
+    var productToEdit by remember { mutableStateOf<ProductEntity?>(null) }
+    var productToArchive by remember { mutableStateOf<ProductEntity?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
@@ -96,6 +102,35 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     }
                 }
             }
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it.take(100) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Rechercher nom, code interne ou code-barres") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            TextButton(onClick = { searchQuery = "" }) { Text("Effacer") }
+                        }
+                    }
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextButton(onClick = { showArchived = !showArchived }) {
+                        Text(if (showArchived) "Masquer les archivés" else "Afficher les archivés")
+                    }
+                    Text(
+                        if (products.size == 200) "200+ résultats max." else "${products.size} résultat(s)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             feedback?.let { message ->
                 item {
                     Card(shape = RoundedCornerShape(14.dp)) {
@@ -103,24 +138,56 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     }
                 }
             }
-            item {
-                Text("Produits (${products.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
             if (products.isEmpty()) {
                 item {
                     Card(shape = RoundedCornerShape(18.dp)) {
                         Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Catalogue vide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Ajoutez un produit ou scannez son code pour commencer.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (searchQuery.isBlank()) "Aucun produit" else "Aucun résultat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (searchQuery.isBlank()) "Ajoutez un produit ou scannez son code pour commencer."
+                                else "Essayez un autre nom ou code.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             } else {
                 items(products, key = { it.id }) { product ->
                     Card(shape = RoundedCornerShape(16.dp)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(product.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Unité : ${product.unit}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(product.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Unité : ${product.unit}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (product.isArchived) {
+                                        Text("مؤرشف", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (!product.isArchived) {
+                                    OutlinedButton(onClick = { productToEdit = product }) { Text("Modifier") }
+                                    TextButton(onClick = { productToArchive = product }) { Text("أرشفة") }
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            isSaving = true
+                                            viewModel.setProductArchived(workspace.id, product.id, false) { result ->
+                                                isSaving = false
+                                                result.onSuccess { feedback = "تمت استعادة المنتج." }
+                                                    .onFailure { error -> feedback = error.message ?: "تعذرت استعادة المنتج." }
+                                            }
+                                        },
+                                        enabled = !isSaving
+                                    ) { Text("استعادة") }
+                                }
+                            }
                         }
                     }
                 }
@@ -190,6 +257,56 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
         )
     }
 
+    productToEdit?.let { product ->
+        EditProductDialog(
+            product = product,
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) productToEdit = null },
+            onSave = { name, unit ->
+                isSaving = true
+                viewModel.updateProduct(workspace.id, product.id, name, unit) { result ->
+                    isSaving = false
+                    result.onSuccess {
+                        productToEdit = null
+                        feedback = "تم تحديث بيانات المنتج."
+                    }.onFailure { error ->
+                        feedback = error.message ?: "تعذر تحديث المنتج."
+                    }
+                }
+            }
+        )
+    }
+
+    productToArchive?.let { product ->
+        AlertDialog(
+            onDismissRequest = { if (!isSaving) productToArchive = null },
+            title = { Text("أرشفة المنتج؟") },
+            text = {
+                Text("سيختفي «${product.name}» من قائمة المنتجات النشطة، لكن لن يُحذف المنتج أو سجل أسعاره أو عملياته السابقة.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isSaving = true
+                        viewModel.setProductArchived(workspace.id, product.id, true) { result ->
+                            isSaving = false
+                            result.onSuccess {
+                                productToArchive = null
+                                feedback = "تمت أرشفة المنتج دون حذف سجله."
+                            }.onFailure { error ->
+                                feedback = error.message ?: "تعذرت أرشفة المنتج."
+                            }
+                        }
+                    },
+                    enabled = !isSaving
+                ) { Text("أرشفة") }
+            },
+            dismissButton = {
+                TextButton(onClick = { productToArchive = null }, enabled = !isSaving) { Text("إلغاء") }
+            }
+        )
+    }
+
     if (showCreateDialog) {
         CreateProductDialog(
             scannedCode = pendingCode,
@@ -218,6 +335,57 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
             }
         )
     }
+}
+
+@Composable
+private fun EditProductDialog(
+    product: ProductEntity,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var name by rememberSaveable(product.id) { mutableStateOf(product.name) }
+    var unit by rememberSaveable(product.id) { mutableStateOf(product.unit) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تعديل المنتج") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        if (it.length <= ProductNamePolicy.MAX_LENGTH) {
+                            name = it
+                            validationError = null
+                        }
+                    },
+                    label = { Text("اسم المنتج") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                )
+                OutlinedTextField(
+                    value = unit,
+                    onValueChange = { if (it.length <= 30) unit = it },
+                    label = { Text("الوحدة") },
+                    singleLine = true
+                )
+                validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val normalized = runCatching { ProductNamePolicy.normalize(name) }
+                    if (normalized.isSuccess) onSave(normalized.getOrThrow(), unit)
+                    else validationError = normalized.exceptionOrNull()?.message
+                },
+                enabled = !isSaving && name.isNotBlank()
+            ) { Text(if (isSaving) "جارٍ الحفظ…" else "حفظ") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("إلغاء") } }
+    )
 }
 
 @Composable
