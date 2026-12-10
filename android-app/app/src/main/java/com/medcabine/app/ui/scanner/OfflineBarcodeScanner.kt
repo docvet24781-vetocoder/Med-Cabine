@@ -103,11 +103,11 @@ fun OfflineBarcodeScanner(
                 )
                 cameraError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(
-                        onClick = onManualEntryRequested,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Saisir le code manuellement") }
                 }
+                OutlinedButton(
+                    onClick = onManualEntryRequested,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Saisir le code manuellement") }
             }
             permissionDenied -> {
                 Text(
@@ -196,32 +196,41 @@ private fun CameraPreview(
                     if (mediaImage == null) {
                         imageProxy.close()
                     } else {
-                        val inputImage = InputImage.fromMediaImage(
-                            mediaImage,
-                            imageProxy.imageInfo.rotationDegrees
-                        )
-                        scanner.process(inputImage)
-                            .addOnSuccessListener { barcodes ->
-                                if (!resultDelivered.get()) {
-                                    val result = barcodes.firstNotNullOfOrNull { barcode ->
-                                        val rawValue = barcode.rawValue ?: return@firstNotNullOfOrNull null
-                                        if (!resultDelivered.compareAndSet(false, true)) {
-                                            return@firstNotNullOfOrNull null
+                        try {
+                            val inputImage = InputImage.fromMediaImage(
+                                mediaImage,
+                                imageProxy.imageInfo.rotationDegrees
+                            )
+                            scanner.process(inputImage)
+                                .addOnSuccessListener { barcodes ->
+                                    if (!resultDelivered.get()) {
+                                        val result = barcodes.firstNotNullOfOrNull { barcode ->
+                                            val rawValue = barcode.rawValue
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?: return@firstNotNullOfOrNull null
+                                            if (!resultDelivered.compareAndSet(false, true)) {
+                                                return@firstNotNullOfOrNull null
+                                            }
+                                            ScannedProductCode(
+                                                value = rawValue,
+                                                format = BarcodeFormatMapper.toProductCodeFormat(barcode.format)
+                                            )
                                         }
-                                        ScannedProductCode(
-                                            value = rawValue,
-                                            format = BarcodeFormatMapper.toProductCodeFormat(barcode.format)
-                                        )
+                                        if (result != null) currentOnCodeDetected(result)
                                     }
-                                    if (result != null) currentOnCodeDetected(result)
                                 }
-                            }
-                            .addOnFailureListener {
-                                // A single unreadable frame is recoverable; keep analyzing later frames.
-                            }
-                            .addOnCompleteListener {
-                                imageProxy.close()
-                            }
+                                .addOnFailureListener {
+                                    // A single unreadable frame is recoverable; keep analyzing later frames.
+                                }
+                                .addOnCompleteListener {
+                                    imageProxy.close()
+                                }
+                        } catch (exception: Exception) {
+                            imageProxy.close()
+                            currentOnCameraError(
+                                exception.localizedMessage ?: "Erreur pendant l'analyse du code."
+                            )
+                        }
                     }
                 }
 
