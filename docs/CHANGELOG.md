@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-10 — Fix workspace-scoped identifier removal and record CI diagnosis
+- Inspected Android PR Run #229 job logs. The failure was a Kotlin compile error in `ProductCodeRepository.removeCode`: it called `ProductCodeDao.delete(workspaceId, codeId)` after the DAO had been changed to require `workspaceId, productId, codeId`.
+- This was an API synchronization defect, not a failing test assertion or Room migration problem. Unit tests stopped at compilation; APK assembly, instrumentation compilation and emulator tests were skipped, and no instrumentation report was generated.
+- Added a workspace-scoped lookup by `(workspaceId, codeId)` and a DAO `@Transaction` delete that resolves the product ID and then deletes with the full workspace/product/code predicate. Kept the repository's established two-argument method for existing callers and tests.
+- Fix commits: DAO `f030f2c5e585ca73608134d352382ec0e4cd9889`; repository `c54845d6603ddd9fb245e305d0e7c11bc213e0a2`.
+- PR Run #229 failed: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48543033721. The fix requires a fresh CI run; do not mark the phase verified until unit tests, APK build, instrumentation compilation, emulator tests and XML report are checked.
+- PR #1 remains Draft, open and unmerged.
+
 ## 2026-12-10 — Product detail and identifier management implementation
 - Added product detail screen with latest purchase price/date and bounded historical price presentation.
 - Added manual and camera-scanned multi-identifier management, including confirmed per-code removal.
