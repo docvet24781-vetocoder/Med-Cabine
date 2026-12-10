@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 
 @RunWith(AndroidJUnit4::class)
 class ProductCodeMigrationTest {
@@ -54,7 +55,7 @@ class ProductCodeMigrationTest {
 
             assertForeignKeysAreValid(sql)
 
-            database.workspaceDao().insert(
+            runBlocking { database.workspaceDao().insert(
                 WorkspaceEntity(
                     id = "workspace-2",
                     name = "Second workspace",
@@ -64,8 +65,8 @@ class ProductCodeMigrationTest {
                     createdAt = 1_700_000_000_000L,
                     updatedAt = 1_700_000_000_000L
                 )
-            )
-            database.productDao().insertProduct(
+            ) }
+            runBlocking { database.productDao().insertProduct(
                 ProductEntity(
                     id = "product-2",
                     workspaceId = "workspace-2",
@@ -77,10 +78,10 @@ class ProductCodeMigrationTest {
                     createdAt = 1_700_000_000_000L,
                     updatedAt = 1_700_000_000_000L
                 )
-            )
+            ) }
 
             val error = runCatching {
-                database.productCodeDao().insert(
+                runBlocking { database.productCodeDao().insert(
                     ProductCodeEntity(
                         id = "invalid-cross-workspace",
                         workspaceId = "workspace-1",
@@ -89,7 +90,7 @@ class ProductCodeMigrationTest {
                         format = "QR_CODE",
                         createdAt = 1_700_000_000_000L
                     )
-                )
+                ) }
             }.exceptionOrNull()
 
             assertTrue(
