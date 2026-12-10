@@ -1,3 +1,18 @@
+## 2026-12-10 — Add expense, income and atomic workspace transfers
+- Added a unified Compose entry screen for EXPENSE, INCOME and TRANSFER operations, with exact amount parsing, date and optional note.
+- Added Room schema v7 and migration 6→7 for workspace_transfers and its indexes/foreign keys.
+- Added atomic transfer persistence: one outgoing TRANSFER operation, one incoming TRANSFER operation and one relation row, all in a single Room transaction.
+- Enforced different active workspaces and identical currency codes; transfers remain separate from expenses and income.
+- Added Android instrumentation tests for financial-operation semantics, paired transfer records, invalid amounts and currency/workspace guards; extended migration coverage through v7.
+- Commit: `f4a133abf7a4a64e0b81f916c053a6baab2e88ce`.
+- Android PR Run #277 and Push #276 are in progress; final emulator XML evidence is pending.
+
+## 2026-12-10 — Verify purchase entry and payment allocation
+- Android PR Run #275 passed unit tests, debug APK assembly, instrumentation compilation and emulator-backed Room tests on head `08298d75ae0e53a8b0afaa1a7639352fd980c8b7`.
+- Downloaded and inspected `android-instrumentation-reports`: 27 tests, 0 failures, 0 errors, 0 skipped. Includes multi-line purchase, migration v1→v6, product-code repository, partial/final payment, overpayment rejection and workspace isolation.
+- Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48590136751.
+- Purchase and payment-allocation phases are verified; PR #1 remains Draft/open/unmerged.
+
 ## 2026-12-10 — Implement purchase versements and live outstanding balances
 - Added a workspace-scoped Room query and projection for purchases with an unpaid balance.
 - Added PaymentViewModel and a Versements screen with partial/full payment entry, total/paid/outstanding amounts and note.

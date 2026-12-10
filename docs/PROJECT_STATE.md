@@ -90,7 +90,7 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Corrected the mismatch without weakening the ownership guard: DAO now resolves the code ID inside the supplied workspace and performs the product-scoped deletion inside a Room transaction. The repository retains its existing public `removeCode(workspaceId, codeId)` API. Fix commit: `c54845d6603ddd9fb245e305d0e7c11bc213e0a2` (DAO change `f030f2c5e585ca73608134d352382ec0e4cd9889`).
 - Verified on Android PR Run #235: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48544375305. Downloaded and inspected android-instrumentation-reports XML: 21 tests, 0 failures, 0 errors, 0 skipped (CatalogueRepositoryTest 10/10, ProductCodeRepositoryTest 8/8, MedCabineMigrationTest 2/2, ProductCodeMigrationTest 1/1). Unit tests, debug APK assembly, instrumentation compilation and emulator-backed Room tests all completed successfully.
 
-## Multi-line purchase entry — implementation committed, CI pending
+## Multi-line purchase entry — implemented and verified
 
 - Added a dedicated purchase screen reachable from the active workspace overview.
 - Product selection is scoped to the current workspace, excludes archived products, searches by product name/internal code/assigned Barcode or QR, and is bounded to 30 visible matches.
@@ -101,9 +101,9 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Purchase repository commits the operation, all purchase lines and each product's price-history record in one Room transaction. Latest product price is updated only after the purchase is committed and only when the purchase date is not older than the currently recorded latest price.
 - Added four Android instrumentation tests for multi-line totals and history updates, workspace/archived/duplicate rejection with rollback, overflow rollback, and workspace-scoped purchase totals; added JVM tests for exact quantity parsing/formatting.
 - Current implementation commits: supplier schema f7958fe97ce67d551933e5d481313ee1b61366fa; migration 4065c3ee76846889c85ab42bfaaf216700ccee6f; purchase repository 072ba6bb4643c3a4f5ae1c4f9c55c37f8c9b3353; quantity helper/tests 909b4008ec9ee89a4d5780e9fd377babef02a441, 05eae61c4bd10dfaaeebfbd16aa4c934157dabe9; UI/ViewModel/navigation c1ed2e189f8424ac336c20135fe228428d0836b5, fa57f92447c7d738f69e9d507395468be64e1c76, 42e10fd8d7dafd10abd847b5b13a526079445754, e253745734f50bfb1d4fcbb653b71af9d8bef133; instrumentation 792101c2d1bc05c243ac343692a98b91d3feb15c; final test/UX adjustments 0dc4471733fab181623f44d50896a8de2296fdf4, dc6c5b812693fae843b48af1b480ce19091146f0, 97494338d04914ddd3322f2d83d57c905adad243, archived-product scanner guard f32970570985f6aa16170ea100a0e4899bf7d05d, and formatter call-site fix 81ee31ea2fcd276eb3c26fb5abb0f1ebd6e93490.
-- First Android PR Run #259 failed before Gradle project configuration: Gradle could not resolve the Compose plugin marker for Kotlin 2.4.10. The Gradle Plugin Portal currently lists/publishes this exact version; therefore no dependency-version change was made based on one repository-resolution failure. Retries are running: Push #260 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552551760, PR #261 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552566995, and latest PR #262 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552636049. After the final formatter call-site hardening, current PR validation #266 is queued on the updated branch head: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48553007027. The purchase phase remains unverified until a current-head run completes all steps and its XML report is inspected.
+- First Android PR Run #259 failed before Gradle project configuration: Gradle could not resolve the Compose plugin marker for Kotlin 2.4.10. The Gradle Plugin Portal currently lists/publishes this exact version; therefore no dependency-version change was made based on one repository-resolution failure. Retries are running: Push #260 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552551760, PR #261 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552566995, and latest PR #262 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552636049. After the final formatter call-site hardening, current PR validation #266 is queued on the updated branch head: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48553007027. Verified on current-head Android PR Run #275: unit tests, debug APK assembly, instrumentation compilation and emulator-backed Room tests all passed. The uploaded XML report contains 27 tests, 0 failures, 0 errors and 0 skipped. Artifact: `android-instrumentation-reports` from https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48590136751.
 
-## Payment allocation — implementation committed, CI pending
+## Payment allocation — implemented and verified
 
 - Added a workspace-scoped reactive query for purchases with a positive unpaid balance. Results are bounded to 100 by default and 200 maximum.
 - Added a read-only purchase-balance projection with purchase total, allocated total, occurrence date, supplier and note.
@@ -115,15 +115,25 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Implementation commit: `1c7caa7049027ea0e2cc11fe797d275f1d0d6931`; instrumentation test commit: `cfcc7d6a0a2746a9090dd3a31281aa90b72ecc57`; allocation-query hardening: `59fec2f48d9e000cf0490ff1d3a85ea72a2c8e20`.
 - Current-head Android CI is running: PR Run #271 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589421174; Push Run #270 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589400569. The earlier purchase-phase retry of Run #267 is also in progress. No phase is marked verified until the latest run completes and its instrumentation XML is inspected.
 
+## Expense, income and workspace transfers — implementation committed, CI pending
+
+- Added a unified operation-entry screen for expenses, income and transfers, with exact money parsing, date, note and active-workspace context.
+- Expense and income remain distinct operation types and reject non-positive amounts and overlong notes.
+- Added Room schema v7 and migration 6→7 for `workspace_transfers`, with source/destination workspaces, paired operation IDs, amount, occurrence/record timestamps and note.
+- A transfer is represented by two linked TRANSFER operations: an outgoing entry in the source workspace and an incoming entry in the destination workspace. Both operation rows and the transfer relation are persisted in one Room transaction.
+- Transfers reject same-workspace targets, missing/archived workspaces, currency mismatches and non-positive amounts. Transfers are not classified as EXPENSE or INCOME.
+- Added instrumentation tests for expense/income totals, paired transfer records, separate transfer totals, no expense/income double-counting, invalid amounts, same-workspace and cross-currency rejection. Extended migration coverage through schema v7.
+- Implementation commit: `f4a133abf7a4a64e0b81f916c053a6baab2e88ce`.
+- Current Android validation is running on PR #277: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48597768538 and Push #276: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48597749679. Do not mark this phase verified until APK build, instrumentation compile, emulator tests and XML inspection all pass.
+
 ## Remaining work
 
-1. Expense/income and transfer forms.
-3. Transaction history, filters and pagination.
-4. Dashboard metrics and monthly charts after data-entry flows stabilize.
-5. Backup/restore, recovery tests and data export/import workflows.
-6. Arabic/French localization, RTL, accessibility and usability.
-7. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
-8. Extend workspace-level DB constraints to remaining related tables where appropriate.
+1. Transaction history, filters and bounded pagination.
+2. Dashboard metrics and monthly charts after data-entry flows stabilize.
+3. Backup/restore, recovery tests and data export/import workflows.
+4. Arabic/French localization, RTL, accessibility and usability.
+5. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
+6. Extend workspace-level DB constraints to remaining related tables where appropriate.
 
 
 ## Continuity and quality protocol

@@ -1,3 +1,13 @@
+## ADR-017 — Expense, income and inter-workspace transfer semantics
+- Status: Implemented; Android CI and emulator-backed validation pending.
+- Expenses and incomes are separate operation types, use positive integer minor-unit amounts, and are not interchangeable.
+- A transfer between workspaces of the same currency creates a source-side TRANSFER operation and destination-side TRANSFER operation plus one durable workspace-transfer relation. All three records are committed atomically.
+- Reject transfers to the same workspace, missing or archived workspaces, and different currency codes. No implicit exchange rate or currency conversion is allowed.
+- A transfer must never be counted as an expense or income. It is a movement between workspace balances, not new revenue or a cost.
+- Schema v7 stores transfer linkage and timestamps. Room foreign keys and indexes protect references; repository validation enforces workspace and currency rules.
+- Money remains integer minor units. Date of occurrence remains distinct from record creation time.
+- Consequences: instrumentation must prove paired records, correct workspace totals, no expense/income double counting, invalid-input rejection and v6→v7 migration integrity.
+
 ## ADR-016 — Purchase payment allocation and outstanding balances
 - Status: Implemented; current-head Android CI and emulator-backed instrumentation pending.
 - A payment is a PAYMENT operation, not a purchase or expense. It must be allocated to exactly one valid purchase in the same workspace.
