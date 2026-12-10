@@ -52,9 +52,9 @@ Latest implementation commit: `0219e4bab4742bdb266786f2c98db354f73682b3`
 - Downloaded and inspected the PR Run #204 XML report: 15 instrumentation tests, 0 failures, 0 errors, 0 skipped. CatalogueRepositoryTest 4/4, ProductCodeRepositoryTest 8/8, MedCabineMigrationTest 2/2, ProductCodeMigrationTest 1/1.
 - Debug APK assembly, unit tests, instrumentation compilation and emulator-backed connected tests all completed successfully.
 
-## Current Catalogue enhancement — implementation committed, CI pending
+## Catalogue search/edit/archive — verified
 
-Latest implementation commit: `0219e4bab4742bdb266786f2c98db354f73682b3`.
+Latest implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`.
 
 - Added reactive, workspace-scoped catalogue query with a hard upper bound of 200 rows per observed result (repository permits bounded page sizes up to 500).
 - Search matches product name, internal code and assigned Barcode/QR values; uses substring matching and does not treat user-entered '%' or '_' as SQL wildcard operators.
@@ -68,23 +68,37 @@ Latest implementation commit: `0219e4bab4742bdb266786f2c98db354f73682b3`.
   - `f6522ce77c8af1a26604a9d669a14b2a32c1e1ca` — ViewModel actions.
   - `3a76a5929d262412c45e3a0436df686f771b7129` — Compose search/edit/archive UI.
   - `0219e4bab4742bdb266786f2c98db354f73682b3` — instrumentation coverage.
-- Current validation runs:
-  - Push Android #213: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48534895165
-  - PR Android #214: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48534907006
-- These runs were in progress at the last inspection. Do not call this enhancement verified until both complete and the Android instrumentation XML is inspected.
+- Validation: Android PR Run #217 completed successfully:
+  - https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48535091110
+  - Downloaded and inspected artifact `android-instrumentation-reports`, XML confirms 18 tests, 0 failures, 0 errors, 0 skipped.
+  - CatalogueRepositoryTest 7/7; ProductCodeRepositoryTest 8/8; MedCabineMigrationTest 2/2; ProductCodeMigrationTest 1/1.
+  - Unit tests, debug APK assembly and instrumentation compilation also passed.
+  - The first emulator attempt had ADB/Broken pipe instability; the successful rerun produced the complete XML report. Treat the rerun evidence, not the earlier empty artifact attempt, as the validation source.
+
+## Product details, price history and multi-code management — implementation committed, CI pending
+
+Latest implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`.
+
+- Added a product details screen reachable from each catalogue row.
+- Displays product unit/internal code, latest purchase price and latest purchase date.
+- Displays a bounded price-history list (maximum 200, default 100), newest purchase first, with purchase time and record time kept distinct.
+- Added manual and camera-scanned identifier association; one product can retain multiple Barcode/QR identifiers.
+- Added per-identifier removal with confirmation; removing a code does not delete the product or price history.
+- Repository mutations are workspace-scoped and transactional. Adding identifiers to archived products is rejected; duplicate values remain prohibited within a workspace.
+- Added instrumentation coverage for multi-code add/remove, duplicate protection, cross-workspace isolation, archived-product rejection, bounded history and ordering.
+- CI must run on the current PR head and the instrumentation XML must be inspected before marking this phase verified.
 
 ## Remaining work
 
-1. Complete Catalogue: product details, price-history presentation and multi-code management UI.
-2. Purchase entry: multi-line purchase, quantity/unit, entered price, latest-price suggestion/edit, purchase date and supplier/note.
-3. Payments/Versement allocation, outstanding balance and overpayment prevention UI.
-4. Expense/income and transfer forms.
-5. Transaction history, filters and pagination.
-6. Dashboard metrics and monthly charts after data-entry flows stabilize.
-7. Backup/restore, recovery tests and data export/import workflows.
-8. Arabic/French localization, RTL, accessibility and usability.
-9. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
-10. Extend workspace-level DB constraints to remaining related tables where appropriate.
+1. Purchase entry: multi-line purchase, quantity/unit, entered price, latest-price suggestion/edit, purchase date and supplier/note.
+2. Payments/Versement allocation, outstanding balance and overpayment prevention UI.
+3. Expense/income and transfer forms.
+4. Transaction history, filters and pagination.
+5. Dashboard metrics and monthly charts after data-entry flows stabilize.
+6. Backup/restore, recovery tests and data export/import workflows.
+7. Arabic/French localization, RTL, accessibility and usability.
+8. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
+9. Extend workspace-level DB constraints to remaining related tables where appropriate.
 
 ## Continuity and quality protocol
 
