@@ -33,6 +33,6 @@ class ProductCodeRepository(
     suspend fun removeCode(workspaceId: String, codeId: String): Boolean {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(codeId.isNotBlank()) { "Code ID is required." }
-        return dao.delete(workspaceId, codeId) == 1
+        return dao.deleteById(workspaceId, codeId) == 1
     }
 }
