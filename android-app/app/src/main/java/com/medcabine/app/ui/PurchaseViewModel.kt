@@ -29,7 +29,13 @@ class PurchaseViewModel(
         onResult: (Result<ProductEntity?>) -> Unit
     ) {
         viewModelScope.launch {
-            onResult(runCatching { catalogueRepository.findByCode(workspaceId, code)?.product })
+            onResult(runCatching {
+                val product = catalogueRepository.findByCode(workspaceId, code)?.product
+                require(product == null || !product.isArchived) {
+                    "Ce produit est archivé. Restaurez-le avant de l'ajouter à un achat."
+                }
+                product
+            })
         }
     }
 
