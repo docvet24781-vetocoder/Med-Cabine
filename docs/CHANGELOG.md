@@ -1,5 +1,13 @@
 # Med-Cabine — Development Changelog
 
+## 2026-12-10 — Direct v4→v5 product-code migration regression test
+- Added a dedicated Room instrumentation fixture starting from a real schema-v4 layout with an existing workspace, product and EAN-13 product code.
+- The test opens the database with only MIGRATION_4_5, verifies the existing code's identifier/value/format/timestamp are preserved, checks foreign-key integrity, then verifies SQLite rejects a cross-workspace product-code association.
+- Commit: `ac8f70e98def5e43146a0f313cd380b52bdf93bd`.
+- CI: Android Run #143 is in progress: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48437947861. Instrumentation result is pending; do not report this test as passed yet.
+- PR: https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1.
+
+
 ## 2026-12-10 — Register schema v5 migration in production app
 - Found during code review that the production `MainActivity` database builder still registered migrations only through v4. Without correction, existing v4 installations would fail when opening the new v5 database.
 - Registered `MIGRATION_4_5` in the production Room builder.
