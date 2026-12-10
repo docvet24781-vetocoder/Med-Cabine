@@ -1,0 +1,251 @@
+package com.medcabine.app.ui.scanner
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Lifecycle-bound, offline barcode/QR scanner.
+ *
+ * The composable only reports a scanned value; workspace lookup and database writes belong to
+ * the calling feature. Showing this composable is the explicit user action that triggers the
+ * CAMERA runtime permission request.
+ */
+@Composable
+fun OfflineBarcodeScanner(
+    onCodeDetected: (ScannedProductCode) -> Unit,
+    onManualEntryRequested: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionGranted = granted
+        permissionDenied = !granted
+    }
+
+    LaunchedEffect(Unit) {
+        if (!permissionGranted) {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "Scanner de codes-barres et QR",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = "Placez le code dans le champ de la caméra. La lecture est effectuée sur l'appareil.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        when {
+            permissionGranted -> {
+                CameraPreview(
+                    lifecycleOwner = lifecycleOwner,
+                    onCodeDetected = onCodeDetected,
+                    onCameraError = { cameraError = it },
+                    modifier = Modifier.fillMaxWidth().height(320.dp)
+                )
+                cameraError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(
+                        onClick = onManualEntryRequested,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Saisir le code manuellement") }
+                }
+            }
+            permissionDenied -> {
+                Text(
+                    "L'accès à la caméra n'est pas autorisé. Vous pouvez saisir le code manuellement.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onManualEntryRequested,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Saisir le code manuellement") }
+            }
+            else -> {
+                Text("En attente de l'autorisation de la caméra…")
+                OutlinedButton(
+                    onClick = onManualEntryRequested,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Saisir le code manuellement") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraPreview(
+    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    onCodeDetected: (ScannedProductCode) -> Unit,
+    onCameraError: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val currentOnCodeDetected by rememberUpdatedState(onCodeDetected)
+    val currentOnCameraError by rememberUpdatedState(onCameraError)
+    val previewView = remember(context) {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    val cameraProviderFuture = remember(context) {
+        ProcessCameraProvider.getInstance(context)
+    }
+    val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+    val scanner = remember {
+        val options = BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_8,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_13,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_A,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_E,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_CODE_128,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_CODE_39,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_ITF,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_CODABAR,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_DATA_MATRIX,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_PDF417,
+                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_AZTEC
+            )
+            .build()
+        BarcodeScanning.getClient(options)
+    }
+    val resultDelivered = remember { AtomicBoolean(false) }
+
+    AndroidView(
+        factory = { previewView },
+        modifier = modifier
+    )
+
+    DisposableEffect(lifecycleOwner, previewView, scanner, analyzerExecutor) {
+        var disposed = false
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+
+        cameraProviderFuture.addListener({
+            if (disposed) return@addListener
+            try {
+                val cameraProvider = cameraProviderFuture.get()
+                val preview = Preview.Builder().build().also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+
+                analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
+                    val mediaImage = imageProxy.image
+                    if (mediaImage == null) {
+                        imageProxy.close()
+                    } else {
+                        val inputImage = InputImage.fromMediaImage(
+                            mediaImage,
+                            imageProxy.imageInfo.rotationDegrees
+                        )
+                        scanner.process(inputImage)
+                            .addOnSuccessListener { barcodes ->
+                                if (!resultDelivered.get()) {
+                                    val result = barcodes.firstNotNullOfOrNull { barcode ->
+                                        val rawValue = barcode.rawValue ?: return@firstNotNullOfOrNull null
+                                        if (!resultDelivered.compareAndSet(false, true)) {
+                                            return@firstNotNullOfOrNull null
+                                        }
+                                        ScannedProductCode(
+                                            value = rawValue,
+                                            format = BarcodeFormatMapper.toProductCodeFormat(barcode.format)
+                                        )
+                                    }
+                                    if (result != null) currentOnCodeDetected(result)
+                                }
+                            }
+                            .addOnFailureListener {
+                                // A single unreadable frame is recoverable; keep analyzing later frames.
+                            }
+                            .addOnCompleteListener {
+                                imageProxy.close()
+                            }
+                    }
+                }
+
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    analysis
+                )
+            } catch (exception: Exception) {
+                currentOnCameraError(
+                    exception.localizedMessage ?: "Impossible de démarrer la caméra."
+                )
+            }
+        }, mainExecutor)
+
+        onDispose {
+            disposed = true
+            cameraProviderFuture.addListener({
+                runCatching { cameraProviderFuture.get().unbindAll() }
+            }, mainExecutor)
+            scanner.close()
+            analyzerExecutor.shutdown()
+        }
+    }
+}
