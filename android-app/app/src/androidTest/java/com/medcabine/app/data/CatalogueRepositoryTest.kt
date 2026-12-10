@@ -4,6 +4,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -179,6 +181,117 @@ class CatalogueRepositoryTest {
         assertEquals(product.id, restored.single().id)
         assertTrue(!restored.single().isArchived)
         assertEquals(product.id, repository.findByCode(WORKSPACE_ID, "archive-code-01")?.product?.id)
+    }
+
+    @Test
+    fun productCanHaveMultipleCodesAndRemoveOnlySelectedIdentifier() = runBlocking {
+        seedWorkspace()
+        val product = repository.createProduct(WORKSPACE_ID, "Produit multi-code", "boîte")
+
+        val ean = repository.addProductCode(WORKSPACE_ID, product.id, "0001234567890", "EAN_13")
+        val qr = repository.addProductCode(WORKSPACE_ID, product.id, "QR:PRODUCT:001", "QR_CODE")
+
+        val assigned = repository.observeProductCodes(WORKSPACE_ID, product.id).first()
+        assertEquals(2, assigned.size)
+        assertEquals(setOf(ean.value, qr.value), assigned.map { it.value }.toSet())
+        assertEquals(product.id, repository.findByCode(WORKSPACE_ID, "0001234567890")?.product?.id)
+
+        val duplicateError = runCatching {
+            repository.addProductCode(WORKSPACE_ID, product.id, "0001234567890", "EAN_13")
+        }.exceptionOrNull()
+        assertNotNull(duplicateError)
+        assertEquals(2, repository.observeProductCodes(WORKSPACE_ID, product.id).first().size)
+
+        assertTrue(repository.removeProductCode(WORKSPACE_ID, product.id, ean.id))
+        val remaining = repository.observeProductCodes(WORKSPACE_ID, product.id).first()
+        assertEquals(1, remaining.size)
+        assertEquals(qr.id, remaining.single().id)
+        assertNull(repository.findByCode(WORKSPACE_ID, "0001234567890"))
+        assertEquals(product.id, repository.findByCode(WORKSPACE_ID, "QR:PRODUCT:001")?.product?.id)
+    }
+
+    @Test
+    fun productCodeManagementRejectsOtherWorkspaceAndArchivedProduct() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other-workspace")
+        val product = repository.createProduct(WORKSPACE_ID, "Produit protégé", "unité")
+
+        val crossWorkspaceError = runCatching {
+            repository.addProductCode("other-workspace", product.id, "CROSS-SPACE", "CODE_128")
+        }.exceptionOrNull()
+        assertNotNull(crossWorkspaceError)
+        assertTrue(repository.observeProductCodes(WORKSPACE_ID, product.id).first().isEmpty())
+
+        repository.setProductArchived(WORKSPACE_ID, product.id, true)
+        val archivedError = runCatching {
+            repository.addProductCode(WORKSPACE_ID, product.id, "ARCHIVED-CODE", "CODE_128")
+        }.exceptionOrNull()
+        assertNotNull(archivedError)
+        assertTrue(repository.observeProductCodes(WORKSPACE_ID, product.id).first().isEmpty())
+    }
+
+    @Test
+    fun priceHistoryIsBoundedOrderedAndWorkspaceScoped() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other-workspace")
+        val product = repository.createProduct(WORKSPACE_ID, "Produit historique", "flacon")
+        val olderPurchase = "purchase-older"
+        val newerPurchase = "purchase-newer"
+        database.operationDao().insert(
+            OperationEntity(
+                id = olderPurchase,
+                workspaceId = WORKSPACE_ID,
+                operationType = "PURCHASE",
+                amountMinor = 1_000L,
+                occurredAt = FIXED_TIME - 20_000L,
+                createdAt = FIXED_TIME - 19_000L,
+                note = null
+            )
+        )
+        database.operationDao().insert(
+            OperationEntity(
+                id = newerPurchase,
+                workspaceId = WORKSPACE_ID,
+                operationType = "PURCHASE",
+                amountMinor = 1_500L,
+                occurredAt = FIXED_TIME - 5_000L,
+                createdAt = FIXED_TIME - 4_000L,
+                note = null
+            )
+        )
+        database.productDao().recordPurchasePrice(
+            PriceHistoryEntity(
+                id = "history-older",
+                workspaceId = WORKSPACE_ID,
+                productId = product.id,
+                purchaseOperationId = olderPurchase,
+                priceMinor = 1_000L,
+                purchaseAt = FIXED_TIME - 20_000L,
+                recordedAt = FIXED_TIME - 19_000L
+            )
+        )
+        database.productDao().recordPurchasePrice(
+            PriceHistoryEntity(
+                id = "history-newer",
+                workspaceId = WORKSPACE_ID,
+                productId = product.id,
+                purchaseOperationId = newerPurchase,
+                priceMinor = 1_500L,
+                purchaseAt = FIXED_TIME - 5_000L,
+                recordedAt = FIXED_TIME - 4_000L
+            )
+        )
+
+        val history = repository.getPriceHistory(WORKSPACE_ID, product.id, limit = 1)
+        assertEquals(1, history.size)
+        assertEquals("history-newer", history.single().id)
+        assertEquals(1_500L, history.single().priceMinor)
+        assertEquals(1_500L, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchasePriceMinor)
+
+        val crossWorkspaceError = runCatching {
+            repository.getPriceHistory("other-workspace", product.id)
+        }.exceptionOrNull()
+        assertNotNull(crossWorkspaceError)
     }
 
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
