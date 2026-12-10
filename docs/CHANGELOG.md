@@ -1,3 +1,13 @@
+## 2026-12-10 — Harden emulator validation and correct transaction-history test fixture
+
+- Inspected Android quality run #48625426244 and downloaded artifact ID `16447140247`. Unit tests, debug APK assembly and instrumentation compilation passed, but connected tests did not execute: APK installation failed inside the API 35 emulator with a PackageManager/StorageManager internal null dereference. The XML report contained 0 tests; the CI report gate correctly failed. This run is not accepted as history validation.
+- Artifact inspection and source review found a duplicated unrelated-workspace expense in `OperationHistoryRepositoryTest`, conflicting with the test's single-row assertion. Removed the duplicate fixture.
+- Hardened emulator startup: wipe AVD user data, require five consecutive successful checks of package, activity and storage services before instrumentation, and raise the XML minimum from 30 to 33 tests to require the three new history tests.
+- Fix commit: `92d5635dcf0f0dc28ba27e21c36bede37614f788`.
+- Android quality run #48629135597 is running on this commit. Its report must be downloaded and manually inspected before the transaction-history phase is marked verified: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48629135597.
+- Expense/income/transfer functionality remains separately verified on Run #48617805352 (30 tests, 0 failures/errors/skips).
+- PR #1 remains Draft, open and unmerged; `main` remains untouched.
+
 ## 2026-12-10 — Verify financial operations and implement transaction history
 
 - Android quality run #48617805352 completed successfully on workflow commit `5c18f52d09e554b5969b59f69fa5dcd87ff47891`: unit tests, debug APK assembly, instrumentation compilation, emulator-backed Room tests, XML validation and artifact upload all passed.
