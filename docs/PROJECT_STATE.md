@@ -4,7 +4,7 @@ Last updated: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest code commit: `476b7d4b118e90dacd65650627da11895db84bfa`
+Latest implementation commit: `0219e4bab4742bdb266786f2c98db354f73682b3`
 
 ## Fixed product scope
 
@@ -28,46 +28,54 @@ Latest code commit: `476b7d4b118e90dacd65650627da11895db84bfa`
 - Product codes have composite FK protection to prevent a code in one workspace pointing to a product in another.
 - Multiple external identifiers per product; preserve raw values and leading zeroes.
 - Financial helpers, purchase math and bounded operation queries.
-- Earlier verified DB/repository instrumentation: 11 tests, 0 failures/errors/skips (Runs #170/#171):
-  - https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48488771486
-  - https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48488776972
+- Database/repository instrumentation baseline previously passed: 11 tests, 0 failures/errors/skips (Runs #170/#171).
 
 ## Implemented scanner foundation
 
 - CameraX 1.6.2 stable and bundled ML Kit Barcode Scanning 17.3.0.
-- Reusable `OfflineBarcodeScanner` composable; CAMERA permission requested only when opened.
+- Reusable `OfflineBarcodeScanner`; CAMERA permission requested only when opened.
 - Lifecycle-bound Preview + ImageAnalysis, KEEP_ONLY_LATEST, serialized ML Kit processing, one-shot delivery and ImageProxy closure.
-- Supported formats: EAN-8/13, UPC-A/E, Code 128/39, ITF, Codabar, QR, Data Matrix, PDF417 and Aztec. Unknown formats map to UNKNOWN.
-- Manual entry remains available; raw code values are preserved.
-- Scanner code was validated by Android CI on commit `f69669c0655caad3bb3b2a6d6187d41c25f8fad1`: Run #48515746245 passed:
-  https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48515746245
-- No real-device camera acceptance test has been performed.
+- Supports EAN-8/13, UPC-A/E, Code 128/39, ITF, Codabar, QR, Data Matrix, PDF417 and Aztec. Unknown formats map to UNKNOWN.
+- Manual entry remains available; raw code values and leading zeroes are preserved.
+- Scanner CI passed on commit `f69669c0655caad3bb3b2a6d6187d41c25f8fad1`, Run #48515746245.
+- Real-device camera acceptance has not been performed.
 
-## Current Catalogue phase — implementation committed, CI pending
+## Initial Catalogue integration — verified
 
-- Added `CatalogueRepository` for workspace-scoped product listing and code lookup.
-- Added `ProductCodeInput` as a data-layer type; UI scanner types do not leak into the data layer.
-- Product creation and optional scanned/manual code assignment run inside one Room transaction. A duplicate or invalid code rolls back product creation instead of leaving an orphan product.
-- Added `CatalogueViewModel` and a Catalogue screen reachable from the active workspace.
-- Screen supports listing products, adding a product, opening the camera scanner, manual code entry, resolving known codes within the active workspace, and offering creation/association for unknown codes.
-- Known code displays the matched product. Unknown code opens product creation and attaches the code atomically.
-- Added Android instrumentation tests for transactional creation, duplicate-code rollback, workspace isolation, and invalid product names.
-- Code commits:
-  - `dbcd78f3aa795ade5a396e3671ec2e0594551340` repository
-  - `0ff079543577278fe10083bc9ee274e09e400295` ViewModel
-  - `e5a69b949d17ecd20a07f170894f0d80b6360b69` Catalogue UI
-  - `567c103322f9f0f3cefab206cdd55099c30e127e` app dependency wiring
-  - `4a8cfd03045025c0dfa9def5adf221f0b2d7f523` workspace Catalogue entry point
-  - `4f49fe4e2e5d7cfbde5be111bfb10e1306a62712` instrumentation tests
-  - `83167c81164a8574c6003d4735f88228eb4b3f61`, `922a451c6f869c0ff46eebc389f77789bf90cee8`, `ba36a0f84acabb86be24fbc75fdcfbf65c477007`, `476b7d4b118e90dacd65650627da11895db84bfa` — keep data/domain boundaries and tests aligned.
-- Latest Android CI runs for current HEAD `476b7d4...`:
-  - Push #48522863367: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48522863367
-  - PR #48522869409: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48522869409
-- These runs were still executing at last inspection. Do not claim the Catalogue phase passes until both the Android build and instrumentation report are inspected.
+- Workspace-scoped product listing and offline code lookup.
+- `ProductCodeInput` keeps scanner/UI types out of the data layer.
+- Product creation and optional code assignment are one Room transaction; duplicate/invalid code rolls back both writes.
+- Catalogue screen supports manual creation, scanner, manual code entry, known-code resolution and unknown-code creation.
+- Android CI on commit `84e440fc45b02563fbf3d91950778fe6989286cb` passed:
+  - PR Run #204: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48528275612
+  - Push Run #203: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48528267119
+- Downloaded and inspected the PR Run #204 XML report: 15 instrumentation tests, 0 failures, 0 errors, 0 skipped. CatalogueRepositoryTest 4/4, ProductCodeRepositoryTest 8/8, MedCabineMigrationTest 2/2, ProductCodeMigrationTest 1/1.
+- Debug APK assembly, unit tests, instrumentation compilation and emulator-backed connected tests all completed successfully.
+
+## Current Catalogue enhancement — implementation committed, CI pending
+
+Latest implementation commit: `0219e4bab4742bdb266786f2c98db354f73682b3`.
+
+- Added reactive, workspace-scoped catalogue query with a hard upper bound of 200 rows per observed result (repository permits bounded page sizes up to 500).
+- Search matches product name, internal code and assigned Barcode/QR values; uses substring matching and does not treat user-entered '%' or '_' as SQL wildcard operators.
+- Added edit of product name and unit. The SQL update intentionally changes only name, unit and updatedAt; it does not overwrite latest purchase price, purchase timestamp, identifiers or price history.
+- Added reversible archive/restore. Archived products are hidden by default; the optional include-archived view allows restoration. Archive does not delete product rows, identifiers, historical prices or related operations.
+- UI provides live search, archive visibility toggle, edit dialog, archive confirmation and restore action.
+- Added 3 Room instrumentation tests for workspace-scoped search by name/code, editing while preserving latest purchase price, and archive/restore preserving product and barcode.
+- Relevant commits:
+  - `4ed9758f27b3377712a2fa999155b07dbcd2d8cb` — DAO query and update/archive operations.
+  - `a0af90325ce1f4dca98ee8a860d3458bcb2b909b` — repository validation and transactional edit/archive.
+  - `f6522ce77c8af1a26604a9d669a14b2a32c1e1ca` — ViewModel actions.
+  - `3a76a5929d262412c45e3a0436df686f771b7129` — Compose search/edit/archive UI.
+  - `0219e4bab4742bdb266786f2c98db354f73682b3` — instrumentation coverage.
+- Current validation runs:
+  - Push Android #213: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48534895165
+  - PR Android #214: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48534907006
+- These runs were in progress at the last inspection. Do not call this enhancement verified until both complete and the Android instrumentation XML is inspected.
 
 ## Remaining work
 
-1. Catalogue: search/filter, edit/archive, product detail and multi-code management.
+1. Complete Catalogue: product details, price-history presentation and multi-code management UI.
 2. Purchase entry: multi-line purchase, quantity/unit, entered price, latest-price suggestion/edit, purchase date and supplier/note.
 3. Payments/Versement allocation, outstanding balance and overpayment prevention UI.
 4. Expense/income and transfer forms.
