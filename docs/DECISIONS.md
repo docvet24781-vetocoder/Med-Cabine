@@ -1,3 +1,13 @@
+## ADR-000X — Offline-first camera barcode scanning stack
+- Status: Accepted for implementation; dependency integration and scanner code are not yet committed.
+- Use CameraX 1.6.2 stable for lifecycle-bound camera preview and image analysis. Avoid adopting the 1.7 release-candidate line until it becomes stable or a concrete required fix justifies it.
+- Use the bundled ML Kit Barcode Scanning artifact `com.google.mlkit:barcode-scanning:17.3.0`, not the Play-services unbundled artifact, because the barcode model must be available immediately after installation and scanning must not require a first-use model download or network access. This adds roughly 2.4 MB to the app according to Google's current documentation.
+- Scan only when a user explicitly opens the scan flow. Request CAMERA runtime permission at that point, not at app launch. Bind CameraX to the visible lifecycle and release analyzer/camera resources when leaving the scan screen.
+- Initial supported scan formats follow the product-code policy: EAN-8, EAN-13, UPC-A/E, Code 128/39, ITF, Codabar, QR Code, Data Matrix, PDF417 and Aztec. Preserve raw code values and leading zeros; map scanner format IDs through one explicit tested mapping.
+- The scanner returns a normalized scan result to the caller; it does not directly mutate the database. The caller performs workspace-scoped offline lookup through ProductCodeRepository, then handles known code, unknown code (offer add-to-catalogue flow), duplicate/no-result, and manual-entry fallback.
+- Require throttling/one-shot delivery so repeated camera frames cannot trigger duplicate navigation or writes. Always close ImageProxy in every analyzer path. Add unit tests for format mapping and result normalization; keep camera hardware validation as a separate real-device acceptance test.
+- Rationale: ML Kit's bundled model is immediately available and runs on-device/offline; CameraX provides custom UI/lifecycle control. Official references: https://developers.google.com/ml-kit/vision/barcode-scanning/android and https://developer.android.com/jetpack/androidx/releases/camera.
+
 # Med-Cabine — Architecture and Product Decisions
 
 This file records decisions that should not be silently changed. Add new decisions with date, context, decision and consequences.
