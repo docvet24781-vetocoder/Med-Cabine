@@ -4,7 +4,7 @@ Last updated: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest implementation commit: `81ee31ea2fcd276eb3c26fb5abb0f1ebd6e93490`
+Latest implementation commit: `59fec2f48d9e000cf0490ff1d3a85ea72a2c8e20`
 
 ## Fixed product scope
 
@@ -112,7 +112,7 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - `recordPayment` creates a PAYMENT operation and its PaymentAllocation in one transaction. The allocation reduces the selected purchase balance and does not create a second PURCHASE or EXPENSE.
 - Added defensive validation for corrupt/over-allocated purchase balances and payment-note length. Foreign-workspace purchase IDs are rejected by workspace-scoped lookup.
 - Added `PaymentAllocationRepositoryTest` for partial + final payment, live balance changes, purchase/payment totals remaining distinct, overpayment rollback and foreign-workspace isolation.
-- Implementation commit: `1c7caa7049027ea0e2cc11fe797d275f1d0d6931`; instrumentation test commit: `cfcc7d6a0a2746a9090dd3a31281aa90b72ecc57`.
+- Implementation commit: `1c7caa7049027ea0e2cc11fe797d275f1d0d6931`; instrumentation test commit: `cfcc7d6a0a2746a9090dd3a31281aa90b72ecc57`; allocation-query hardening: `59fec2f48d9e000cf0490ff1d3a85ea72a2c8e20`.
 - Current-head Android CI is running: PR Run #271 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589421174; Push Run #270 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589400569. The earlier purchase-phase retry of Run #267 is also in progress. No phase is marked verified until the latest run completes and its instrumentation XML is inspected.
 
 ## Remaining work
