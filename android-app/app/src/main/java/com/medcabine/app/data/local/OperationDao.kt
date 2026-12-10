@@ -73,6 +73,51 @@ interface OperationDao {
         toExclusive: Long
     ): Flow<Long>
 
+
+    @Query("""
+        SELECT strftime('%Y-%m', occurredAt / 1000, 'unixepoch', 'localtime') AS monthKey,
+               COALESCE(SUM(CASE WHEN operationType = 'PURCHASE' THEN amountMinor ELSE 0 END), 0) AS purchaseAmountMinor,
+               COALESCE(SUM(CASE WHEN operationType = 'EXPENSE' THEN amountMinor ELSE 0 END), 0) AS expenseAmountMinor,
+               COALESCE(SUM(CASE WHEN operationType = 'INCOME' THEN amountMinor ELSE 0 END), 0) AS incomeAmountMinor,
+               COALESCE(SUM(CASE WHEN operationType = 'PAYMENT' THEN amountMinor ELSE 0 END), 0) AS paymentAmountMinor
+        FROM operations
+        WHERE workspaceId = :workspaceId
+          AND isVoided = 0
+          AND occurredAt >= :fromInclusive
+          AND occurredAt < :toExclusive
+          AND operationType IN ('PURCHASE', 'EXPENSE', 'INCOME', 'PAYMENT')
+        GROUP BY monthKey
+        ORDER BY monthKey ASC
+    """)
+    fun observeMonthlyFinancialTotals(
+        workspaceId: String,
+        fromInclusive: Long,
+        toExclusive: Long
+    ): Flow<List<MonthlyFinancialTotals>>
+
+    @Query("""
+        SELECT COALESCE(SUM(balance.remainingMinor), 0)
+        FROM (
+            SELECT purchase.amountMinor -
+                   COALESCE(SUM(CASE WHEN payment.id IS NOT NULL THEN allocation.amountMinor ELSE 0 END), 0)
+                   AS remainingMinor
+            FROM operations purchase
+            LEFT JOIN payment_allocations allocation
+              ON allocation.purchaseOperationId = purchase.id
+            LEFT JOIN operations payment
+              ON payment.id = allocation.paymentOperationId
+             AND payment.operationType = 'PAYMENT'
+             AND payment.isVoided = 0
+             AND payment.workspaceId = purchase.workspaceId
+            WHERE purchase.workspaceId = :workspaceId
+              AND purchase.operationType = 'PURCHASE'
+              AND purchase.isVoided = 0
+            GROUP BY purchase.id
+        ) balance
+        WHERE balance.remainingMinor > 0
+    """)
+    fun observeOutstandingPurchaseBalance(workspaceId: String): Flow<Long>
+
     @Query("SELECT * FROM operations WHERE id = :id AND workspaceId = :workspaceId LIMIT 1")
     suspend fun getById(workspaceId: String, id: String): OperationEntity?
 

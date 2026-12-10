@@ -5,10 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
+import com.medcabine.app.data.DashboardRepository
 import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.OperationRepository
 import com.medcabine.app.data.WorkspaceRepository
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.ui.DashboardViewModel
+import com.medcabine.app.ui.DashboardViewModelFactory
 import com.medcabine.app.ui.CatalogueViewModel
 import com.medcabine.app.ui.CatalogueViewModelFactory
 import com.medcabine.app.ui.MedCabineApp
@@ -71,6 +74,7 @@ class MainActivity : ComponentActivity() {
         val paymentViewModel = ViewModelProvider(this, PaymentViewModelFactory(operationRepository))[PaymentViewModel::class.java]
         val operationEntryViewModel = ViewModelProvider(this, OperationEntryViewModelFactory(operationRepository))[OperationEntryViewModel::class.java]
         val operationHistoryViewModel = ViewModelProvider(this, OperationHistoryViewModelFactory(operationRepository))[OperationHistoryViewModel::class.java]
+        val dashboardViewModel = ViewModelProvider(this, DashboardViewModelFactory(DashboardRepository(database.operationDao())))[DashboardViewModel::class.java]
 
         setContent {
             MedCabineTheme {
@@ -80,7 +84,8 @@ class MainActivity : ComponentActivity() {
                     purchaseViewModel = purchaseViewModel,
                     paymentViewModel = paymentViewModel,
                     operationEntryViewModel = operationEntryViewModel,
-                    operationHistoryViewModel = operationHistoryViewModel
+                    operationHistoryViewModel = operationHistoryViewModel,
+                    dashboardViewModel = dashboardViewModel
                 )
             }
         }

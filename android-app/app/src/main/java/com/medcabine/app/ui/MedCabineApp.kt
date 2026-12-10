@@ -54,7 +54,8 @@ fun MedCabineApp(
     purchaseViewModel: PurchaseViewModel,
     paymentViewModel: PaymentViewModel,
     operationEntryViewModel: OperationEntryViewModel,
-    operationHistoryViewModel: OperationHistoryViewModel
+    operationHistoryViewModel: OperationHistoryViewModel,
+    dashboardViewModel: DashboardViewModel
 ) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     var selectedWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -64,8 +65,14 @@ fun MedCabineApp(
     var showPayments by rememberSaveable { mutableStateOf(false) }
     var showOperationEntry by rememberSaveable { mutableStateOf(false) }
     var showOperationHistory by rememberSaveable { mutableStateOf(false) }
+    var showDashboard by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
+
+    if (showDashboard && selectedWorkspace != null) {
+        DashboardScreen(workspace = selectedWorkspace, viewModel = dashboardViewModel, onBack = { showDashboard = false })
+        return
+    }
 
     if (showOperationHistory && selectedWorkspace != null) {
         OperationHistoryScreen(workspace = selectedWorkspace, viewModel = operationHistoryViewModel, onBack = { showOperationHistory = false })
@@ -158,7 +165,8 @@ fun MedCabineApp(
                         onOpenPurchase = { showPurchase = true },
                         onOpenPayments = { showPayments = true },
                         onOpenOperations = { showOperationEntry = true },
-                        onOpenHistory = { showOperationHistory = true }
+                        onOpenHistory = { showOperationHistory = true },
+                        onOpenDashboard = { showDashboard = true }
                     )
                 }
                 item {
@@ -177,7 +185,6 @@ fun MedCabineApp(
                         Text("  Créer un autre espace")
                     }
                 }
-                item { AnalyticsComingSoonCard() }
             }
         }
     }
@@ -239,7 +246,8 @@ private fun WorkspaceOverviewCard(
     onOpenPurchase: () -> Unit,
     onOpenPayments: () -> Unit,
     onOpenOperations: () -> Unit,
-    onOpenHistory: () -> Unit
+    onOpenHistory: () -> Unit,
+    onOpenDashboard: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -263,6 +271,10 @@ private fun WorkspaceOverviewCard(
             OutlinedButton(onClick = onOpenOperations, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text("  Dépenses, revenus et transferts")
+            }
+            OutlinedButton(onClick = onOpenDashboard, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Analytics, contentDescription = null)
+                Text("  Tableau de bord et statistiques")
             }
             OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Analytics, contentDescription = null)
@@ -315,26 +327,6 @@ private fun WorkspaceRow(workspace: WorkspaceEntity, selected: Boolean, onSelect
             }
             if (selected) {
                 Text("Actif", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnalyticsComingSoonCard() {
-    Card(shape = RoundedCornerShape(22.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.Analytics, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-            Column(modifier = Modifier.padding(start = 14.dp)) {
-                Text("Statistiques et graphiques", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Les analyses apparaîtront ici dès que le module Opérations sera prêt.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
