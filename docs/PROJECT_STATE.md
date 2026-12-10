@@ -103,10 +103,21 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Current implementation commits: supplier schema f7958fe97ce67d551933e5d481313ee1b61366fa; migration 4065c3ee76846889c85ab42bfaaf216700ccee6f; purchase repository 072ba6bb4643c3a4f5ae1c4f9c55c37f8c9b3353; quantity helper/tests 909b4008ec9ee89a4d5780e9fd377babef02a441, 05eae61c4bd10dfaaeebfbd16aa4c934157dabe9; UI/ViewModel/navigation c1ed2e189f8424ac336c20135fe228428d0836b5, fa57f92447c7d738f69e9d507395468be64e1c76, 42e10fd8d7dafd10abd847b5b13a526079445754, e253745734f50bfb1d4fcbb653b71af9d8bef133; instrumentation 792101c2d1bc05c243ac343692a98b91d3feb15c; final test/UX adjustments 0dc4471733fab181623f44d50896a8de2296fdf4, dc6c5b812693fae843b48af1b480ce19091146f0, 97494338d04914ddd3322f2d83d57c905adad243, archived-product scanner guard f32970570985f6aa16170ea100a0e4899bf7d05d, and formatter call-site fix 81ee31ea2fcd276eb3c26fb5abb0f1ebd6e93490.
 - First Android PR Run #259 failed before Gradle project configuration: Gradle could not resolve the Compose plugin marker for Kotlin 2.4.10. The Gradle Plugin Portal currently lists/publishes this exact version; therefore no dependency-version change was made based on one repository-resolution failure. Retries are running: Push #260 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552551760, PR #261 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552566995, and latest PR #262 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48552636049. After the final formatter call-site hardening, current PR validation #266 is queued on the updated branch head: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48553007027. The purchase phase remains unverified until a current-head run completes all steps and its XML report is inspected.
 
+## Payment allocation — implementation committed, CI pending
+
+- Added a workspace-scoped reactive query for purchases with a positive unpaid balance. Results are bounded to 100 by default and 200 maximum.
+- Added a read-only purchase-balance projection with purchase total, allocated total, occurrence date, supplier and note.
+- Added a Versements screen reachable from the active workspace overview. It displays total purchase amount, already-paid amount and outstanding balance, and supports partial or full payments.
+- Payment amount uses the existing exact integer-minor-unit parser. The UI blocks zero, malformed and over-balance amounts; the repository independently validates them inside a Room transaction.
+- `recordPayment` creates a PAYMENT operation and its PaymentAllocation in one transaction. The allocation reduces the selected purchase balance and does not create a second PURCHASE or EXPENSE.
+- Added defensive validation for corrupt/over-allocated purchase balances and payment-note length. Foreign-workspace purchase IDs are rejected by workspace-scoped lookup.
+- Added `PaymentAllocationRepositoryTest` for partial + final payment, live balance changes, purchase/payment totals remaining distinct, overpayment rollback and foreign-workspace isolation.
+- Implementation commit: `1c7caa7049027ea0e2cc11fe797d275f1d0d6931`; instrumentation test commit: `cfcc7d6a0a2746a9090dd3a31281aa90b72ecc57`.
+- Current-head Android CI is running: PR Run #271 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589421174; Push Run #270 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589400569. The earlier purchase-phase retry of Run #267 is also in progress. No phase is marked verified until the latest run completes and its instrumentation XML is inspected.
+
 ## Remaining work
 
-1. Payments/Versement allocation UI, outstanding balance and overpayment prevention UI.
-2. Expense/income and transfer forms.
+1. Expense/income and transfer forms.
 3. Transaction history, filters and pagination.
 4. Dashboard metrics and monthly charts after data-entry flows stabilize.
 5. Backup/restore, recovery tests and data export/import workflows.

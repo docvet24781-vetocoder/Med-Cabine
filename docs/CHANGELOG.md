@@ -1,3 +1,12 @@
+## 2026-12-10 — Implement purchase versements and live outstanding balances
+- Added a workspace-scoped Room query and projection for purchases with an unpaid balance.
+- Added PaymentViewModel and a Versements screen with partial/full payment entry, total/paid/outstanding amounts and note.
+- Wired the screen into the active workspace overview.
+- Hardened repository payment validation and kept PAYMENT + PaymentAllocation persistence atomic. A payment remains distinct from purchase and expense totals.
+- Added Room instrumentation tests for partial and final settlement, balance updates, separate operation totals, overpayment rejection and cross-workspace protection.
+- Implementation commit: `1c7caa7049027ea0e2cc11fe797d275f1d0d6931`; test commit: `cfcc7d6a0a2746a9090dd3a31281aa90b72ecc57`.
+- Current-head CI: PR Run #271 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589421174 and Push Run #270 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589400569. Validation pending; do not mark verified until emulator instrumentation and XML report pass.
+
 # Changelog
 
 ## 2026-12-10 — Implement multi-line purchase entry and supplier migration (CI pending)

@@ -1,3 +1,13 @@
+## ADR-016 — Purchase payment allocation and outstanding balances
+- Status: Implemented; current-head Android CI and emulator-backed instrumentation pending.
+- A payment is a PAYMENT operation, not a purchase or expense. It must be allocated to exactly one valid purchase in the same workspace.
+- Persist the PAYMENT operation and PaymentAllocation row atomically in one Room transaction.
+- Reject zero/negative payments, foreign-workspace or voided/non-purchase targets, overpayment, and existing allocation totals outside the valid purchase amount.
+- Derive outstanding balance as purchase amount minus valid allocations; do not store a separately mutable balance.
+- Expose unpaid purchases through a workspace-scoped reactive query with bounded pagination. The UI shows total, paid and outstanding amounts and permits partial or final settlement.
+- Money remains integer minor units; no floating-point arithmetic.
+- Consequences: instrumentation verifies partial/final payment, no double-counting in purchase totals, overpayment rollback and workspace isolation.
+
 ## ADR-011 — Bounded searchable Catalogue and reversible product archive
 - Status: Implemented and verified; Android PR Run #217 reports 18 instrumentation tests with 0 failures/errors/skips.
 - Catalogue observation is workspace-scoped and bounded to at most 200 rows by default (repository permits an explicitly bounded page size up to 500). Search matches product name, internal code and assigned Barcode/QR values using literal substring matching.
