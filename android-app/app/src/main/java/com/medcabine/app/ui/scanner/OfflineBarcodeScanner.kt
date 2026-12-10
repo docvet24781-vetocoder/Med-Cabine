@@ -170,6 +170,7 @@ private fun CameraPreview(
         BarcodeScanning.getClient(options)
     }
     val resultDelivered = remember { AtomicBoolean(false) }
+    val frameProcessing = remember { AtomicBoolean(false) }
 
     AndroidView(
         factory = { previewView },
@@ -192,12 +193,13 @@ private fun CameraPreview(
                     .build()
 
                 analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
-                    if (resultDelivered.get()) {
+                    if (resultDelivered.get() || !frameProcessing.compareAndSet(false, true)) {
                         imageProxy.close()
                         return@setAnalyzer
                     }
                     val mediaImage = imageProxy.image
                     if (mediaImage == null) {
+                        frameProcessing.set(false)
                         imageProxy.close()
                     } else {
                         try {
@@ -227,9 +229,11 @@ private fun CameraPreview(
                                     // A single unreadable frame is recoverable; keep analyzing later frames.
                                 }
                                 .addOnCompleteListener {
+                                    frameProcessing.set(false)
                                     imageProxy.close()
                                 }
                         } catch (exception: Exception) {
+                            frameProcessing.set(false)
                             imageProxy.close()
                             currentOnCameraError(
                                 exception.localizedMessage ?: "Erreur pendant l'analyse du code."
