@@ -4,7 +4,7 @@ Last updated: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest feature implementation/fix commit: `92d5635dcf0f0dc28ba27e21c36bede37614f788` (history test fixture + emulator CI hardening); financial operations verified on Run #48617805352; transaction-history validation is running on Run #48629135597
+Latest feature implementation commit: 3060a5d85974ea2d9d54eea2e32bcd49673ee059 (workspace financial dashboard); transaction history verified on Run #48629135597 (33/33); dashboard CI pending on Run #48635327059
 
 ## Fixed product scope
 
@@ -115,18 +115,26 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Implementation commit: `1c7caa7049027ea0e2cc11fe797d275f1d0d6931`; instrumentation test commit: `cfcc7d6a0a2746a9090dd3a31281aa90b72ecc57`; allocation-query hardening: `59fec2f48d9e000cf0490ff1d3a85ea72a2c8e20`.
 - Verified with purchase and payment phases on Android PR Run #275: 27 instrumentation tests, 0 failures, 0 errors, 0 skipped. Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48590136751.
 
-## Transaction history — implemented; validation pending
+## Transaction history — implemented and verified
 
-- Added a workspace-scoped Room projection for history rows, including transfer direction and counterparty workspace name. Each workspace sees only its own side of a transfer; the paired row remains in the other workspace.
-- Added optional operation-type, literal substring search, occurrence-date range and sort filters (date ascending/descending and amount ascending/descending).
-- Query is bounded to 50 rows per UI page and repository-enforced maximum 100; uses LIMIT/OFFSET. UI exposes previous/next page navigation and resets pagination when filters change.
-- Added an operation-history screen reachable from the active workspace overview. It shows purchase, expense, income, payment and transfer entries, supplier/note, occurrence date and currency amount.
-- Added three Room instrumentation tests for workspace isolation, literal search semantics, type/date filtering, paired transfer metadata and bounded amount-sorted pages.
-- Initial Android quality run #48625426244: unit tests, APK assembly and instrumentation compilation passed. Emulator booted, but AndroidTestRunner could not install the app because PackageManager/StorageManager failed internally (`PackageManagerInternal.freeStorage` null). The XML report contained **0 tests**, and the mandatory report gate correctly failed. This is an emulator/runtime failure, not a passing test run and not evidence of a history-code failure. Artifact ID `16447140247`; run: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48625426244.
-- Artifact inspection also exposed a duplicated unrelated-workspace fixture row in `OperationHistoryRepositoryTest`; removed the duplicate so the isolation assertion matches its intended single fixture.
-- Hardened the emulator job with `-wipe-data`, five consecutive package/activity/storage readiness probes, and a stronger XML gate requiring at least **33 tests** (the existing 30 plus the 3 new history tests), zero failures, zero errors and zero skipped tests.
-- Fix commit: `92d5635dcf0f0dc28ba27e21c36bede37614f788`.
-- Current Android quality run #48629135597 is running on this commit. Its instrumentation XML must be downloaded and inspected before this phase is marked verified: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48629135597.
+- Added a workspace-scoped Room projection for purchase, expense, income, payment and transfer history, including transfer direction and counterparty workspace.
+- Added operation-type, literal substring search, occurrence-date range, date/amount sorting and bounded pagination (50 rows per UI page; repository maximum 100).
+- Each workspace sees only its own side of a transfer; the paired record is visible in the destination/source workspace separately.
+- Added three Room instrumentation tests for workspace isolation, literal search, type/date filters, transfer metadata and bounded page ordering.
+- First attempt #48625426244 correctly failed its report gate after emulator PackageManager/StorageManager installation failure; XML contained 0 tests. The duplicate unrelated-workspace fixture row was removed and emulator readiness was hardened.
+- Verified on Android quality run #48629135597: all workflow steps passed. Downloaded and inspected artifact android-instrumentation-reports (artifact ID 16451082797): 33 tests, 0 failures, 0 errors, 0 skipped. OperationHistoryRepositoryTest passed 3/3.
+- Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48629135597. Code/test fix commit: 92d5635dcf0f0dc28ba27e21c36bede37614f788.
+
+## Dashboard and monthly financial analytics — implemented; validation pending
+
+- Added reactive workspace-scoped monthly aggregates for purchases, expenses, income and payments over a six-month default window (repository supports 3–24 months).
+- Dashboard fills months with no activity with zero values and groups timestamps by the device's local calendar month.
+- Added an outstanding-purchase balance aggregate derived from non-voided purchases minus valid, same-workspace payment allocations. No mutable balance is stored.
+- Transfers are excluded from revenue/expense/purchase metrics. Payment totals are displayed separately from purchase totals to prevent double-counting.
+- Added a dashboard screen with current-month metric cards, outstanding purchase balance and a four-series monthly bar chart; it is reachable from the active workspace overview.
+- Added three Room instrumentation tests for workspace isolation, voided/transfer exclusion, valid payment allocation, month boundaries and empty-month filling.
+- Implementation commit: 3060a5d85974ea2d9d54eea2e32bcd49673ee059.
+- Android quality run #48635327059 is pending; dashboard is not verified until all 36+ instrumentation tests pass and the XML artifact is inspected.
 
 ## Expense, income and workspace transfers — implemented and verified
 
@@ -146,12 +154,11 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 
 ## Remaining work
 
-1. Verify transaction-history tests on Android emulator and inspect the XML artifact from Run #48629135597.
-2. Dashboard metrics and monthly charts after data-entry flows stabilize.
-3. Backup/restore, recovery tests and data export/import workflows.
-4. Arabic/French localization, RTL, accessibility and usability.
-5. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
-6. Extend workspace-level DB constraints to remaining related tables where appropriate.
+1. Verify dashboard implementation on Android emulator; inspect the XML artifact from Run #48635327059 (36+ tests, zero failures/errors/skips).
+2. Backup/restore, recovery tests and data export/import workflows.
+3. Arabic/French localization, RTL, accessibility and usability.
+4. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
+5. Extend workspace-level DB constraints to remaining related tables where appropriate.
 
 ## Continuity and quality protocol
 
