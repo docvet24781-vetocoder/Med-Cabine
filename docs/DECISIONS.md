@@ -1,5 +1,15 @@
+## ADR-018 — Workspace-scoped searchable transaction history
+
+- Status: Implemented; Android emulator validation pending.
+- History reads are scoped to exactly one workspace and return a projection that includes paired transfer identity, incoming/outgoing direction and the counterparty workspace name.
+- Filters include operation type, literal substring search, occurrence-time range and deterministic date/amount sort modes.
+- Keep each page bounded: UI page size 50; repository accepts a hard maximum of 100 rows. Use SQL LIMIT/OFFSET; do not load the complete transaction table into memory.
+- A workspace sees only its own TRANSFER operation. The matching operation in the other workspace is a separate view of the same transfer relation, not a duplicate within the current workspace.
+- Payments remain PAYMENT entries and are not reclassified as purchases or expenses.
+- Instrumentation must prove workspace isolation, literal search, date/type filtering, paired transfer metadata and bounded page ordering. A test suite is accepted only when its XML report contains at least 33 tests with zero failures/errors/skips.
+
 ## ADR-017 — Expense, income and inter-workspace transfer semantics
-- Status: Implemented; Android CI and emulator-backed validation pending.
+- Status: Implemented and verified on Android quality run #48617805352 (30 instrumentation tests, 0 failures/errors/skips).
 - Expenses and incomes are separate operation types, use positive integer minor-unit amounts, and are not interchangeable.
 - A transfer between workspaces of the same currency creates a source-side TRANSFER operation and destination-side TRANSFER operation plus one durable workspace-transfer relation. All three records are committed atomically.
 - Reject transfers to the same workspace, missing or archived workspaces, and different currency codes. No implicit exchange rate or currency conversion is allowed.
