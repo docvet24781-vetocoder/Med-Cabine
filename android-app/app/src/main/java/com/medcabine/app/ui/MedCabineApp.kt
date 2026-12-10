@@ -225,7 +225,7 @@ private fun WorkspaceOverviewCard(
             Text("ESPACE ACTIF", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text(workspace.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text(
-                "Aucune opération pour le moment. Votre tableau de bord se remplira à mesure que vous enregistrerez vos données.",
+                "Enregistrez vos achats et suivez les opérations de cet espace depuis un seul endroit.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
