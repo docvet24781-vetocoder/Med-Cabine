@@ -192,6 +192,10 @@ private fun CameraPreview(
                     .build()
 
                 analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
+                    if (resultDelivered.get()) {
+                        imageProxy.close()
+                        return@setAnalyzer
+                    }
                     val mediaImage = imageProxy.image
                     if (mediaImage == null) {
                         imageProxy.close()
