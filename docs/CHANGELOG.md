@@ -1,3 +1,14 @@
+## 2026-12-10 — Implement initial offline Barcode/QR scanner component
+- Added CameraX 1.6.2 (core, camera2, lifecycle, view) and bundled ML Kit Barcode Scanning 17.3.0 to the version catalog and app dependencies.
+- Added optional camera hardware feature declaration and CAMERA permission in the manifest. Runtime permission is requested only when the scanner composable is opened.
+- Added reusable Compose `OfflineBarcodeScanner` with lifecycle-bound Preview + ImageAnalysis, KEEP_ONLY_LATEST backpressure, one-shot scan delivery, supported-format mapping, manual-entry fallback and no direct database writes.
+- Added `BarcodeFormatMapper` for EAN-8/13, UPC-A/E, Code 128/39, ITF, Codabar, QR, Data Matrix, PDF417 and Aztec; unsupported formats map to UNKNOWN.
+- Added JVM tests for all persisted format mappings, unknown formats and leading-zero preservation.
+- Hardened analyzer cleanup so ImageProxy closes when media image is missing, ML Kit task completes or synchronous analysis throws.
+- Commits: `631021049138e30bf95b18efbc3f043cd23ff04f`, `58994c8c4fef874858857d4c5d69c1aaa9173102`.
+- CI runs #48514877769 (PR) and #48514954855 (push) are pending; no compile/test success is claimed yet. Real-device camera validation and Catalogue/Purchase integration are still required.
+- PR #1 remains open, Draft and unmerged.
+
 ## 2026-12-10 — Select offline-first barcode scanner architecture
 - Reviewed the current app dependency catalog, manifest, workspace UI, and ProductCodeRepository API after the database instrumentation suite turned green.
 - Selected CameraX 1.6.2 stable (avoid the 1.7 RC line) plus bundled ML Kit Barcode Scanning 17.3.0. Bundled model chosen to avoid first-use network/model-download dependency and to support immediate offline scanning after installation.
