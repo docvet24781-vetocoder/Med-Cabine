@@ -1,3 +1,21 @@
+## 2026-12-10 — Correct v4→v7 migration path in ProductCodeMigrationTest
+
+- Downloaded and inspected the XML artifact from Android PR Run #280 instead of relying on the generic Gradle failure line.
+- Confirmed the emulator booted and executed the Room instrumentation suite: 30 tests total, 29 passed, 1 failed, 0 errors, 0 skipped.
+- All three `FinancialOperationRepositoryTest` cases passed, including expense/income separation and paired transfer persistence.
+- The sole failure was `ProductCodeMigrationTest.version4To5PreservesExistingCodesAndEnforcesCompositeWorkspaceForeignKey`: the test builder registered migrations 4→5 and 5→6 but the Room database is now schema v7, so the required 6→7 migration was missing from the test builder. Production `MainActivity` already registers 6→7; no production migration logic was changed.
+- Updated the fixture builder to register 4→5, 5→6 and 6→7, and renamed the test to reflect its complete v4→v7 path.
+- Test fix commit: `f3e5f4fb35625c65b8a72569b86784343dc3c4f5`.
+- Evidence: PR Run #280 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48598418029; artifact `android-instrumentation-reports`, XML report.
+- PR #1 remains Draft, open and unmerged. Current-head validation is pending; do not mark the operations phase verified until all CI steps and the new XML report pass.
+
+## 2026-12-10 — Diagnose intermittent Kotlin Compose plugin resolution in CI retry
+
+- PR Run #281 attempt 2 stopped before Gradle project configuration because Gradle could not resolve the existing plugin marker `org.jetbrains.kotlin.plugin.compose:2.4.10`.
+- This is separate from the actual instrumentation failure found in Run #280 and did not execute unit or instrumentation tests.
+- No Kotlin/Compose version was changed: the same version had already passed earlier build steps, so changing versions without evidence would add compatibility risk.
+- A retry was queued; the migration-test fix is separately committed and must be validated on the latest branch head.
+
 ## 2026-12-10 — Correct operations-phase test-double contract and retry CI
 - Android PR Run #277 compiled application sources successfully but failed at `compileDebugUnitTestKotlin`: the new `WorkspaceDao.getById` method was missing from the test-only `FakeWorkspaceDao` implementation.
 - Added the fake lookup implementation without changing production behavior. Fix commit: `fd7a7c170f124cd265c2301aeea59dccf9607c85`.
