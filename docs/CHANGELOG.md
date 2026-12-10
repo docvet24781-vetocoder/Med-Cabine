@@ -5,8 +5,9 @@
 - Added `BarcodeFormatMapper` for EAN-8/13, UPC-A/E, Code 128/39, ITF, Codabar, QR, Data Matrix, PDF417 and Aztec; unsupported formats map to UNKNOWN.
 - Added JVM tests for all persisted format mappings, unknown formats and leading-zero preservation.
 - Hardened analyzer cleanup so ImageProxy closes when media image is missing, ML Kit task completes or synchronous analysis throws.
-- Commits: `631021049138e30bf95b18efbc3f043cd23ff04f`, `58994c8c4fef874858857d4c5d69c1aaa9173102`.
-- CI runs #48514877769 (PR) and #48514954855 (push) are pending; no compile/test success is claimed yet. Real-device camera validation and Catalogue/Purchase integration are still required.
+- Commits: `631021049138e30bf95b18efbc3f043cd23ff04f`, `58994c8c4fef874858857d4c5d69c1aaa9173102`, `e7793526b415fe0774402618e6c8ff55a29a8679`, `9011f5d5dde61aefbf92c154b406f53e18683354`.
+- Added a one-shot analyzer guard and a single-in-flight ML Kit processing gate to avoid continuing frame work after detection or accumulating concurrent ML Kit tasks.
+- Latest CI runs #48515490752 (push) and #48515500794 (PR) are pending; no final scanner CI success is claimed yet. An earlier run (#48514877769) passed unit tests, APK assembly and instrumentation compilation, and entered emulator instrumentation; the final current-HEAD runs must still complete. Real-device camera validation and Catalogue/Purchase integration are still required.
 - PR #1 remains open, Draft and unmerged.
 
 ## 2026-12-10 — Select offline-first barcode scanner architecture
