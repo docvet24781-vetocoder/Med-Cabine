@@ -7,8 +7,14 @@
 - Rationale: avoid accidental historical data loss, keep large catalogues responsive, and preserve financial traceability.
 - Consequences: instrument tests must prove search workspace isolation, price-field preservation on edit, and barcode/product retention through archive/restore. Product detail and multi-code management remain the next Catalogue work.
 
+## ADR-013 — Workspace-scoped transactional product-code removal
+- Status: Implemented; awaiting current-head CI verification.
+- Preserve the repository API `removeCode(workspaceId, codeId)` while enforcing the DAO's stricter product ownership predicate.
+- Resolve the identifier by `(workspaceId, codeId)` inside a Room transaction, then delete by `(workspaceId, productId, codeId)` using the resolved row. A missing or foreign-workspace identifier returns zero affected rows and cannot delete another workspace's code.
+- Rationale: keep existing callers stable while making identifier removal atomic and explicitly scoped to the selected workspace and product.
+
 ## ADR-012 — Product detail, price history and multiple identifiers
-- Status: Implemented; Android CI validation pending on PR #1 head `a7d675118b768a9687c534c13a5e4018dfcc4166`.
+- Status: Implemented; Android CI validation pending after compile fix `c54845d6603ddd9fb245e305d0e7c11bc213e0a2`.
 - Product detail is a read-focused view of the product master, latest purchase suggestion and bounded historical purchase prices.
 - Price history remains immutable and sorted by purchase timestamp descending, then record timestamp and stable ID. The UI displays purchase time separately from record time.
 - A product may have multiple identifiers; manual entry and scanner results share the same normalization and format policy. Code values remain unique per workspace, preserve leading zeroes and are not globally unique across separate workspaces.
