@@ -1,3 +1,12 @@
+## ADR-010 — Transactional Catalogue creation and scanner integration
+- Status: Accepted; initial Catalogue screen and repository are committed, Android CI pending.
+- The Catalogue screen is scoped to the selected active workspace. All product listing and code lookup APIs require the workspace identifier.
+- Keep scanner camera/ML Kit types in the UI layer. The data layer receives a small `ProductCodeInput(value, format)` value object and must not depend on Compose or scanner implementation classes.
+- Creating a product and assigning its scanned/manual code must be one Room transaction. A duplicate or invalid code must roll back both writes, not leave a product with a missing requested identifier.
+- Known codes resolve only within the current workspace. Unknown codes prompt explicit product creation; manual code entry is a first-class fallback.
+- Rationale: prevent cross-workspace leakage, avoid partial writes and keep persistence independent from camera UI.
+- Consequences: test repository behavior with Room instrumentation, including duplicate-code rollback and workspace isolation. Camera hardware behavior remains a separate real-device acceptance test.
+
 ## ADR-009 — Offline-first camera barcode scanning stack
 - Status: Accepted; initial reusable scanner implementation and mapping tests are committed, with CI validation pending. Catalogue/Purchase integration and real-device validation remain open.
 - Use CameraX 1.6.2 stable for lifecycle-bound camera preview and image analysis. Avoid adopting the 1.7 release-candidate line until it becomes stable or a concrete required fix justifies it.
