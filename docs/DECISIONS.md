@@ -1,5 +1,5 @@
-## ADR-000X — Offline-first camera barcode scanning stack
-- Status: Accepted for implementation; dependency integration and scanner code are not yet committed.
+## ADR-009 — Offline-first camera barcode scanning stack
+- Status: Accepted; initial reusable scanner implementation and mapping tests are committed, with CI validation pending. Catalogue/Purchase integration and real-device validation remain open.
 - Use CameraX 1.6.2 stable for lifecycle-bound camera preview and image analysis. Avoid adopting the 1.7 release-candidate line until it becomes stable or a concrete required fix justifies it.
 - Use the bundled ML Kit Barcode Scanning artifact `com.google.mlkit:barcode-scanning:17.3.0`, not the Play-services unbundled artifact, because the barcode model must be available immediately after installation and scanning must not require a first-use model download or network access. This adds roughly 2.4 MB to the app according to Google's current documentation.
 - Scan only when a user explicitly opens the scan flow. Request CAMERA runtime permission at that point, not at app launch. Bind CameraX to the visible lifecycle and release analyzer/camera resources when leaving the scan screen.
