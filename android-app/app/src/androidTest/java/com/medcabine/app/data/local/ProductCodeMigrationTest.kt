@@ -30,12 +30,16 @@ class ProductCodeMigrationTest {
     }
 
     @Test
-    fun version4To5PreservesExistingCodesAndEnforcesCompositeWorkspaceForeignKey() {
+    fun version4To7PreservesExistingCodesAndEnforcesCompositeWorkspaceForeignKey() {
         val name = newDatabaseName()
         createVersion4DatabaseWithProductCode(name)
 
         val database = Room.databaseBuilder(context, MedCabineDatabase::class.java, name)
-            .addMigrations(MedCabineDatabase.MIGRATION_4_5, MedCabineDatabase.MIGRATION_5_6)
+            .addMigrations(
+                MedCabineDatabase.MIGRATION_4_5,
+                MedCabineDatabase.MIGRATION_5_6,
+                MedCabineDatabase.MIGRATION_6_7
+            )
             .allowMainThreadQueries()
             .build()
 
