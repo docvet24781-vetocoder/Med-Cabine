@@ -1,3 +1,14 @@
+## 2026-12-10 — Verify financial operations and implement transaction history
+
+- Android quality run #48617805352 completed successfully on workflow commit `5c18f52d09e554b5969b59f69fa5dcd87ff47891`: unit tests, debug APK assembly, instrumentation compilation, emulator-backed Room tests, XML validation and artifact upload all passed.
+- Downloaded and inspected artifact `android-instrumentation-reports` (artifact ID `16442622335`). XML contains 30 tests, 0 failures, 0 errors and 0 skipped. This is the first accepted full validation of expense/income/transfers and the corrected emulator readiness gate.
+- Financial test groups: CatalogueRepositoryTest 10/10; FinancialOperationRepositoryTest 3/3; OperationRepositoryTest 4/4; PaymentAllocationRepositoryTest 2/2; ProductCodeRepositoryTest 8/8; MedCabineMigrationTest 2/2; ProductCodeMigrationTest 1/1.
+- Implemented workspace-scoped transaction history with transfer-side metadata, operation-type/search/date filters, deterministic sort modes and bounded LIMIT/OFFSET paging. Added screen entry from the workspace overview.
+- Added instrumentation tests for workspace isolation, literal substring search (including percent signs), date/type filtering, paired transfer presentation and amount-sorted page boundaries.
+- Feature commits: `c83e2503483d1d6752c0930785f9ca2ced5fa2e8`, UI/test hardening `f4f748fc914e5339a2ecb1ca702fd98a4434dae7`.
+- Android validation for transaction history is running: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48625426244. Its XML artifact must be inspected before the phase is marked verified.
+- PR #1 remains Draft, open and unmerged; `main` remains untouched.
+
 ## 2026-12-10 — Correct v4→v7 migration path in ProductCodeMigrationTest
 
 - Downloaded and inspected the XML artifact from Android PR Run #280 instead of relying on the generic Gradle failure line.
