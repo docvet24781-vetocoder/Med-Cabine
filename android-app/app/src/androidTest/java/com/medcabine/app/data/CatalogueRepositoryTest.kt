@@ -59,13 +59,13 @@ class CatalogueRepositoryTest {
         seedWorkspace()
         val original = repository.createProduct(
             WORKSPACE_ID, "Produit original", "unité",
-            ScannedProductCode("shared-code", "QR_CODE")
+            ProductCodeInput("shared-code", "QR_CODE")
         )
 
         val error = runCatching {
             repository.createProduct(
                 WORKSPACE_ID, "Produit qui ne doit pas rester", "unité",
-                ScannedProductCode("shared-code", "QR_CODE")
+                ProductCodeInput("shared-code", "QR_CODE")
             )
         }.exceptionOrNull()
 
