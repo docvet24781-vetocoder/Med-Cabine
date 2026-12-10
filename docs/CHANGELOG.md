@@ -8,6 +8,8 @@
 - Added four Room instrumentation tests for atomic multi-line purchase persistence, per-product price history/latest-price updates, workspace and archive guards, duplicate rejection, overflow rollback and workspace-scoped totals.
 - Purchase repository now persists supplier separately from note. Operation + purchase lines + immutable price history remain a single transaction.
 - Implementation commits include f7958fe97ce67d551933e5d481313ee1b61366fa, 4065c3ee76846889c85ab42bfaaf216700ccee6f, 072ba6bb4643c3a4f5ae1c4f9c55c37f8c9b3353, 909b4008ec9ee89a4d5780e9fd377babef02a441, 05eae61c4bd10dfaaeebfbd16aa4c934157dabe9, c1ed2e189f8424ac336c20135fe228428d0836b5, fa57f92447c7d738f69e9d507395468be64e1c76, 42e10fd8d7dafd10abd847b5b13a526079445754, e253745734f50bfb1d4fcbb653b71af9d8bef133, 792101c2d1bc05c243ac343692a98b91d3feb15c, and follow-up test/UX commits.
+- Added an explicit guard so scanning a code linked to an archived product is rejected with a restore instruction instead of adding it to a draft purchase.
+- Follow-up fix commit: f32970570985f6aa16170ea100a0e4899bf7d05d.
 - Purchase-entry CI is pending; no success is claimed until all Android CI steps and the instrumentation XML report are inspected.
 
 ## 2026-12-10 — Verify product details and multi-identifier management
