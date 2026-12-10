@@ -59,6 +59,8 @@ private class FakeWorkspaceDao : WorkspaceDao {
     override fun observeActive(): Flow<List<WorkspaceEntity>> =
         rows.map { items -> items.filterNot { it.isArchived } }
 
+    override suspend fun getById(id: String): WorkspaceEntity? = rows.value.firstOrNull { it.id == id }
+
     override suspend fun insert(workspace: WorkspaceEntity) {
         check(rows.value.none { it.id == workspace.id })
         rows.value = rows.value + workspace
