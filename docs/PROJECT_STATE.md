@@ -4,7 +4,7 @@ Last updated: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest feature implementation commit: `f4f748fc914e5339a2ecb1ca702fd98a4434dae7` (history UI/data layer); financial operations verified on Run #48617805352
+Latest feature implementation/fix commit: `92d5635dcf0f0dc28ba27e21c36bede37614f788` (history test fixture + emulator CI hardening); financial operations verified on Run #48617805352; transaction-history validation is running on Run #48629135597
 
 ## Fixed product scope
 
@@ -113,17 +113,20 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Added defensive validation for corrupt/over-allocated purchase balances and payment-note length. Foreign-workspace purchase IDs are rejected by workspace-scoped lookup.
 - Added `PaymentAllocationRepositoryTest` for partial + final payment, live balance changes, purchase/payment totals remaining distinct, overpayment rollback and foreign-workspace isolation.
 - Implementation commit: `1c7caa7049027ea0e2cc11fe797d275f1d0d6931`; instrumentation test commit: `cfcc7d6a0a2746a9090dd3a31281aa90b72ecc57`; allocation-query hardening: `59fec2f48d9e000cf0490ff1d3a85ea72a2c8e20`.
-- Current-head Android CI is running: PR Run #271 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589421174; Push Run #270 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48589400569. The earlier purchase-phase retry of Run #267 is also in progress. No phase is marked verified until the latest run completes and its instrumentation XML is inspected.
+- Verified with purchase and payment phases on Android PR Run #275: 27 instrumentation tests, 0 failures, 0 errors, 0 skipped. Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48590136751.
 
-## Transaction history — implemented; CI pending
+## Transaction history — implemented; validation pending
 
 - Added a workspace-scoped Room projection for history rows, including transfer direction and counterparty workspace name. Each workspace sees only its own side of a transfer; the paired row remains in the other workspace.
 - Added optional operation-type, literal substring search, occurrence-date range and sort filters (date ascending/descending and amount ascending/descending).
-- Query is bounded to 50 rows per UI page and repository-enforced maximum 100; uses LIMIT/OFFSET and indexed workspace/type/date access. UI exposes previous/next page navigation and resets pagination when filters change.
+- Query is bounded to 50 rows per UI page and repository-enforced maximum 100; uses LIMIT/OFFSET. UI exposes previous/next page navigation and resets pagination when filters change.
 - Added an operation-history screen reachable from the active workspace overview. It shows purchase, expense, income, payment and transfer entries, supplier/note, occurrence date and currency amount.
-- Added Room instrumentation coverage for workspace isolation, literal search semantics, type/date filtering, paired transfer metadata and bounded amount-sorted pages.
-- Implementation commits: `c83e2503483d1d6752c0930785f9ca2ced5fa2e8`, follow-up UI/test hardening `f4f748fc914e5339a2ecb1ca702fd98a4434dae7`.
-- Android quality run #48625426244 was triggered on the updated code head; unit, APK, instrumentation compile, emulator tests and XML report inspection are pending. Do not mark this phase verified until the report is downloaded and inspected.
+- Added three Room instrumentation tests for workspace isolation, literal search semantics, type/date filtering, paired transfer metadata and bounded amount-sorted pages.
+- Initial Android quality run #48625426244: unit tests, APK assembly and instrumentation compilation passed. Emulator booted, but AndroidTestRunner could not install the app because PackageManager/StorageManager failed internally (`PackageManagerInternal.freeStorage` null). The XML report contained **0 tests**, and the mandatory report gate correctly failed. This is an emulator/runtime failure, not a passing test run and not evidence of a history-code failure. Artifact ID `16447140247`; run: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48625426244.
+- Artifact inspection also exposed a duplicated unrelated-workspace fixture row in `OperationHistoryRepositoryTest`; removed the duplicate so the isolation assertion matches its intended single fixture.
+- Hardened the emulator job with `-wipe-data`, five consecutive package/activity/storage readiness probes, and a stronger XML gate requiring at least **33 tests** (the existing 30 plus the 3 new history tests), zero failures, zero errors and zero skipped tests.
+- Fix commit: `92d5635dcf0f0dc28ba27e21c36bede37614f788`.
+- Current Android quality run #48629135597 is running on this commit. Its instrumentation XML must be downloaded and inspected before this phase is marked verified: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48629135597.
 
 ## Expense, income and workspace transfers — implemented and verified
 
@@ -131,36 +134,24 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Expense and income remain distinct operation types and reject non-positive amounts and overlong notes.
 - Added Room schema v7 and migration 6→7 for `workspace_transfers`, with source/destination workspaces, paired operation IDs, amount, occurrence/record timestamps and note.
 - A transfer is represented by two linked TRANSFER operations, persisted with the relation row in one Room transaction. Transfers reject same-workspace targets, missing/archived workspaces, currency mismatches and non-positive amounts; they are not EXPENSE or INCOME.
-- Instrumentation report from PR Run #280 (head `fd7a7c170f124cd265c2301aeea59dccf9607c85`) was downloaded and inspected: 30 tests total, 29 passed, 1 failed, 0 errors, 0 skipped. All 3 FinancialOperationRepositoryTest cases passed, including paired transfer persistence and expense/income separation. The only failure was ProductCodeMigrationTest: its v4 fixture registered migrations 4→5 and 5→6 but omitted the newly required 6→7 migration, so Room could not find a complete v4→v7 path. This was a test-builder registration defect; production MainActivity already registers MIGRATION_6_7.
-- Corrected the test to register MIGRATION_4_5, MIGRATION_5_6 and MIGRATION_6_7, and renamed the test to reflect its v4→v7 path. Fix commit: `f3e5f4fb35625c65b8a72569b86784343dc3c4f5`.
-- PR Run #281 attempt 2 also encountered a separate Gradle plugin-marker resolution failure for Kotlin Compose 2.4.10 before any build task; no dependency version was changed based on this transient repository-resolution error. A retry was queued, but the new code-fix commit requires its own current-head validation.
-- Verified on Android quality run #48617805352: all workflow steps passed, including emulator instrumentation and the mandatory XML report gate. Downloaded and inspected artifact `android-instrumentation-reports`: 30 tests, 0 failures, 0 errors, 0 skipped. All three `FinancialOperationRepositoryTest` cases passed, and the v1→v7 and v4→v7 migration tests passed. Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48617805352.
+- Earlier PR Run #280 exposed a test-builder defect: the v4 migration fixture omitted 6→7. Corrected the fixture to register the complete 4→5→6→7 chain; production migration registration was already complete.
+- Verified on Android quality run #48617805352: all workflow steps passed, including emulator instrumentation and mandatory XML validation. Downloaded and inspected artifact `android-instrumentation-reports`: **30 tests, 0 failures, 0 errors, 0 skipped**. All three FinancialOperationRepositoryTest cases passed, and v1→v7 plus v4→v7 migration tests passed. Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48617805352.
 
-## Android instrumentation CI false-green diagnosis — corrected and verified
+## Android instrumentation CI integrity
 
-- PR Run #283 reported GitHub conclusion `success`, but its uploaded XML/HTML report contained **0 tests**. The job log shows the emulator framework was not ready: AndroidTestRunner could not install the app because Android services `activity` and `package` were unavailable. Gradle nevertheless printed `BUILD SUCCESSFUL`; this is an infrastructure/startup failure and not a test pass.
-- Push Run #282 independently failed because the emulator did not boot before the runner timeout. Unit tests, debug APK assembly and instrumentation compilation passed in both runs; emulator-backed tests were not executed.
-- Added a framework readiness gate before connected tests (boot-completed, package and activity services), plus a mandatory XML report gate requiring at least 30 tests and zero failures/errors/skips. The report gate runs even when the emulator step fails, preventing empty reports from appearing green.
-- Workflow hardening commit: `f6a75657d7b82a6c608a0698c6649780ec1e96fd`; follow-up boot-property normalization: `0c6fd7e766c6f5d6c905c26f928c70b3ff7beaf1`. Fresh PR/Push runs are required. Until a report with a non-zero complete test count is downloaded and inspected, the expenses/income/transfers phase remains **implemented but not verified**.
-- Evidence: PR Run #283 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48604680397 (0-test report); Push Run #282 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48604661173 (emulator boot timeout).
-- The corrected readiness probe was verified by Run #48617805352; its non-empty XML report contains 30/30 passing tests.
+- PR Run #283 was initially reported as success despite an XML report with 0 tests. That false green was rejected; the job logs showed Android services unavailable during installation.
+- Added readiness and mandatory XML validation. The first readiness script had a shell multiline-splitting defect; it was replaced by a single-line Python probe and verified by Run #48617805352 (30 tests, all passing).
+- The later history run #48625426244 uncovered a separate emulator system-service failure during APK installation. The report gate rejected its 0-test XML. The latest workflow change wipes emulator data and requires stable package, activity and storage service responses before starting Gradle.
+- Never treat Gradle's `BUILD SUCCESSFUL` alone as proof of instrumentation success. Acceptance requires a non-empty XML report meeting the explicit test-count and zero-failure/error/skip gate, followed by manual artifact inspection.
 
-## Emulator readiness probe shell correction — verified
-
-- PR Run #48613197603 reached a fully booted emulator, but the readiness loop failed before instrumentation because `android-emulator-runner` executes each newline in its `script` input as a separate `/usr/bin/sh -c` command. The multiline `for` loop was therefore split and failed with `Syntax error: end of file unexpected (expecting "done")`. No Room instrumentation tests ran; the XML guard correctly failed because no report existed.
-- Replaced the multiline loop with a single-line Python readiness probe that polls `sys.boot_completed` and checks Android package/activity services, then runs Gradle only after readiness.
-- Correction commit: `5c18f52d09e554b5969b59f69fa5dcd87ff47891`. Verified by Android quality run #48617805352; emulator readiness, connected instrumentation, mandatory report validation and artifact upload all passed. XML: 30 tests, 0 failures/errors/skips.
-- Evidence: PR Run #48613197603 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48613197603; log job 149390860182.
- 
 ## Remaining work
 
-1. Verify transaction-history filters, sorting, date range and bounded pagination on Android emulator; inspect the XML artifact.
+1. Verify transaction-history tests on Android emulator and inspect the XML artifact from Run #48629135597.
 2. Dashboard metrics and monthly charts after data-entry flows stabilize.
 3. Backup/restore, recovery tests and data export/import workflows.
 4. Arabic/French localization, RTL, accessibility and usability.
 5. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
 6. Extend workspace-level DB constraints to remaining related tables where appropriate.
-
 
 ## Continuity and quality protocol
 
