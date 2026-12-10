@@ -1,3 +1,13 @@
+## 2026-12-10 — Diagnose and correct emulator software-acceleration startup
+- Inspected Android Run #151 job logs rather than treating the failure as a database-test failure.
+- Confirmed unit tests, debug APK assembly and `compileDebugAndroidTestKotlin` all passed. `connectedDebugAndroidTest` never began.
+- Root cause: the emulator runner detected no hardware acceleration and launched with `-accel off`; Android Emulator exited with: `Software CPU emulation (-accel off) is not supported` and explicitly required `ANDROID_I_WANT_MY_TCG=yes` to force TCG.
+- Updated `.github/workflows/android.yml` to pin the hosted runner to `ubuntu-24.04`, set `ANDROID_I_WANT_MY_TCG=yes` for the emulator action, and disable snapshots/metrics while retaining SwiftShader.
+- Workflow fix commit: `30bd1957a246b8f5d233701eee76001554c5209b`.
+- Failed run evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48440454639. The failure was emulator startup, not an instrumentation assertion.
+- New CI validation is pending. Migration and ProductCodeRepository instrumentation must remain marked unverified until a full emulator-backed run passes.
+- PR #1 remains open and unmerged: https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1.
+
 # Med-Cabine — Development Changelog
 
 ## 2026-12-10 — Fix migration test coroutine compilation failure
