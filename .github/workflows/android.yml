@@ -69,20 +69,7 @@ jobs:
           disable-animations: true
           script: |
             adb wait-for-device
-            ready=0
-            for attempt in $(seq 1 90); do
-              boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | xargs || true)"
-              if [ "$boot_completed" = "1" ] && adb shell cmd package list packages >/dev/null 2>&1 && adb shell dumpsys activity >/dev/null 2>&1; then
-                ready=1
-                break
-              fi
-              sleep 2
-            done
-            if [ "$ready" != "1" ]; then
-              echo "::error::Android emulator did not reach a usable framework state (boot_completed/package/activity services)."
-              adb logcat -d -t 300 || true
-              exit 1
-            fi
+            python3 -c 'import subprocess,time,sys; checks=(["adb","shell","cmd","package","list","packages"],["adb","shell","dumpsys","activity"]); ready=any((subprocess.run(["adb","shell","getprop","sys.boot_completed"],capture_output=True,text=True).stdout.strip()=="1" and all(subprocess.run(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0 for cmd in checks)) or (time.sleep(2) and False) for _ in range(90)); print("Android framework ready:", ready); print("::error::Android emulator framework did not become ready." if not ready else ""); sys.exit(0 if ready else 1)'
             gradle -p android-app :app:connectedDebugAndroidTest
 
       - name: Verify Android instrumentation report
