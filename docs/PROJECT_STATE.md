@@ -4,7 +4,7 @@ Last updated: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest implementation commit before this documentation update: `97494338d04914ddd3322f2d83d57c905adad243`
+Latest implementation commit: `f32970570985f6aa16170ea100a0e4899bf7d05d`
 
 ## Fixed product scope
 
@@ -94,13 +94,13 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 
 - Added a dedicated purchase screen reachable from the active workspace overview.
 - Product selection is scoped to the current workspace, excludes archived products, searches by product name/internal code/assigned Barcode or QR, and is bounded to 30 visible matches.
-- Supports scanner lookup of an already registered product code; unknown codes do not silently create products and direct the user to add the product to the catalogue first.
+- Supports scanner lookup of an already registered product code; unknown codes do not silently create products and direct the user to add the product to the catalogue first. A code linked to an archived product is explicitly rejected with a restore instruction.
 - Multiple distinct product lines are supported. Each line stores quantity in thousandths and unit price in integer minor units; quantity accepts at most three decimal places and money uses exact currency precision parsing. Line and purchase totals use exact decimal/integer arithmetic and checked overflow.
 - The most recent purchase unit price is prefilled as an editable suggestion; products without history require an explicit price.
 - Purchase date, supplier and note are entered separately. Supplier is stored in a dedicated nullable operations.supplierName column; Room schema v6 migration 5→6 preserves all existing rows and leaves historical suppliers null.
 - Purchase repository commits the operation, all purchase lines and each product's price-history record in one Room transaction. Latest product price is updated only after the purchase is committed and only when the purchase date is not older than the currently recorded latest price.
 - Added four Android instrumentation tests for multi-line totals and history updates, workspace/archived/duplicate rejection with rollback, overflow rollback, and workspace-scoped purchase totals; added JVM tests for exact quantity parsing/formatting.
-- Current implementation commits: supplier schema f7958fe97ce67d551933e5d481313ee1b61366fa; migration 4065c3ee76846889c85ab42bfaaf216700ccee6f; purchase repository 072ba6bb4643c3a4f5ae1c4f9c55c37f8c9b3353; quantity helper/tests 909b4008ec9ee89a4d5780e9fd377babef02a441, 05eae61c4bd10dfaaeebfbd16aa4c934157dabe9; UI/ViewModel/navigation c1ed2e189f8424ac336c20135fe228428d0836b5, fa57f92447c7d738f69e9d507395468be64e1c76, 42e10fd8d7dafd10abd847b5b13a526079445754, e253745734f50bfb1d4fcbb653b71af9d8bef133; instrumentation 792101c2d1bc05c243ac343692a98b91d3feb15c; final test/UX adjustments 0dc4471733fab181623f44d50896a8de2296fdf4, dc6c5b812693fae843b48af1b480ce19091146f0, 97494338d04914ddd3322f2d83d57c905adad243.
+- Current implementation commits: supplier schema f7958fe97ce67d551933e5d481313ee1b61366fa; migration 4065c3ee76846889c85ab42bfaaf216700ccee6f; purchase repository 072ba6bb4643c3a4f5ae1c4f9c55c37f8c9b3353; quantity helper/tests 909b4008ec9ee89a4d5780e9fd377babef02a441, 05eae61c4bd10dfaaeebfbd16aa4c934157dabe9; UI/ViewModel/navigation c1ed2e189f8424ac336c20135fe228428d0836b5, fa57f92447c7d738f69e9d507395468be64e1c76, 42e10fd8d7dafd10abd847b5b13a526079445754, e253745734f50bfb1d4fcbb653b71af9d8bef133; instrumentation 792101c2d1bc05c243ac343692a98b91d3feb15c; final test/UX adjustments 0dc4471733fab181623f44d50896a8de2296fdf4, dc6c5b812693fae843b48af1b480ce19091146f0, 97494338d04914ddd3322f2d83d57c905adad243, and archived-product scanner guard f32970570985f6aa16170ea100a0e4899bf7d05d.
 - CI for this purchase-entry implementation is pending. Do not mark it verified until unit tests, APK assembly, instrumentation compilation, emulator tests and XML report are all inspected.
 
 ## Remaining work
