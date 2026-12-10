@@ -119,6 +119,63 @@ class CatalogueRepository(
         check(changed == 1) { "The product archive state could not be changed." }
     }
 
+    fun observeProductCodes(workspaceId: String, productId: String): Flow<List<ProductCodeEntity>> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(productId.isNotBlank()) { "Product is required." }
+        return productCodeDao.observeForProduct(workspaceId, productId)
+    }
+
+    suspend fun getPriceHistory(
+        workspaceId: String,
+        productId: String,
+        limit: Int = DEFAULT_HISTORY_LIMIT
+    ) : List<com.medcabine.app.data.local.PriceHistoryEntity> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(productId.isNotBlank()) { "Product is required." }
+        require(limit in 1..MAX_HISTORY_LIMIT) { "Price history limit is out of range." }
+        require(productDao.getProduct(workspaceId, productId) != null) {
+            "Product does not belong to this workspace."
+        }
+        return productDao.priceHistory(workspaceId, productId, limit)
+    }
+
+    suspend fun addProductCode(
+        workspaceId: String,
+        productId: String,
+        rawValue: String,
+        rawFormat: String
+    ): ProductCodeEntity = database.withTransaction {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(productId.isNotBlank()) { "Product is required." }
+        val product = productDao.getProduct(workspaceId, productId)
+            ?: throw IllegalArgumentException("Product does not belong to this workspace.")
+        require(!product.isArchived) { "Restore this product before adding identifiers." }
+        val timestamp = now()
+        val code = ProductCodeEntity(
+            id = UUID.randomUUID().toString(),
+            workspaceId = workspaceId,
+            productId = productId,
+            value = ProductCodePolicy.normalizeValue(rawValue),
+            format = ProductCodePolicy.normalizeFormat(rawFormat),
+            createdAt = timestamp
+        )
+        productCodeDao.addToProduct(code)
+        code
+    }
+
+    suspend fun removeProductCode(workspaceId: String, productId: String, codeId: String): Boolean =
+        database.withTransaction {
+            require(workspaceId.isNotBlank()) { "Workspace is required." }
+            require(productId.isNotBlank() && codeId.isNotBlank()) { "Product and code are required." }
+            require(productDao.getProduct(workspaceId, productId) != null) {
+                "Product does not belong to this workspace."
+            }
+            require(productCodeDao.findById(workspaceId, productId, codeId) != null) {
+                "This identifier does not belong to the selected product."
+            }
+            productCodeDao.delete(workspaceId, productId, codeId) == 1
+        }
+
     private fun normalizeUnit(rawUnit: String): String {
         val unit = rawUnit.trim().ifEmpty { "unité" }
         require(unit.length <= MAX_UNIT_LENGTH) { "Product unit is too long." }
@@ -130,5 +187,7 @@ class CatalogueRepository(
         const val MAX_PAGE_SIZE = 500
         const val MAX_QUERY_LENGTH = 100
         const val MAX_UNIT_LENGTH = 30
+        const val DEFAULT_HISTORY_LIMIT = 100
+        const val MAX_HISTORY_LIMIT = 200
     }
 }
