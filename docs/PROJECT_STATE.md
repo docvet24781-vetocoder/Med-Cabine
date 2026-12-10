@@ -126,6 +126,15 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - PR Run #281 attempt 2 also encountered a separate Gradle plugin-marker resolution failure for Kotlin Compose 2.4.10 before any build task; no dependency version was changed based on this transient repository-resolution error. A retry was queued, but the new code-fix commit requires its own current-head validation.
 - The phase remains unverified until current-head CI completes unit tests, APK assembly, instrumentation compilation, emulator tests and the XML report is inspected. Do not infer test success from build completion alone.
 
+## Android instrumentation CI false-green diagnosis — correction in progress
+
+- PR Run #283 reported GitHub conclusion `success`, but its uploaded XML/HTML report contained **0 tests**. The job log shows the emulator framework was not ready: AndroidTestRunner could not install the app because Android services `activity` and `package` were unavailable. Gradle nevertheless printed `BUILD SUCCESSFUL`; this is an infrastructure/startup failure and not a test pass.
+- Push Run #282 independently failed because the emulator did not boot before the runner timeout. Unit tests, debug APK assembly and instrumentation compilation passed in both runs; emulator-backed tests were not executed.
+- Added a framework readiness gate before connected tests (boot-completed, package and activity services), plus a mandatory XML report gate requiring at least 30 tests and zero failures/errors/skips. The report gate runs even when the emulator step fails, preventing empty reports from appearing green.
+- Workflow hardening commit: `f6a75657d7b82a6c608a0698c6649780ec1e96fd`. Fresh PR/Push runs are required. Until a report with a non-zero complete test count is downloaded and inspected, the expenses/income/transfers phase remains **implemented but not verified**.
+- Evidence: PR Run #283 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48604680397 (0-test report); Push Run #282 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48604661173 (emulator boot timeout).
+- Do not proceed to transaction-history implementation until this validation gap is closed.
+
 ## Remaining work
 
 1. Transaction history, filters and bounded pagination.
