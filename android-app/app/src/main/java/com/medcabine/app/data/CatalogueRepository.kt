@@ -19,10 +19,20 @@ class CatalogueRepository(
     private val productCodeDao: ProductCodeDao,
     private val now: () -> Long = System::currentTimeMillis
 ) {
-    fun observeProducts(workspaceId: String): Flow<List<ProductEntity>> {
+    fun observeCatalogue(
+        workspaceId: String,
+        query: String = "",
+        includeArchived: Boolean = false,
+        limit: Int = DEFAULT_PAGE_SIZE
+    ): Flow<List<ProductEntity>> {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
-        return productDao.observeProducts(workspaceId)
+        require(limit in 1..MAX_PAGE_SIZE) { "Catalogue page size is out of range." }
+        val normalizedQuery = query.trim().take(MAX_QUERY_LENGTH)
+        return productDao.observeCatalogue(workspaceId, normalizedQuery, includeArchived, limit)
     }
+
+    fun observeProducts(workspaceId: String): Flow<List<ProductEntity>> =
+        observeCatalogue(workspaceId)
 
     suspend fun findByCode(workspaceId: String, rawCode: String): ProductCodeLookup? {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
@@ -41,8 +51,7 @@ class CatalogueRepository(
     ): ProductEntity = database.withTransaction {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         val name = ProductNamePolicy.normalize(rawName)
-        val unit = rawUnit.trim().ifEmpty { "unité" }
-        require(unit.length <= 30) { "Product unit is too long." }
+        val unit = normalizeUnit(rawUnit)
         val timestamp = now()
         val product = ProductEntity(
             id = UUID.randomUUID().toString(),
@@ -69,5 +78,57 @@ class CatalogueRepository(
             )
         }
         product
+    }
+
+    suspend fun updateProduct(
+        workspaceId: String,
+        productId: String,
+        rawName: String,
+        rawUnit: String
+    ): ProductEntity = database.withTransaction {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(productId.isNotBlank()) { "Product is required." }
+        val existing = productDao.getProduct(workspaceId, productId)
+            ?: throw IllegalArgumentException("Product does not belong to this workspace.")
+        require(!existing.isArchived) { "Restore this product before editing it." }
+        val name = ProductNamePolicy.normalize(rawName)
+        val unit = normalizeUnit(rawUnit)
+        val changed = productDao.updateProductDetails(
+            workspaceId = workspaceId,
+            productId = productId,
+            name = name,
+            unit = unit,
+            updatedAt = now()
+        )
+        check(changed == 1) { "The product could not be updated." }
+        productDao.getProduct(workspaceId, productId)
+            ?: error("The updated product could not be reloaded.")
+    }
+
+    suspend fun setProductArchived(
+        workspaceId: String,
+        productId: String,
+        archived: Boolean
+    ) = database.withTransaction {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(productId.isNotBlank()) { "Product is required." }
+        require(productDao.getProduct(workspaceId, productId) != null) {
+            "Product does not belong to this workspace."
+        }
+        val changed = productDao.setArchived(workspaceId, productId, archived, now())
+        check(changed == 1) { "The product archive state could not be changed." }
+    }
+
+    private fun normalizeUnit(rawUnit: String): String {
+        val unit = rawUnit.trim().ifEmpty { "unité" }
+        require(unit.length <= MAX_UNIT_LENGTH) { "Product unit is too long." }
+        return unit
+    }
+
+    private companion object {
+        const val DEFAULT_PAGE_SIZE = 200
+        const val MAX_PAGE_SIZE = 500
+        const val MAX_QUERY_LENGTH = 100
+        const val MAX_UNIT_LENGTH = 30
     }
 }
