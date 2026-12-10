@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PaymentAllocationEntity::class,
         PurchaseLineEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -202,6 +202,12 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 db.execSQL("CREATE UNIQUE INDEX index_product_codes_workspaceId_value ON product_codes(workspaceId, value)")
                 db.execSQL("CREATE INDEX index_product_codes_productId ON product_codes(productId)")
                 db.execSQL("CREATE INDEX index_product_codes_workspaceId_productId ON product_codes(workspaceId, productId)")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE operations ADD COLUMN supplierName TEXT")
             }
         }
 
