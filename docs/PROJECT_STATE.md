@@ -135,6 +135,13 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Evidence: PR Run #283 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48604680397 (0-test report); Push Run #282 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48604661173 (emulator boot timeout).
 - Do not proceed to transaction-history implementation until this validation gap is closed.
 
+## Emulator readiness probe shell correction — validation pending
+
+- PR Run #48613197603 reached a fully booted emulator, but the readiness loop failed before instrumentation because `android-emulator-runner` executes each newline in its `script` input as a separate `/usr/bin/sh -c` command. The multiline `for` loop was therefore split and failed with `Syntax error: end of file unexpected (expecting "done")`. No Room instrumentation tests ran; the XML guard correctly failed because no report existed.
+- Replaced the multiline loop with a single-line Python readiness probe that polls `sys.boot_completed` and checks Android package/activity services, then runs Gradle only after readiness.
+- Correction commit: `5c18f52d09e554b5969b59f69fa5dcd87ff47891`. Require fresh PR CI and inspect its downloaded XML report; do not mark expenses/income/transfers verified yet.
+- Evidence: PR Run #48613197603 https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48613197603; log job 149390860182.
+ 
 ## Remaining work
 
 1. Transaction history, filters and bounded pagination.
