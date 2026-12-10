@@ -6,11 +6,12 @@ import com.medcabine.app.data.local.ProductCodeEntity
 import com.medcabine.app.data.local.ProductCodeDao
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.ProductEntity
-import com.medcabine.app.ui.scanner.ScannedProductCode
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
 data class ProductCodeLookup(val code: ProductCodeEntity, val product: ProductEntity)
+
+data class ProductCodeInput(val value: String, val format: String)
 
 class CatalogueRepository(
     private val database: MedCabineDatabase,
@@ -36,7 +37,7 @@ class CatalogueRepository(
         workspaceId: String,
         rawName: String,
         rawUnit: String,
-        scannedCode: ScannedProductCode? = null
+        scannedCode: ProductCodeInput? = null
     ): ProductEntity = database.withTransaction {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         val name = ProductNamePolicy.normalize(rawName)
