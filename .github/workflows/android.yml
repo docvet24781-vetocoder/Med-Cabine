@@ -67,7 +67,58 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -no-metrics
           disable-animations: true
-          script: gradle -p android-app :app:connectedDebugAndroidTest
+          script: |
+            adb wait-for-device
+            ready=0
+            for attempt in $(seq 1 90); do
+              boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$boot_completed" = "1" ] && adb shell cmd package list packages >/dev/null 2>&1 && adb shell dumpsys activity >/dev/null 2>&1; then
+                ready=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != "1" ]; then
+              echo "::error::Android emulator did not reach a usable framework state (boot_completed/package/activity services)."
+              adb logcat -d -t 300 || true
+              exit 1
+            fi
+            gradle -p android-app :app:connectedDebugAndroidTest
+
+      - name: Verify Android instrumentation report
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path("android-app/app/build/outputs/androidTest-results/connected")
+          reports = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
+          if not reports:
+              print("::error::No Android instrumentation XML report was produced.")
+              sys.exit(1)
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for report in reports:
+              suite_root = ET.parse(report).getroot()
+              suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, "0"))
+
+          print("Android instrumentation totals:", totals)
+          for report in reports:
+              print("Report:", report)
+
+          if totals["tests"] < 30:
+              print(f"::error::Expected at least 30 instrumentation tests; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+              sys.exit(1)
+          if totals["failures"] or totals["errors"] or totals["skipped"]:
+              print("::error::Instrumentation report contains failures, errors, or skipped tests.")
+              sys.exit(1)
+          PY
 
       - name: Upload Android instrumentation reports
         if: always()
