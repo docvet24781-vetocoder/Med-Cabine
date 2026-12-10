@@ -7,7 +7,7 @@ Last verified: 2026-12-10
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine  
 Active development branch: `feature/android-app-foundation`  
 Pull request: #1 — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1  
-Latest branch commit: `ac8f70e98def5e43146a0f313cd380b52bdf93bd` (adds a direct v4→v5 migration test proving existing product codes survive and the composite workspace FK rejects cross-workspace links). PR #1 remains open and draft; no merge has occurred.  
+Latest branch HEAD: `ed150fb8f32d644a953c9e6fbbf8167dee6bc108` (documentation/PR handoff update); latest implementation/test commit: `ac8f70e98def5e43146a0f313cd380b52bdf93bd` (adds a direct v4→v5 migration test proving existing product codes survive and the composite workspace FK rejects cross-workspace links). PR #1 remains open and draft; no merge has occurred.  
 Latest confirmed baseline: Run #109 PASS (unit tests + debug APK assembly): https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48430496635. On commit `7b0af91...`, Android runs #140/#141 passed unit tests, APK assembly and instrumentation-test compilation; emulator-backed migration/repository tests were still running at last inspection. On current commit `ac8f70e...`, Android Run #143 is in progress: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48437947861. Do not claim instrumentation tests passed until a completed green emulator run confirms them.
 
 ## 1. Product mission
