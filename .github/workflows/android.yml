@@ -79,7 +79,6 @@ jobs:
           totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
           codec_cases = []
           restore_journal_cases = []
-          restore_journal_store_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -106,15 +105,11 @@ jobs:
           print("JVM unit-test totals:", totals)
           print("BackupArchiveCodecTest cases:", len(codec_cases))
           print("RestoreJournalRecordTest cases:", len(restore_journal_cases))
-          print("RestoreJournalStoreTest cases:", len(restore_journal_store_cases))
           if len(codec_cases) < 8:
               print(f"::error::Expected all 8 backup codec tests; found {len(codec_cases)}.")
               sys.exit(1)
           if len(restore_journal_cases) < 12:
               print(f"::error::Expected all 12 restore journal record tests; found {len(restore_journal_cases)}.")
-              sys.exit(1)
-          if len(restore_journal_store_cases) < 5:
-              print(f"::error::Expected all 5 restore journal store tests; found {len(restore_journal_store_cases)}.")
               sys.exit(1)
           if codec_failures or totals["failures"] or totals["errors"] or totals["skipped"]:
               print("::error::JVM unit-test report contains failures, errors, or skipped tests.")
@@ -183,6 +178,7 @@ jobs:
           snapshotter_cases = []
           archive_service_cases = []
           restore_validator_cases = []
+          restore_journal_store_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -213,6 +209,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("BackupRestoreValidatorTest")
                   )
+                  restore_journal_store_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RestoreJournalStoreTest")
+                  )
 
           print("Android instrumentation totals:", totals)
           print("Bundled driver lifecycle cases:", len(lifecycle_cases))
@@ -221,6 +221,7 @@ jobs:
           print("Production snapshotter cases:", len(snapshotter_cases))
           print("Backup archive service cases:", len(archive_service_cases))
           print("Backup restore validator cases:", len(restore_validator_cases))
+          print("Restore journal store cases:", len(restore_journal_store_cases))
           for report in reports:
               print("Report:", report)
 
@@ -244,6 +245,9 @@ jobs:
               sys.exit(1)
           if len(restore_validator_cases) < 1:
               print("::error::BackupRestoreValidatorTest did not execute.")
+              sys.exit(1)
+          if len(restore_journal_store_cases) < 5:
+              print(f"::error::Expected all 5 restore journal store tests; found {len(restore_journal_store_cases)}.")
               sys.exit(1)
           if totals["failures"] or totals["errors"] or totals["skipped"]:
               print("::error::Instrumentation report contains failures, errors, or skipped tests.")
