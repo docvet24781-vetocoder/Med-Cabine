@@ -31,7 +31,7 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
-    fun scopeAllowsOnlyLiveAndOperationBoundDatabaseNames() {
+    fun scopeAllowsOnlyLiveAndOperationBoundDatabaseNames(): Unit {
         val scope = scope()
         try {
             val operations = scope.operations()
