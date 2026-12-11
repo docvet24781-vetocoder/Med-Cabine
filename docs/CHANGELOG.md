@@ -1,3 +1,13 @@
+## 2026-12-11 — Move Room instrumentation tests onto BundledSQLiteDriver
+
+- All seven in-memory repository instrumentation fixtures now explicitly use `BundledSQLiteDriver`.
+- Added `RoomDriverTestQueries` helpers that execute test SQL through Room `useReaderConnection` and `usePrepared`; no test accesses `database.openHelper` or a `SupportSQLiteDatabase` cursor.
+- Converted financial, purchase and payment repository assertions to prepared statements with bound parameters.
+- Converted the v1→v7, v2→v7 and v4→v7 migration verification suites to open their legacy fixture databases through Room configured with `BundledSQLiteDriver`. Fixture creation uses Android SQLiteDatabase only before Room opens the file, and closes that handle first.
+- Added `BundledDriverLifecycleTest` for fresh database creation, reactive Flow invalidation, close/reopen and persisted workspace data.
+- Hardened the CI XML gate to require at least 37 instrumentation tests, the lifecycle test, all three migration cases and zero failures/errors/skips.
+- Latest CI runs #48740509798 (Android) and #48740509713 (companion check) are queued; no test pass is claimed yet. Production `MainActivity` remains in Room compatibility mode until driver-backed tests and API 26/API 35 runtime validation pass.
+
 ## 2026-12-11 — Verify clean non-snapshot Android baseline
 
 - Android quality Run #48737860725 completed successfully after removal of the rejected snapshot candidate and API 26 snapshot-only job.
