@@ -148,19 +148,37 @@ jobs:
               sys.exit(1)
 
           totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          lifecycle_cases = []
+          migration_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
               for suite in suites:
                   for key in totals:
                       totals[key] += int(suite.attrib.get(key, "0"))
+                  lifecycle_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("BundledDriverLifecycleTest")
+                  )
+                  migration_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith(("MedCabineMigrationTest", "ProductCodeMigrationTest"))
+                  )
 
           print("Android instrumentation totals:", totals)
+          print("Bundled driver lifecycle cases:", len(lifecycle_cases))
+          print("Driver-backed migration cases:", len(migration_cases))
           for report in reports:
               print("Report:", report)
 
-          if totals["tests"] < 36:
-              print(f"::error::Expected at least 36 instrumentation tests; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+          if totals["tests"] < 37:
+              print(f"::error::Expected at least 37 instrumentation tests; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+              sys.exit(1)
+          if len(lifecycle_cases) < 1:
+              print("::error::BundledDriverLifecycleTest did not execute.")
+              sys.exit(1)
+          if len(migration_cases) < 3:
+              print(f"::error::Expected all 3 driver-backed migration cases; found {len(migration_cases)}.")
               sys.exit(1)
           if totals["failures"] or totals["errors"] or totals["skipped"]:
               print("::error::Instrumentation report contains failures, errors, or skipped tests.")
