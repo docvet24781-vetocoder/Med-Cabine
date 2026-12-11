@@ -1,3 +1,12 @@
+## Database file-set inventory and per-member move ledger — 2026-12-12
+
+- DatabaseFileSet inventory implementation passed push run [#48893163122](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48893163122) and PR run [#48893172402](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48893172402).
+- Downloaded and inspected all four API 26/API 35 XML artifacts: each contained **143 total tests, zero failures, zero errors and zero skipped**. DatabaseFileSetTest passed 8/8 in every artifact. Artifacts: push API35 16579479864, push API26 16578324795, PR API35 16579657667, PR API26 16577868354.
+- Added the pure immutable DatabaseFileMoveLedger: every database/sidecar member has explicit ABSENT, PENDING, MOVE_INTENT or MOVED progress. It requires write-ahead intent before rename and supports restart reconciliation from source/destination inventory. Ambiguous layouts fail closed.
+- Added 10 JVM tests and a strict CI XML gate requiring exactly 10 DatabaseFileMoveLedgerTest cases. Source/test/workflow commits: 0ddb35bcd67473d49a726a49b6ffe2c1a09e5b2c, c09056330e58d350fd99d23b3cb2c31ab2a55c95, 118f17e0e2a04f36880392ca5f261f7ffeb57068.
+- Current ledger stage is implemented but its fresh API 26/API 35 CI is pending. It is a pure model only; no file movement, Room lifecycle change, live DB swap, SAF, or cleanup is authorized.
+- Next: implement an injectable filesystem boundary and a fault-injected per-member move executor in temporary directories only. Persist intent before each rename and completion after it; test crashes before/after rename and journal persistence, partial sets, restart reconciliation, destination collisions, symlinks, permissions and I/O failures. Keep production wiring blocked until those proofs pass.
+- PR #1 remains Draft/open/unmerged; main untouched.
 ## SQLite database file-set inventory (2026-12-11)
 
 - Closed the earlier API 26 empty-instrumentation-report incident by rerunning the failed job. The initial attempt produced an empty XML report (0 instrumentation tests); the retry produced a complete report.
