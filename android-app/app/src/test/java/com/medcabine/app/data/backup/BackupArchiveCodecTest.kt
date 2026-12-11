@@ -1,6 +1,7 @@
 package com.medcabine.app.data.backup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -8,7 +9,6 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -89,19 +89,73 @@ class BackupArchiveCodecTest {
         }
     }
 
+    @Test
+    fun rejectsUnknownManifestProperty() {
+        val database = "database payload".toByteArray()
+        val archive = archiveWithManifest(
+            sha256(database),
+            "database payload",
+            extraManifestLines = listOf("unexpectedProperty=value")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("unknown-property"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsDuplicateManifestProperty() {
+        val database = "database payload".toByteArray()
+        val archive = archiveWithManifest(
+            sha256(database),
+            "database payload",
+            extraManifestLines = listOf("schemaVersion=7")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("duplicate-property"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun callerRetainsOwnershipOfArchiveStreams() {
+        val database = temporaryFolder.newFile("stream-snapshot.sqlite").apply {
+            writeBytes("SQLite fixture bytes".toByteArray())
+        }
+        val output = TrackingOutputStream()
+        BackupArchiveCodec.create(database, output, 7, "0.1.0", 1_800_000_000_000L)
+        assertFalse(output.closed)
+
+        val input = TrackingInputStream(output.toByteArray())
+        BackupArchiveCodec.validateAndExtract(
+            input,
+            temporaryFolder.newFolder("stream-staging"),
+            7
+        )
+        assertFalse(input.closed)
+    }
+
     private fun archiveWithManifest(
         digest: String,
         databaseText: String,
-        schemaVersion: Int = 7
+        schemaVersion: Int = 7,
+        extraManifestLines: List<String> = emptyList()
     ): ByteArray {
-        val properties = Properties().apply {
-            setProperty("formatVersion", "1")
-            setProperty("schemaVersion", schemaVersion.toString())
-            setProperty("appVersion", "0.1.0")
-            setProperty("createdAtEpochMillis", "1800000000000")
-            setProperty("databaseSha256", digest)
-        }
-        val manifest = ByteArrayOutputStream().also { properties.store(it, null) }.toByteArray()
+        val manifest = buildList {
+            add("formatVersion=1")
+            add("schemaVersion=$schemaVersion")
+            add("appVersion=0.1.0")
+            add("createdAtEpochMillis=1800000000000")
+            add("databaseSha256=$digest")
+            addAll(extraManifestLines)
+        }.joinToString("\n", postfix = "\n").toByteArray()
+
         return ByteArrayOutputStream().also { output ->
             ZipOutputStream(output).use { zip ->
                 zip.putNextEntry(ZipEntry("manifest.properties"))
@@ -118,4 +172,24 @@ class BackupArchiveCodecTest {
         java.security.MessageDigest.getInstance("SHA-256")
             .digest(bytes)
             .joinToString("") { "%02x".format(it) }
+
+    private class TrackingInputStream(bytes: ByteArray) : ByteArrayInputStream(bytes) {
+        var closed = false
+            private set
+
+        override fun close() {
+            closed = true
+            super.close()
+        }
+    }
+
+    private class TrackingOutputStream : ByteArrayOutputStream() {
+        var closed = false
+            private set
+
+        override fun close() {
+            closed = true
+            super.close()
+        }
+    }
 }
