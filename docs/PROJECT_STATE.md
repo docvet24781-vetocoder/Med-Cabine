@@ -1,16 +1,29 @@
-## Current in-progress stage — durable restore journal store
+## Current in-progress stage — deterministic restore recovery planner
+
+- Added pure `RestoreJournalRecoveryPlanner`: it maps a committed journal phase plus the presence/absence of live, staged and rollback database files to one explicit recovery action.
+- The planner performs no I/O, Room access, validation, deletion or rename. Any future coordinator must re-check the file inventory and validate the candidate immediately before mutation.
+- It distinguishes clean startup, abort-before-swap, continue installation, validate installed candidate, restore original, finalize committed/rolled-back state, and fail-closed preservation for ambiguous layouts.
+- Added 18 JVM tests covering normal crash windows and ambiguous/missing-file layouts. CI now requires exactly all 18 planner tests with no failures, errors or skips.
+- Source commit: d8c02f934b76bebde1cc81b8367a5cbaead21654; tests: 7ec9a398744228827e87d2f499340f393aef85ed; CI gate: cc8dc3218ad50a888875e6c2eab9ea0d23e0aeb5.
+- Previous RestoreJournalStore validation is complete on Run #48837127504: API 26 and API 35 each passed 46/46 instrumentation and 45/45 JVM tests; all five RestoreJournalStore tests passed on each API, with zero failures/errors/skips. Both downloaded XML artifacts were manually inspected.
+- Planner CI is triggered by the workflow commit and remains unverified until both API matrices pass and reports are inspected.
+- This is decision logic only. It does not implement filesystem replacement, rollback execution, sidecar handling, process-death coordination, Room lifecycle ownership, SAF or restore UI. Do not enable live restore.
+
+## Previous completed stage — durable restore journal store
 
 - Implemented `RestoreJournalStore` on the feature branch. It writes a versioned record plus SHA-256 integrity checksum to a same-directory temporary file, flushes and fsyncs file contents, atomically renames the temporary file over the journal, then fsyncs the containing directory.
 - Reads fail closed: absent committed journal returns null; malformed UTF-8, missing/invalid checksum, checksum mismatch, oversized/non-regular files and unsafe/symlinked paths are rejected. A corrupt committed journal is preserved for diagnosis/recovery. An uncommitted temporary file is ignored.
 - The store serializes access across instances in the process. It does not move, open, close, or delete the live database or journal. If an exception occurs after rename, the caller must reread journal state because the durable outcome may be uncertain.
 - Added 5 Android instrumentation tests for persistence across store instances, legal phase replacement, corrupt journal rejection, checksum tamper detection and ignoring an uncommitted temporary file. CI gate requires all 5.
 - Implementation commits: store 82a5d766eb5547ea2c94126f79a5fa1aeeb50bb7; path hardening 623eb317b12485f6e7d63389bae8b6625a6efed0; checksum d2f9f655cc298bd1ce7154081a977427a1fca4d3; newline correction 39135fe057e4addf51d58b2001a6cccecd80e73a; tests 635252fa18d3005e4f960f6c63e421799934f175; CI gate 3f19c80ef704f9c4a15a2771b50baea57252219f.
-- CI Run #48835231799 is pending/running. This store is **not verified** until API 26 and API 35 complete and both XML artifacts are manually inspected.
+- Store verification completed on Run #48837127504. Both API 26 and API 35 XML artifacts were inspected: 46/46 instrumentation and 45/45 JVM tests, with zero failures/errors/skips; RestoreJournalStoreTest passed 5/5 on each API.
 - Limitations intentionally remain: no multi-process locking, no journal cleanup/terminal compaction, no fault-injected crash between fsync/rename/directory-fsync, no database sidecar moves, no rollback executor, no process-death recovery coordinator, and no SAF/UI. Do not perform live database replacement.
 
 # Med-Cabine — Canonical Project State
 
 ## Latest verified status — 2026-12-11
+
+- RestoreJournalStore is verified on Run #48837127504 (API 26/35: 46 instrumentation + 45 JVM each; 0 failures/errors/skips; Store suite 5/5 each). The deterministic recovery planner is the current unverified stage.
 
 - Restore journal serialization/state-transition foundation verified on Run #48827452276: API 26 and API 35 each passed 41/41 Android instrumentation and 33/33 JVM tests, zero failures/errors/skips; RestoreJournalRecordTest passed 10/10 on each API. Identity-binding hardening is a separate follow-up currently pending Run #48833243548.
 - Restore preflight is verified on Run #48821412214 on API 26 and API 35. Both downloaded XML artifacts were inspected: each reports 41/41 Android instrumentation tests and 33/33 JVM tests, with 0 failures, 0 errors and 0 skipped tests. BackupRestoreValidatorTest executed and passed on both APIs.
