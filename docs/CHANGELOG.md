@@ -413,3 +413,10 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Commit: `ac224be4bbdc5521721f052925500020643b470d`.
 - Pending: API 26 and API 35 jobs on the new matrix revision, followed by manual inspection of each XML artifact. Production Room remains in compatibility mode; snapshot/SAF/restore remain blocked.
 
+
+## 2026-12-11 — Diagnose API 26 emulator readiness gate
+
+- Inspected matrix Run #48744241697 and both artifacts. API 35 passed 37/37 instrumentation tests and 33/33 JVM tests. API 26 produced no instrumentation XML: the emulator reached `sys.boot_completed=1` but the framework readiness probe failed before Gradle instrumentation began. Its 33 JVM tests, including all 8 backup archive codec cases, passed.
+- This is classified as an emulator/framework readiness failure, not a Room test assertion failure. The API 26 job is not accepted as passed and the driver compatibility gate remains open.
+- Replaced the opaque readiness one-liner with individually named, captured diagnostics for package manager, activity manager, storage manager and framework package path; changed the package-path probe to `pm path android`, added a 240-second deadline and retained five consecutive successful probes as the readiness condition.
+- CI diagnostic commit: `6fc6bcdd4dd826d6c4e20582ca46dd0897770cb5`. Fresh matrix validation is required before further production database-driver changes.
