@@ -19,14 +19,11 @@ data class RestoreJournalRecord(
     init {
         require(UUID_PATTERN.matches(operationId)) { "Restore operation ID must be a UUID." }
         require(createdAtEpochMillis > 0L) { "Restore journal timestamp must be positive." }
-        require(STAGED_NAME_PATTERN.matches(stagedDatabaseName)) {
-            "Restore staged database name is invalid."
+        require(stagedDatabaseName == "med-cabine-restore-$operationId.db") {
+            "Restore staged database name must belong to this operation."
         }
-        require(ROLLBACK_NAME_PATTERN.matches(rollbackDatabaseName)) {
-            "Restore rollback database name is invalid."
-        }
-        require(stagedDatabaseName != rollbackDatabaseName) {
-            "Staged and rollback database names must be different."
+        require(rollbackDatabaseName == "med-cabine-rollback-$operationId.db") {
+            "Restore rollback database name must belong to this operation."
         }
     }
 
@@ -49,8 +46,6 @@ data class RestoreJournalRecord(
     companion object {
         const val FORMAT_VERSION = 1
         private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-        private val STAGED_NAME_PATTERN = Regex("^med-cabine-restore-[0-9a-fA-F-]{36}\\.db$")
-        private val ROLLBACK_NAME_PATTERN = Regex("^med-cabine-rollback-[0-9a-fA-F-]{36}\\.db$")
         private val REQUIRED_KEYS = setOf(
             "formatVersion",
             "operationId",
