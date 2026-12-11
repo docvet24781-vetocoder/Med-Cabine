@@ -180,3 +180,12 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - The platform SQLite `VACUUM INTO` shortcut remains incompatible with minSdk 26. Do not copy a live database or WAL/SHM files.
 - Next acceptance gates: inspect latest CI XML; fix every failure; prove all driver-backed repository/migration/lifecycle tests; then add API 26 and API 35 runtime coverage. Only after these pass may the production builder call `setDriver(BundledSQLiteDriver())`.
 - Do not implement SAF, snapshotting, restore or rollback until the single-driver database architecture passes all required tests.
+
+## Latest BundledSQLiteDriver test result — 2026-12-11
+
+- Current branch head before this correction: `5989cab1c6648e86d60177239c4448be2a2c1f40`. Android run #48740686783 completed with 37 instrumentation tests: 36 passed, 1 failed, 0 errors, 0 skipped. Unit tests, BackupArchiveCodec tests, debug APK assembly and instrumentation compilation passed.
+- Downloaded and inspected artifact `16498658109`. The sole failure was `ProductCodeRepositoryTest.databaseRejectsCrossWorkspaceProductCodeEvenWhenDaoGuardIsBypassed`: the bundled driver correctly rejected the composite foreign-key violation with SQLite result code 787 (`FOREIGN KEY constraint failed`), but the test asserted only the platform-specific `SQLiteConstraintException` type. The bundled-driver adapter surfaced `android.database.SQLException`; the underlying integrity protection did fire. All three migration cases and `BundledDriverLifecycleTest` passed in that run.
+- Corrected only the test's exception recognition: it now accepts the platform constraint exception or the bundled-driver representation only when both SQLite result code `787` and the foreign-key failure message are present. The test still verifies that no invalid product code was persisted. Fix commit: `5905a9783c3a8fd2762114702c1ed000c08be91e`.
+- Fresh validation on the corrected head is running: Android quality run #48742448347 and companion workflow #48742448326. Do not claim a pass until the Android XML artifact is downloaded and manually inspected.
+- Production `MainActivity` remains in compatibility mode. API 26/API 35 driver-backed coverage is still required before enabling `BundledSQLiteDriver` in production. Snapshot, SAF and restore remain blocked.
+
