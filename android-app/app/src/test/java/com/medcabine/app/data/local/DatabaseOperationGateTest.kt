@@ -36,7 +36,7 @@ class DatabaseOperationGateTest {
     }
 
     @Test
-    fun quiescenceStopsAdmissionAndWaitsForExistingLeases() = runBlocking {
+    fun quiescenceStopsAdmissionAndWaitsForExistingLeases(): Unit = runBlocking {
         val gate = DatabaseOperationGate(generation = 4L)
         val lease = gate.acquireOperation()
         val quiesced = async { gate.awaitQuiescence() }
@@ -53,6 +53,7 @@ class DatabaseOperationGateTest {
         gate.markClosed()
         assertEquals(DatabaseOperationGate.State.CLOSED, gate.snapshot().state)
         assertThrows(IllegalStateException::class.java) { gate.acquireOperation() }
+        Unit
     }
 
     @Test
