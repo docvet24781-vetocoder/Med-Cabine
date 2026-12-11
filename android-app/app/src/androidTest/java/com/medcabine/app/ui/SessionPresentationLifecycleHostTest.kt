@@ -3,6 +3,7 @@ package com.medcabine.app.ui
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.test.annotation.UiThreadTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -11,6 +12,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SessionPresentationLifecycleHostTest {
     @Test
+    @UiThreadTest
     fun hostMirrorsActivityAndPausesCollectorsForQuiescence() {
         val activity = TestOwner()
         val host = SessionPresentationLifecycleHost()
@@ -26,6 +28,7 @@ class SessionPresentationLifecycleHostTest {
     }
 
     @Test
+    @UiThreadTest
     fun detachedOldActivityCannotChangeHostAfterRecreation() {
         val oldActivity = TestOwner()
         val newActivity = TestOwner()
