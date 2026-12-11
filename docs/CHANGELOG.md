@@ -1,3 +1,10 @@
+## 2026-12-11 — Identify minSdk 26 SQLite snapshot compatibility constraint
+
+- Reviewed official Android SQLite version matrix: API 26 uses SQLite 3.18, API 28 uses 3.22 and API 30 uses 3.28. SQLite introduced VACUUM INTO in 3.27, so the platform engine cannot safely provide this snapshot operation across the app's minSdk 26 support range.
+- Evaluated AndroidX SQLite's BundledSQLiteDriver as a candidate isolated snapshot connection, avoiding a global migration of Room's current platform driver. The API provides an independently bundled SQLite engine and explicit connection/statement lifecycle; the driver documents that each connection is not thread-safe, so it must be confined to one IO worker.
+- Recorded ADR-021 as proposed only. Before acceptance, implementation must prove concurrent access alongside the existing Room connection, transaction-consistent output, PRAGMA integrity_check, successful Room open/migration and API 26 runtime behavior. No live DB copy or native platform VACUUM INTO has been implemented.
+- References: Android SQLite version matrix https://developer.android.com/reference/android/database/sqlite/package-summary ; SQLite 3.27.0 release notes https://www.sqlite.org/releaselog/3_27_0.html ; AndroidX SQLite docs https://developer.android.com/jetpack/androidx/releases/sqlite ; BundledSQLiteDriver API https://developer.android.com/reference/kotlin/androidx/sqlite/driver/bundled/BundledSQLiteDriver ; SQLite VACUUM INTO semantics https://www.sqlite.org/lang_vacuum.html .
+
 ## 2026-12-11 — Harden backup archive parsing and make JVM test evidence mandatory
 
 - Reviewed the first backup validation run #48730514682: all workflow jobs/steps passed; the JVM unit-test task, debug APK assembly and instrumentation compilation succeeded; emulator instrumentation completed. Downloaded and inspected artifact 16493584988: **36 tests, 0 failures, 0 errors, 0 skipped** (DashboardRepositoryTest 3/3 and all existing repository/migration suites passed). The original five BackupArchiveCodecTest tests were present during that run and the JVM task passed.
