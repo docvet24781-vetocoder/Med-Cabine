@@ -1,3 +1,10 @@
+## 2026-12-11 — Start restore journal foundation (CI pending)
+
+- Added RestoreJournalRecord and RestoreJournalPhase as a strict, versioned, path-safe journal representation and constrained phase transition model. No live DB or filesystem mutation is performed.
+- Added 10 JVM tests and strengthened the CI gate to require all 10 tests.
+- CI #48827452276 is running on API 26 and API 35. The stage remains unverified pending actual XML report review.
+- Commits: bf8493921e4222d2b28e203134412cd891c8a6cc; 32439d8d794d72875dc04de514c2576df240e3de; d25719c037b5108bd0da453e7bc3d697744e9816.
+
 ## 2026-12-11 — Verify isolated restore preflight on API 26 and API 35
 
 - Run #48821412214 completed successfully on API 26 and API 35. Both XML artifacts were downloaded and parsed: 41/41 Android instrumentation tests and 33/33 JVM tests on each API, zero failures/errors/skips.
