@@ -177,8 +177,8 @@ jobs:
           if database_file_operations_failures:
               print(f"::error::Database file operations tests contain {database_file_operations_failures} failed, errored, or skipped cases.")
               sys.exit(1)
-          if len(database_file_move_executor_cases) != 9:
-              print(f"::error::Expected exactly 9 database file move executor tests; found {len(database_file_move_executor_cases)}.")
+          if len(database_file_move_executor_cases) != 10:
+              print(f"::error::Expected exactly 10 database file move executor tests; found {len(database_file_move_executor_cases)}.")
               sys.exit(1)
           database_file_move_executor_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
