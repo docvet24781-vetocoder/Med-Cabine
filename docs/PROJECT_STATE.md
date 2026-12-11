@@ -296,11 +296,20 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - No live database replacement, Room lifecycle refactor, SAF restore UI, or user-facing backup/restore capability has been started. PR #1 remains Draft/open/unmerged; main untouched.
 
 
-## Repository gate integration — CatalogueRepository (2026-12-11; CI pending)
+## Repository gate integration — CatalogueRepository (2026-12-11; verified)
 
-- Confirmed the previous `DatabaseOperationGate` + `WorkspaceRepository` integration on commit `37e22525` with downloaded XML artifacts from run #48863908963: API 26 and API 35 each passed 47 Android instrumentation tests and 72 JVM tests; zero failures, errors or skips. `WorkspaceRepositoryTest` now has five JVM cases.
+- Confirmed the preceding `WorkspaceRepository` integration from run #48863908963: API 26 and API 35 each passed 47 Android instrumentation tests and 72 JVM tests; zero failures, errors or skips.
 - Integrated the shared session gate into `CatalogueRepository`. All catalogue and product-code Room Flows acquire observation leases at collection time. Code lookup and price-history reads acquire finite-operation leases. Product creation/edit/archive and barcode add/remove operations hold operation leases across their complete Room writer transactions.
-- `DatabaseSessionController` now injects the same session gate into both Workspace and Catalogue repositories. Its existing cleanup behavior preserves the original open failure if closing the partially created DB also fails.
+- `DatabaseSessionController` injects the same session gate into Workspace and Catalogue repositories. Its cleanup preserves the original open failure if closing a partially created DB also fails.
 - Added `CatalogueRepositoryGateTest` with real in-memory Room instrumentation: observation lease held until collector cancellation/drain, and product writes rejected after quiescence starts.
-- Current source head: `d17ce78795d61dc1366980115f295cfe3584b49a`. API 26/API 35 validation is running: [Run #48867374542](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48867374542). This stage remains unverified until both matrix legs and XML reports are inspected.
-- `OperationRepository` and `DashboardRepository` are not yet gated. Do not expose database close/reopen, file replacement, SAF restore, or restore UI until all repositories and UI Flow collectors are coordinated and tested. PR #1 remains Draft/open/unmerged; `main` is untouched.
+- Verified downloaded XML artifacts for both push run [#48867374463](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48867374463) and PR run [#48867386954](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48867386954). Each API 26/API 35 leg in both runs passed 49 Android instrumentation tests and 72 JVM tests, with zero failures, errors or skips. `CatalogueRepositoryGateTest` passed 2/2 on each API.
+- The verified source commit was `d17ce78795d61dc1366980115f295cfe3584b49a`.
+
+## Repository gate integration — OperationRepository and DashboardRepository (2026-12-11; validation pending)
+
+- Injected the shared session-owned gate into `OperationRepository` and `DashboardRepository`; production `DatabaseSessionController` supplies the same gate instance already used by Workspace and Catalogue.
+- Added collection-time observation leases to operation pages, operation history, date/type totals, open purchase balances, and the combined dashboard Flow. Dashboard uses one lease around the combined Flow.
+- Added operation leases spanning complete Room transactions for purchase, payment allocation, transfer, expense and income writes. Expense/income share one guarded private path to avoid nested leases.
+- Added `OperationRepositoryGateTest`: four operation read Flows retain/release their lease on cancellation; dashboard collection retains/releases one lease; five write paths are rejected after quiescence and leave operations, purchase lines, allocations and transfers unchanged.
+- Added ADR-029. Full API 26/API 35 matrix and XML inspection are still required before this stage is accepted.
+- Backup/restore UI, SAF replacement, and database close/reopen remain blocked until UI-owned Flow collectors are explicitly disposed and all remaining direct Room access is accounted for. PR #1 remains Draft/open/unmerged; `main` is untouched.
