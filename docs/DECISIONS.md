@@ -1,6 +1,6 @@
 ## ADR-020 — Local backup, restore and recovery (planned)
 
-- Status: Planned; no backup/restore implementation is considered complete yet.
+- Status: In progress (archive codec only; not release-ready). `BackupArchiveCodec` now creates a versioned ZIP with SHA-256 database integrity metadata and validates a strict two-entry archive into staging. Five JVM tests are pending on Run #48730506751. Room-consistent snapshot orchestration, SAF UI, SQLite integrity validation, atomic live-database replacement, rollback and interrupted-restore recovery remain unimplemented.
 - Backup must be user-initiated through Android Storage Access Framework (SAF), with no implicit cloud upload or account requirement.
 - Export a consistent SQLite snapshot, not a live database file copied while writes may be occurring. Use Room/SQLite checkpoint or a safe snapshot mechanism and close/flush writers before packaging.
 - Archive format must be versioned and self-describing, include schema/app version, creation time, database payload and cryptographic SHA-256 integrity metadata. Reject malformed, truncated, unsupported-future-version and hash-mismatched archives before touching the live database.
