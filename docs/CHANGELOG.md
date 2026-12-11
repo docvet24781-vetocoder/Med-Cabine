@@ -441,3 +441,11 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Each Android report contains the bundled-driver lifecycle case and all 3 migration cases; each JVM report confirms BackupArchiveCodec 8/8.
 - The first diagnostic attempt failed because android-emulator-runner splits multiline scripts into separate shell commands; the subsequent single-command attempt had over-escaped newlines. Both were corrected in workflow commit `44b9695313e6fb49bbd3a503a99f139a5d5e5d41`. The successful run proves the corrected readiness gate works on API 26 and 35.
 - Test-only API matrix gate is now closed. Production Room still uses compatibility mode; before changing MainActivity, audit all production migrations, callbacks, raw queries and write transactions. Then switch the production builder and rerun full API 26/35 regression. Snapshot/SAF/restore remain blocked.
+
+## 2026-12-11 — Activate production BundledSQLiteDriver through shared factory
+
+- Audited the production Room path: all six migrations expose equivalent SQLiteConnection and SupportSQLiteDatabase callbacks; no production openHelper/raw SupportSQLite access remains outside the compatibility migration overloads. Multi-write repository operations use the shared writer-connection immediate transaction helper.
+- Added `MedCabineDatabaseFactory` as the single source of Room configuration, selecting `BundledSQLiteDriver` and registering the complete v1→v7 migration chain. `MainActivity` now opens its database through this factory.
+- Updated lifecycle and all three migration instrumentation cases to use the same factory, so CI validates the production configuration rather than a duplicated test builder.
+- Android quality Run #48749071609 passed API 26 and API 35. Downloaded and inspected artifacts `16502992530` and `16503007202`: each has 37/37 instrumentation tests and 33/33 JVM tests, zero failures/errors/skips. Lifecycle test and all three migration cases passed on both APIs; BackupArchiveCodec passed 8/8.
+- Production single-driver activation is verified. This does not revive or validate the rejected snapshot candidate. Snapshot/SAF/restore remain blocked pending a new Room-owned consistent-snapshot design and API 26/35 concurrent-writer proof.
