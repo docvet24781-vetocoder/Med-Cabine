@@ -1,3 +1,16 @@
+## SQLite database file-set inventory (2026-12-11)
+
+- Closed the earlier API 26 empty-instrumentation-report incident by rerunning the failed job. The initial attempt produced an empty XML report (0 instrumentation tests); the retry produced a complete report.
+- Push Run #48887219500 and PR Run #48887228915 both completed successfully on API 26 and API 35. The retry artifacts were manually inspected: each API has 60 instrumentation tests + 75 JVM tests, zero failures/errors/skips. RestoreJournalStoreTest is 8/8 on each API.
+- Added read-only DatabaseFileSet inventory for the main SQLite DB and the known sidecars (-wal, -shm, -journal, .lck). It classifies each member as absent, regular file, or invalid; symlinks, directories and unsafe paths fail closed. Inspection is non-mutating and does not create, move, open or delete any candidate.
+- Added 8 JVM tests covering stable member enumeration, main-only and full sidecar layouts, invalid directory and symlink members, path traversal rejection, read-only behavior and missing database directory.
+- Added an explicit CI gate requiring exactly 8 DatabaseFileSetTest cases with no failures/errors/skips.
+- Source commits: f0f35adfa5e3454b7fa7d268154ab39d06b59a9e; tests: 671361f073c0d4b7e2160470194369bd8ddd0e15; CI gate: c7c1c1d2861ced57934a0804e93e3c80dcbd571d and 62195da71650a6933a1c2bf0352de1be2be535bb.
+- Validation of this new inventory slice is pending the next push/PR CI run and XML inspection. Do not treat it as verified until both APIs pass.
+- Next: add a fault-injectable filesystem boundary for atomic per-member movement and durable per-member progress. Do not start moving the live DB or its sidecars until the journal can unambiguously recover every partial-move state. No production close/reopen, live DB swap, SAF, restore UI or destructive cleanup is authorized.
+
+---
+
 ## CI resilience follow-up (2026-12-11)
 
 - Added .github/scripts/gradle-retry.sh and routed the four Android Gradle tasks through it. It retries at most twice after the initial attempt and only when output matches transient plugin/dependency/network resolution failures (including the observed Compose plugin marker failure). Compilation, test, assertion and other deterministic failures are returned immediately; the final retry still fails the job if resolution remains unavailable.
