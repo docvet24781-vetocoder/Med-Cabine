@@ -426,3 +426,9 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Run #48746046917 failed on both API 26 and API 35 before instrumentation. Logs show `android-emulator-runner` invoked each configured script line separately with `sh -c`; the multi-line Python heredoc was split and the shell returned `import: not found` (exit 127). No Android tests executed; this is a workflow scripting defect, not an app test failure.
 - Replaced the heredoc with a single `python3 -c 'exec(...)'` shell command. It keeps the named service checks and detailed diagnostics without relying on multi-line script support. Commit: `89f10631edfb316c8a6c00af79e13cea6a8723d0`.
 - Fresh matrix run is pending. API 26/35 driver compatibility remains unproven; production driver enablement and snapshot/SAF/restore remain blocked.
+
+## 2026-12-11 — Correct Python exec quoting in Android readiness command
+
+- Run #48746817006 failed before instrumentation on both API 26 and API 35. The one-line `python3 -c 'exec(...)'` command still contained double-escaped newline sequences; Python raised `SyntaxError: unexpected character after line continuation character`. No Android tests executed.
+- Corrected the command to pass one level of newline escaping into Python while preserving a single shell command, since the emulator runner splits multiline scripts. Commit: `44b9695313e6fb49bbd3a503a99f139a5d5e5d41`.
+- Fresh matrix validation remains mandatory. Production Room stays in compatibility mode; snapshot/SAF/restore remain blocked.
