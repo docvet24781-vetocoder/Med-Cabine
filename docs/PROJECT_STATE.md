@@ -189,3 +189,10 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Fresh validation on the corrected head is running: Android quality run #48742448347 and companion workflow #48742448326. Do not claim a pass until the Android XML artifact is downloaded and manually inspected.
 - Production `MainActivity` remains in compatibility mode. API 26/API 35 driver-backed coverage is still required before enabling `BundledSQLiteDriver` in production. Snapshot, SAF and restore remain blocked.
 
+## BundledSQLiteDriver — API 26/35 validation gate
+
+- Corrected driver-backed run #48742539823 passed on the API 35 emulator. Downloaded artifact `16500166326` and manually parsed the XML: 37/37 instrumentation tests passed, 0 failures, 0 errors, 0 skipped. This includes `BundledDriverLifecycleTest` and all 3 migration cases. JVM XML: 33/33 tests passed, 0 failures/errors/skips; `BackupArchiveCodecTest` accounts for 8 passing cases.
+- CI workflow now runs the same Android quality suite as a matrix on API 26 (`google_apis`, x86) and API 35 (`google_atd`, x86_64). Artifact names are API-specific. The strict 37-test, lifecycle, migration and zero-failure gates apply independently to both jobs.
+- Matrix change commit: `ac224be4bbdc5521721f052925500020643b470d`. Await both new jobs and inspect both artifacts before declaring API 26/35 driver validation complete.
+- Production `MainActivity` still uses Room compatibility mode. Do not enable BundledSQLiteDriver until both API matrix jobs pass and their XML reports are inspected. Backup snapshot/SAF/restore remain blocked.
+
