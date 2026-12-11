@@ -8,9 +8,9 @@
   - Quiescence blocks new admissions and waits for all active leases. It does not cancel coroutine Jobs or close Room.
   - Aborted quiescence can resume only after every lease drains; a gate can be marked closed only after quiescence.
   - A concurrency review caught and fixed a potential completion-signal race: the exact drain deferred is now captured while holding the gate lock before completion outside the lock.
-- Added six JVM tests covering lease accounting/idempotent close, admission and drain, exception cleanup, cancellation cleanup, Flow collection lifetime, stale-generation rejection and safe resume.
-- Implementation commits: gate 26e9e95841730e00216dc86fa61a75de84950fbb; drain-signal race fix 9c0f0974ba4aeb8ee8c6fe8b5075aaf5f340deff; tests 5f81ca586387fa9390eeea421abbb2e9b270a5f1.
-- CI: [Android quality Run #48856933022](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48856933022) is queued. Do not accept the gate until both API jobs pass and the JVM XML confirms all six DatabaseOperationGateTest cases.
+- Added seven JVM tests covering lease accounting/idempotent lease close, admission and drain, exception cleanup, cancellation cleanup, Flow collection lifetime, stale-generation rejection, safe resume and idempotent quiescence/close transitions.
+- Implementation commits: gate 26e9e95841730e00216dc86fa61a75de84950fbb; drain-signal race fix 9c0f0974ba4aeb8ee8c6fe8b5075aaf5f340deff; idempotent transitions 20be3eb22cfa020c93d29f999cb6355379d1f572; tests 5f81ca586387fa9390eeea421abbb2e9b270a5f1 and fc1a93ea2ad34c326dde8c99f95eb6c106b67029.
+- CI: [Android quality Run #48857089158](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48857089158) is queued. Do not accept the gate until both API jobs pass and the JVM XML confirms all six DatabaseOperationGateTest cases.
 - Repository integration is not yet done. All repository suspend operations and every Room-backed Flow must be wrapped before the gate can protect the live application. The application-owned presentation/session host must then explicitly dispose Compose/ViewModel collectors before quiescence can finish.
 - No database close/reopen API, filesystem swap, SAF restore or restore UI is implemented or authorized.
 - PR #1 remains Draft/open/unmerged. All work is on feature/android-app-foundation; main is untouched.
