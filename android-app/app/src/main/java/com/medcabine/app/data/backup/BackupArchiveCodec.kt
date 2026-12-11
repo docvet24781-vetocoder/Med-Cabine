@@ -9,7 +9,6 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
-import java.util.Properties
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -31,6 +30,9 @@ data class ValidatedBackup(
 /**
  * Strict archive codec only. It does not copy the live Room database or replace it.
  * Callers must provide a consistent SQLite snapshot and must stage/rollback restore.
+ *
+ * The caller retains ownership of supplied streams; the codec flushes the archive
+ * but does not close either caller-owned stream.
  */
 object BackupArchiveCodec {
     const val CURRENT_FORMAT_VERSION = 1
@@ -39,6 +41,14 @@ object BackupArchiveCodec {
     private const val MAX_MANIFEST_BYTES = 16 * 1024
     private const val MAX_DATABASE_BYTES = 512L * 1024L * 1024L
     private val SHA256_PATTERN = Regex("^[a-f0-9]{64}$")
+    private val APP_VERSION_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
+    private val REQUIRED_MANIFEST_KEYS = setOf(
+        "formatVersion",
+        "schemaVersion",
+        "appVersion",
+        "createdAtEpochMillis",
+        "databaseSha256"
+    )
 
     fun create(
         databaseSnapshot: File,
@@ -51,7 +61,7 @@ object BackupArchiveCodec {
             "Database snapshot is missing, empty, or exceeds the supported size."
         }
         require(schemaVersion > 0) { "Schema version must be positive." }
-        require(appVersion.isNotBlank() && appVersion.length <= 64) { "App version is invalid." }
+        require(APP_VERSION_PATTERN.matches(appVersion)) { "App version is invalid." }
         require(createdAtEpochMillis > 0) { "Creation timestamp is invalid." }
 
         val digest = sha256(databaseSnapshot)
@@ -59,23 +69,23 @@ object BackupArchiveCodec {
             CURRENT_FORMAT_VERSION, schemaVersion, appVersion,
             createdAtEpochMillis, digest
         )
-        val manifest = Properties().apply {
-            setProperty("formatVersion", metadata.formatVersion.toString())
-            setProperty("schemaVersion", metadata.schemaVersion.toString())
-            setProperty("appVersion", metadata.appVersion)
-            setProperty("createdAtEpochMillis", metadata.createdAtEpochMillis.toString())
-            setProperty("databaseSha256", metadata.databaseSha256)
-        }
-        val manifestBytes = ByteArrayOutputStream().also { manifest.store(it, null) }.toByteArray()
-        ZipOutputStream(BufferedOutputStream(destination)).use { zip ->
-            zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
-            zip.write(manifestBytes)
-            zip.closeEntry()
-            zip.putNextEntry(ZipEntry(DATABASE_ENTRY))
-            FileInputStream(databaseSnapshot).buffered().use { input -> input.copyTo(zip) }
-            zip.closeEntry()
-            zip.finish()
-        }
+        val manifestBytes = listOf(
+            "formatVersion=${metadata.formatVersion}",
+            "schemaVersion=${metadata.schemaVersion}",
+            "appVersion=${metadata.appVersion}",
+            "createdAtEpochMillis=${metadata.createdAtEpochMillis}",
+            "databaseSha256=${metadata.databaseSha256}"
+        ).joinToString("\n", postfix = "\n").toByteArray(Charsets.UTF_8)
+
+        val zip = ZipOutputStream(BufferedOutputStream(destination))
+        zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
+        zip.write(manifestBytes)
+        zip.closeEntry()
+        zip.putNextEntry(ZipEntry(DATABASE_ENTRY))
+        FileInputStream(databaseSnapshot).buffered().use { input -> input.copyTo(zip) }
+        zip.closeEntry()
+        zip.finish()
+        zip.flush()
         return metadata
     }
 
@@ -98,63 +108,64 @@ object BackupArchiveCodec {
         var databaseFound = false
 
         try {
-            ZipInputStream(BufferedInputStream(source)).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    if (entry.isDirectory || entry.name !in setOf(MANIFEST_ENTRY, DATABASE_ENTRY)) {
-                        throw IllegalArgumentException("Backup contains an unexpected archive entry.")
+            val zip = ZipInputStream(BufferedInputStream(source))
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory || entry.name !in setOf(MANIFEST_ENTRY, DATABASE_ENTRY)) {
+                    throw IllegalArgumentException("Backup contains an unexpected archive entry.")
+                }
+                if (!seen.add(entry.name)) {
+                    throw IllegalArgumentException("Backup contains duplicate archive entries.")
+                }
+                when (entry.name) {
+                    MANIFEST_ENTRY -> {
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(4096)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            if (output.size() + count > MAX_MANIFEST_BYTES) {
+                                throw IllegalArgumentException("Backup manifest is too large.")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        manifestBytes = output.toByteArray()
                     }
-                    if (!seen.add(entry.name)) {
-                        throw IllegalArgumentException("Backup contains duplicate archive entries.")
-                    }
-                    when (entry.name) {
-                        MANIFEST_ENTRY -> {
-                            val output = ByteArrayOutputStream()
-                            val buffer = ByteArray(4096)
+                    DATABASE_ENTRY -> {
+                        FileOutputStream(temporaryDatabase).buffered().use { output ->
+                            val buffer = ByteArray(64 * 1024)
                             while (true) {
                                 val count = zip.read(buffer)
                                 if (count < 0) break
-                                if (output.size() + count > MAX_MANIFEST_BYTES) {
-                                    throw IllegalArgumentException("Backup manifest is too large.")
+                                databaseBytes += count
+                                if (databaseBytes > MAX_DATABASE_BYTES) {
+                                    throw IllegalArgumentException("Backup database exceeds the supported size.")
                                 }
                                 output.write(buffer, 0, count)
                             }
-                            manifestBytes = output.toByteArray()
                         }
-                        DATABASE_ENTRY -> {
-                            FileOutputStream(temporaryDatabase).buffered().use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                while (true) {
-                                    val count = zip.read(buffer)
-                                    if (count < 0) break
-                                    databaseBytes += count
-                                    if (databaseBytes > MAX_DATABASE_BYTES) {
-                                        throw IllegalArgumentException("Backup database exceeds the supported size.")
-                                    }
-                                    output.write(buffer, 0, count)
-                                }
-                            }
-                            databaseFound = true
-                        }
+                        databaseFound = true
                     }
-                    zip.closeEntry()
                 }
+                zip.closeEntry()
             }
 
             if (seen != setOf(MANIFEST_ENTRY, DATABASE_ENTRY) || !databaseFound || databaseBytes == 0L) {
                 throw IllegalArgumentException("Backup archive is incomplete.")
             }
 
-            val properties = Properties().apply {
-                load(manifestBytes?.inputStream()
-                    ?: throw IllegalArgumentException("Backup manifest is missing."))
-            }
+            val manifest = parseManifest(
+                manifestBytes ?: throw IllegalArgumentException("Backup manifest is missing.")
+            )
             val metadata = BackupMetadata(
-                formatVersion = properties.requiredInt("formatVersion"),
-                schemaVersion = properties.requiredInt("schemaVersion"),
-                appVersion = properties.requiredString("appVersion"),
-                createdAtEpochMillis = properties.requiredLong("createdAtEpochMillis"),
-                databaseSha256 = properties.requiredString("databaseSha256")
+                formatVersion = manifest.getValue("formatVersion").toIntOrNull()
+                    ?: throw IllegalArgumentException("Backup manifest has an invalid formatVersion."),
+                schemaVersion = manifest.getValue("schemaVersion").toIntOrNull()
+                    ?: throw IllegalArgumentException("Backup manifest has an invalid schemaVersion."),
+                appVersion = manifest.getValue("appVersion"),
+                createdAtEpochMillis = manifest.getValue("createdAtEpochMillis").toLongOrNull()
+                    ?: throw IllegalArgumentException("Backup manifest has an invalid createdAtEpochMillis."),
+                databaseSha256 = manifest.getValue("databaseSha256")
             )
             if (metadata.formatVersion != CURRENT_FORMAT_VERSION) {
                 throw IllegalArgumentException("Unsupported backup format version.")
@@ -162,7 +173,8 @@ object BackupArchiveCodec {
             if (metadata.schemaVersion !in 1..supportedSchemaVersion) {
                 throw IllegalArgumentException("Backup database schema is not supported by this app.")
             }
-            if (metadata.appVersion.length > 64 || metadata.createdAtEpochMillis <= 0 ||
+            if (!APP_VERSION_PATTERN.matches(metadata.appVersion) ||
+                metadata.createdAtEpochMillis <= 0 ||
                 !SHA256_PATTERN.matches(metadata.databaseSha256)) {
                 throw IllegalArgumentException("Backup manifest contains invalid metadata.")
             }
@@ -184,6 +196,27 @@ object BackupArchiveCodec {
         }
     }
 
+    private fun parseManifest(bytes: ByteArray): Map<String, String> {
+        val values = linkedMapOf<String, String>()
+        val text = bytes.toString(Charsets.UTF_8)
+        for (line in text.lineSequence()) {
+            if (line.isBlank() || line.startsWith("#") || line.startsWith("!")) continue
+            val separator = line.indexOf('=')
+            if (separator <= 0) {
+                throw IllegalArgumentException("Backup manifest contains a malformed property.")
+            }
+            val key = line.substring(0, separator)
+            val value = line.substring(separator + 1)
+            if (key !in REQUIRED_MANIFEST_KEYS || values.put(key, value) != null) {
+                throw IllegalArgumentException("Backup manifest contains an unknown or duplicate property.")
+            }
+        }
+        if (values.keys != REQUIRED_MANIFEST_KEYS || values.values.any { it.isBlank() }) {
+            throw IllegalArgumentException("Backup manifest is incomplete or contains blank values.")
+        }
+        return values
+    }
+
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).buffered().use { input ->
@@ -196,16 +229,4 @@ object BackupArchiveCodec {
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
-
-    private fun Properties.requiredString(key: String): String =
-        getProperty(key)?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("Backup manifest is missing $key.")
-
-    private fun Properties.requiredInt(key: String): Int =
-        requiredString(key).toIntOrNull()
-            ?: throw IllegalArgumentException("Backup manifest has an invalid $key.")
-
-    private fun Properties.requiredLong(key: String): Long =
-        requiredString(key).toLongOrNull()
-            ?: throw IllegalArgumentException("Backup manifest has an invalid $key.")
 }
