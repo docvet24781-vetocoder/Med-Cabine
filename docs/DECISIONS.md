@@ -196,3 +196,12 @@ This file records decisions that should not be silently changed. Add new decisio
 **Required fault-injection matrix before enabling SAF restore:** process death before/after every durable journal write; failure moving each DB/sidecar; no space/permission failure; corrupted staged DB; invalid installed DB; rollback failure; repeated recovery invocation; missing/partial journal; stale sidecars; app restart with active repositories. Verify original data remains recoverable in every non-committed state on API 26 and API 35.
 
 **Consequences:** ADR-023 preflight is necessary but insufficient. No SAF restore UI, direct database replacement, or claim of restore safety until this protocol is implemented and the complete fault-injection matrix passes. The existing MainActivity's lazy Room ownership and ViewModel/repository graph must be refactored into a coordinated database lifecycle owner before replacement is attempted.
+
+
+## ADR-025 — Pure deterministic restore recovery planning
+
+- **Status:** Implemented; current API 26/API 35 CI validation pending.
+- **Decision:** Recovery interpretation must be a pure function of the committed `RestoreJournalRecord` and a point-in-time inventory of the live, staged and rollback database files. It returns one explicit action and a human-readable rationale; it performs no I/O, Room access, validation, rename or deletion.
+- **Actions:** no pending restore; abort before swap; install staged candidate; validate installed candidate; restore original; finalize committed restore; finalize rolled-back restore; or preserve all files and require review.
+- **Safety rule:** Any layout not uniquely covered by a tested state transition fails closed. The future coordinator must re-check the inventory and validate the selected database immediately before mutation. Planner output alone is never authorization to delete or replace files.
+- **Consequences:** Added 18 JVM tests and a CI gate requiring all 18 with zero failures/errors/skips. This does not implement the coordinator, sidecar handling, process-death recovery, Room lifecycle ownership, SAF or restore UI. Those remain blocked until fault-injection proof passes on API 26 and API 35.
