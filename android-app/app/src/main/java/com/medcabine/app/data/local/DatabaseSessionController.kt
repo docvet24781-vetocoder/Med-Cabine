@@ -8,14 +8,8 @@ import com.medcabine.app.data.WorkspaceRepository
 
 /**
  * Owns the single production Room instance and the repositories bound to it.
- *
- * The controller is intentionally application-scoped. Activity recreation must reuse
- * this session rather than opening a second Room instance while retained ViewModels
- * still reference repositories from the previous Activity.
- *
- * Closing/replacing the database is deliberately not supported yet. That capability
- * will be added only after every repository is guarded and UI-owned Flow collectors
- * can be explicitly stopped and drained.
+ * Closing/replacing the database remains blocked until every repository is guarded
+ * and UI-owned Flow collectors can be explicitly stopped and drained.
  */
 class DatabaseSessionController(context: Context) {
     private val appContext = context.applicationContext
@@ -26,7 +20,6 @@ class DatabaseSessionController(context: Context) {
 
     fun currentSession(): MedCabineDatabaseSession {
         activeSession?.let { return it }
-
         return synchronized(lock) {
             activeSession ?: openSession().also { activeSession = it }
         }
@@ -53,7 +46,8 @@ class DatabaseSessionController(context: Context) {
                 catalogueRepository = CatalogueRepository(
                     database = database,
                     productDao = database.productDao(),
-                    productCodeDao = database.productCodeDao()
+                    productCodeDao = database.productCodeDao(),
+                    operationGate = operationGate
                 ),
                 operationRepository = operationRepository,
                 dashboardRepository = DashboardRepository(database.operationDao())
@@ -69,13 +63,7 @@ class DatabaseSessionController(context: Context) {
     }
 }
 
-/**
- * Immutable object graph for one open Room generation.
- * A future replacement must publish a new instance, never mutate this graph in place.
- *
- * The gate is being integrated repository-by-repository. It must not be used to close
- * Room until all repositories and UI collection lifecycles participate in the barrier.
- */
+/** Immutable object graph for one open Room generation. */
 data class MedCabineDatabaseSession internal constructor(
     val generation: Long,
     val database: MedCabineDatabase,
