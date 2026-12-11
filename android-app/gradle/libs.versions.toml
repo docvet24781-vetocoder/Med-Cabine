@@ -6,6 +6,7 @@ composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 lifecycle = "2.11.1"
 room = "2.8.5"
+sqlite = "2.6.2"
 cameraX = "1.6.2"
 mlkitBarcode = "17.3.0"
 junit = "4.13.2"
@@ -23,6 +24,7 @@ androidx-compose-icons-extended = { module = "androidx.compose.material:material
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "cameraX" }
