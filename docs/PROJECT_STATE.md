@@ -1,3 +1,12 @@
+## CI resilience follow-up (2026-12-11)
+
+- Added .github/scripts/gradle-retry.sh and routed the four Android Gradle tasks through it. It retries at most twice after the initial attempt and only when output matches transient plugin/dependency/network resolution failures (including the observed Compose plugin marker failure). Compilation, test, assertion and other deterministic failures are returned immediately; the final retry still fails the job if resolution remains unavailable.
+- Validated the helper with bash -n and a controlled fake-Gradle test: a simulated missing Compose plugin was retried once and succeeded on attempt 2; a simulated Kotlin compilation failure exited immediately with its original status 7.
+- Commit: 2a2512746a0ae45a8eb6b946fb933ffd212d745c. New Android CI push Run #48887219500 and PR Run #48887228915 are pending; do not claim this workflow change passed until both complete.
+- Earlier Android Run #48886951207 (before the retry wrapper) remains in progress with both API legs in JVM tests at last poll. The older API 35 dependency retry Run #48885125801 has progressed through unit tests and APK assembly into instrumentation-test compilation; API 26 is already successful. XML report inspection remains required.
+
+---
+
 ## Latest continuation — quiescence integration and restore recovery fault injection (2026-12-11)
 
 - PR #1 remains Draft/open/unmerged on feature/android-app-foundation; main is untouched.
