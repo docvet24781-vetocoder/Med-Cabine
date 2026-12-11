@@ -1,5 +1,6 @@
 package com.medcabine.app.data
 
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.OperationDao
 import com.medcabine.app.data.local.OperationHistoryRow
@@ -22,6 +23,7 @@ class OperationRepository(
     private val database: MedCabineDatabase,
     private val operationDao: OperationDao,
     private val productDao: ProductDao,
+    private val operationGate: DatabaseOperationGate = DatabaseOperationGate(1L),
     private val now: () -> Long = System::currentTimeMillis
 ) {
     fun observeOperations(
@@ -32,7 +34,7 @@ class OperationRepository(
         require(workspaceId.isNotBlank())
         require(limit in 1..200)
         require(offset >= 0)
-        return operationDao.observePage(workspaceId, limit, offset)
+        return operationGate.observe(operationDao.observePage(workspaceId, limit, offset))
     }
 
 
@@ -44,7 +46,7 @@ class OperationRepository(
         require(filter.fromInclusive == null || filter.toExclusive == null || filter.toExclusive >= filter.fromInclusive) {
             "The end date must not be earlier than the start date."
         }
-        return operationDao.observeHistoryPage(
+        return operationGate.observe(operationDao.observeHistoryPage(
             workspaceId = workspaceId,
             operationType = filter.operationType?.name,
             search = filter.search.trim(),
@@ -53,7 +55,7 @@ class OperationRepository(
             sortOrder = filter.sortOrder.name,
             limit = filter.limit,
             offset = filter.offset
-        )
+        ))
     }
 
     fun observeTotal(
@@ -64,12 +66,12 @@ class OperationRepository(
     ): Flow<Long> {
         require(workspaceId.isNotBlank())
         require(toExclusive >= fromInclusive)
-        return operationDao.observeTotal(
+        return operationGate.observe(operationDao.observeTotal(
             workspaceId,
             type.name,
             fromInclusive,
             toExclusive
-        )
+        ))
     }
 
     suspend fun recordPurchase(
@@ -96,7 +98,8 @@ class OperationRepository(
             require(it.unitPriceMinor >= 0) { "Unit price cannot be negative." }
         }
 
-        return database.withWriterTransaction {
+        return operationGate.withOperation {
+            database.withWriterTransaction {
             val timestamp = now()
             val preparedLines = lines.map { draft ->
                 val product = productDao.getProduct(workspaceId, draft.productId)
@@ -142,6 +145,7 @@ class OperationRepository(
                 )
             }
             operation
+            }
         }
     }
 
@@ -167,7 +171,7 @@ class OperationRepository(
         require(workspaceId.isNotBlank())
         require(limit in 1..200)
         require(offset >= 0)
-        return operationDao.observeOpenPurchaseBalances(workspaceId, limit, offset)
+        return operationGate.observe(operationDao.observeOpenPurchaseBalances(workspaceId, limit, offset))
     }
 
     suspend fun recordPayment(
@@ -182,7 +186,8 @@ class OperationRepository(
         require(purchaseOperationId.isNotBlank()) { "Purchase is required." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Payment note must not exceed 2,000 characters." }
 
-        return database.withWriterTransaction {
+        return operationGate.withOperation {
+            database.withWriterTransaction {
             val purchase = operationDao.getById(workspaceId, purchaseOperationId)
                 ?: throw IllegalArgumentException("Purchase was not found in this workspace.")
             require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
@@ -214,6 +219,7 @@ class OperationRepository(
                 )
             )
             payment
+            }
         }
     }
 
@@ -222,7 +228,8 @@ class OperationRepository(
         require(sourceWorkspaceId != destinationWorkspaceId) { "Source and destination workspaces must be different." }
         require(amountMinor > 0) { "Transfer amount must be greater than zero." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Transfer note must not exceed 2,000 characters." }
-        return database.withWriterTransaction {
+        return operationGate.withOperation {
+            database.withWriterTransaction {
             val workspaces = database.workspaceDao()
             val source = workspaces.getById(sourceWorkspaceId) ?: throw IllegalArgumentException("Source workspace was not found.")
             val destination = workspaces.getById(destinationWorkspaceId) ?: throw IllegalArgumentException("Destination workspace was not found.")
@@ -237,17 +244,19 @@ class OperationRepository(
             val transfer = TransferEntity(UUID.randomUUID().toString(), sourceWorkspaceId, destinationWorkspaceId, sourceOp.id, destinationOp.id, amountMinor, occurredAt, timestamp, cleanNote)
             operationDao.insertTransfer(transfer)
             transfer
+            }
         }
     }
 
-    private suspend fun recordSimple(workspaceId: String, type: OperationType, amountMinor: Long, occurredAt: Long, note: String?): OperationEntity {
+    private suspend fun recordSimple(workspaceId: String, type: OperationType, amountMinor: Long, occurredAt: Long, note: String?): OperationEntity =
+        operationGate.withOperation {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(type == OperationType.EXPENSE || type == OperationType.INCOME) { "Only expense and income operations can use this entry path." }
         require(amountMinor > 0) { "Amount must be greater than zero." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Operation note must not exceed 2,000 characters." }
         val operation = OperationEntity(UUID.randomUUID().toString(), workspaceId, type.name, amountMinor, occurredAt, now(), note?.trim()?.takeIf { it.isNotEmpty() })
         operationDao.insert(operation)
-        return operation
-    }
+        operation
+        }
 
 }
