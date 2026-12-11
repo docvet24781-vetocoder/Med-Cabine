@@ -4,6 +4,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.medcabine.app.data.assertIndexExists
+import com.medcabine.app.data.assertNoForeignKeyViolations
+import com.medcabine.app.data.hasRow
+import com.medcabine.app.data.readInt
+import com.medcabine.app.data.readRows
+import com.medcabine.app.data.readString
+import kotlinx.coroutines.runBlocking
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
@@ -28,61 +36,54 @@ class MedCabineMigrationTest {
     }
 
     @Test
-    fun migratesVersion1ThroughVersion7AndPreservesWorkspace() {
+    fun migratesVersion1ThroughVersion7AndPreservesWorkspace() = runBlocking {
         val name = newDatabaseName()
         createVersion1Database(name)
 
         val database = openCurrentDatabase(name)
         try {
-            val sql = database.openHelper.readableDatabase
-            assertEquals(1, sql.query("SELECT COUNT(*) FROM workspaces").use { it.moveToFirst(); it.getInt(0) })
-            assertEquals("workspace-1", sql.query("SELECT id FROM workspaces").use { it.moveToFirst(); it.getString(0) })
-            assertEquals(0, sql.query("SELECT COUNT(*) FROM products").use { it.moveToFirst(); it.getInt(0) })
-            assertEquals(0, sql.query("SELECT COUNT(*) FROM product_codes").use { it.moveToFirst(); it.getInt(0) })
-            assertForeignKeysAreValid(sql)
-            assertIndexExists(sql, "index_product_codes_workspaceId_value")
-            assertIndexExists(sql, "index_product_codes_workspaceId_productId")
-            assertIndexExists(sql, "index_products_workspaceId_id")
-            assertIndexExists(sql, "index_workspace_transfers_sourceOperationId")
-            assertIndexExists(sql, "index_workspace_transfers_destinationOperationId")
-            assertTrue(sql.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace_transfers'").use { it.moveToFirst() })
-            assertTrue(sql.query("PRAGMA table_info(operations)").use { cursor ->
-                var found = false
-                while (cursor.moveToNext()) if (cursor.getString(1) == "supplierName") found = true
-                found
-            })
+            assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspaces"))
+            assertEquals("workspace-1", database.readString("SELECT id FROM workspaces"))
+            assertEquals(0, database.readInt("SELECT COUNT(*) FROM products"))
+            assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
+            database.assertNoForeignKeyViolations("Foreign-key violations after v1→v7 migration")
+            database.assertIndexExists("index_product_codes_workspaceId_value")
+            database.assertIndexExists("index_product_codes_workspaceId_productId")
+            database.assertIndexExists("index_products_workspaceId_id")
+            database.assertIndexExists("index_workspace_transfers_sourceOperationId")
+            database.assertIndexExists("index_workspace_transfers_destinationOperationId")
+            assertTrue(database.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace_transfers'"))
+            assertTrue(database.readRows("PRAGMA table_info(operations)") { it.getText(1) }.contains("supplierName"))
         } finally {
             database.close()
         }
     }
 
     @Test
-    fun migratesVersion2PriceHistoryAndCreatesExplicitLegacyPurchase() {
+    fun migratesVersion2PriceHistoryAndCreatesExplicitLegacyPurchase() = runBlocking {
         val name = newDatabaseName()
         createVersion2DatabaseWithLegacyPrice(name)
 
         val database = openCurrentDatabase(name)
         try {
-            val sql = database.openHelper.readableDatabase
-            assertEquals(1, sql.query("SELECT COUNT(*) FROM products WHERE id = 'product-1'").use { it.moveToFirst(); it.getInt(0) })
-            assertEquals(1, sql.query("SELECT COUNT(*) FROM price_history WHERE id = 'price-1' AND priceMinor = 1250").use { it.moveToFirst(); it.getInt(0) })
+            assertEquals(1, database.readInt("SELECT COUNT(*) FROM products WHERE id = 'product-1'"))
+            assertEquals(1, database.readInt("SELECT COUNT(*) FROM price_history WHERE id = 'price-1' AND priceMinor = 1250"))
 
-            sql.query(
+            data class LegacyPurchase(val type: String, val amount: Long, val note: String, val supplierIsNull: Boolean)
+            val legacyPurchase = database.readRows(
                 "SELECT operationType, amountMinor, note, supplierName FROM operations WHERE id = 'legacy-purchase-1'"
-            ).use { cursor ->
-                assertTrue(cursor.moveToFirst())
-                assertEquals("PURCHASE", cursor.getString(0))
-                assertEquals(0L, cursor.getLong(1))
-                assertTrue(cursor.getString(2).contains("original purchase total unavailable"))
-                assertTrue(cursor.isNull(3))
-            }
+            ) { LegacyPurchase(it.getText(0), it.getLong(1), it.getText(2), it.isNull(3)) }.single()
+            assertEquals("PURCHASE", legacyPurchase.type)
+            assertEquals(0L, legacyPurchase.amount)
+            assertTrue(legacyPurchase.note.contains("original purchase total unavailable"))
+            assertTrue(legacyPurchase.supplierIsNull)
 
-            assertEquals(0, sql.query("SELECT COUNT(*) FROM purchase_lines").use { it.moveToFirst(); it.getInt(0) })
-            assertEquals(0, sql.query("SELECT COUNT(*) FROM product_codes").use { it.moveToFirst(); it.getInt(0) })
-            assertForeignKeysAreValid(sql)
-            assertIndexExists(sql, "index_price_history_purchaseOperationId_productId")
-            assertIndexExists(sql, "index_product_codes_workspaceId_value")
-            assertIndexExists(sql, "index_products_workspaceId_id")
+            assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
+            assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
+            database.assertNoForeignKeyViolations("Foreign-key violations after v2→v7 migration")
+            database.assertIndexExists("index_price_history_purchaseOperationId_productId")
+            database.assertIndexExists("index_product_codes_workspaceId_value")
+            database.assertIndexExists("index_products_workspaceId_id")
         } finally {
             database.close()
         }
@@ -93,6 +94,7 @@ class MedCabineMigrationTest {
 
     private fun openCurrentDatabase(name: String): MedCabineDatabase =
         Room.databaseBuilder(context, MedCabineDatabase::class.java, name)
+            .setDriver(BundledSQLiteDriver())
             .addMigrations(
                 MedCabineDatabase.MIGRATION_1_2,
                 MedCabineDatabase.MIGRATION_2_3,
@@ -229,13 +231,4 @@ class MedCabineMigrationTest {
         assertEquals(1L, db.insertOrThrow("workspaces", null, workspace))
     }
 
-    private fun assertForeignKeysAreValid(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-        db.query("PRAGMA foreign_key_check").use { assertFalse("Foreign-key violations found", it.moveToFirst()) }
-    }
-
-    private fun assertIndexExists(db: androidx.sqlite.db.SupportSQLiteDatabase, name: String) {
-        db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?", arrayOf(name)).use {
-            assertTrue("Expected index $name", it.moveToFirst())
-        }
-    }
 }
