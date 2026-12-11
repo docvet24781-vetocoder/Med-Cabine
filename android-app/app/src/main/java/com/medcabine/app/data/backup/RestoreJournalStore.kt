@@ -20,7 +20,25 @@ import java.nio.charset.StandardCharsets
  * re-read the journal before making any recovery decision. This class never moves or opens
  * the live database and deliberately does not delete the journal.
  */
-class RestoreJournalStore(directory: File) {
+internal enum class RestoreJournalWriteCheckpoint {
+    BEFORE_TEMPORARY_WRITE,
+    AFTER_TEMPORARY_FILE_FSYNC,
+    AFTER_ATOMIC_RENAME,
+    AFTER_DIRECTORY_FSYNC
+}
+
+internal fun interface RestoreJournalFaultInjector {
+    fun onCheckpoint(checkpoint: RestoreJournalWriteCheckpoint)
+
+    companion object {
+        val NONE = RestoreJournalFaultInjector { }
+    }
+}
+
+class RestoreJournalStore(
+    directory: File,
+    private val faultInjector: RestoreJournalFaultInjector = RestoreJournalFaultInjector.NONE
+) {
     private val directory = directory.absoluteFile
     private val journalFile = File(this.directory, JOURNAL_FILE_NAME)
     private val temporaryFile = File(this.directory, TEMPORARY_FILE_NAME)
@@ -42,13 +60,17 @@ class RestoreJournalStore(directory: File) {
             requireSafeChild(temporaryFile)
 
             try {
+                faultInjector.onCheckpoint(RestoreJournalWriteCheckpoint.BEFORE_TEMPORARY_WRITE)
                 FileOutputStream(temporaryFile, false).use { output ->
                     output.write(payload)
                     output.flush()
                     output.fd.sync()
                 }
+                faultInjector.onCheckpoint(RestoreJournalWriteCheckpoint.AFTER_TEMPORARY_FILE_FSYNC)
                 Os.rename(temporaryFile.absolutePath, journalFile.absolutePath)
+                faultInjector.onCheckpoint(RestoreJournalWriteCheckpoint.AFTER_ATOMIC_RENAME)
                 syncDirectory()
+                faultInjector.onCheckpoint(RestoreJournalWriteCheckpoint.AFTER_DIRECTORY_FSYNC)
             } catch (failure: Exception) {
                 if (failure is IOException) throw failure
                 throw IOException("Could not durably persist the restore journal.", failure)
