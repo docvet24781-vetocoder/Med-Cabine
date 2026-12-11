@@ -163,6 +163,7 @@ jobs:
           migration_cases = []
           snapshot_cases = []
           snapshotter_cases = []
+          archive_service_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -185,17 +186,22 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("RoomOwnedSqliteSnapshotterTest")
                   )
+                  archive_service_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("BackupArchiveServiceTest")
+                  )
 
           print("Android instrumentation totals:", totals)
           print("Bundled driver lifecycle cases:", len(lifecycle_cases))
           print("Driver-backed migration cases:", len(migration_cases))
           print("Room-owned snapshot probe cases:", len(snapshot_cases))
           print("Production snapshotter cases:", len(snapshotter_cases))
+          print("Backup archive service cases:", len(archive_service_cases))
           for report in reports:
               print("Report:", report)
 
-          if totals["tests"] < 39:
-              print(f"::error::Expected at least 39 instrumentation tests; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+          if totals["tests"] < 40:
+              print(f"::error::Expected at least 40 instrumentation tests; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
               sys.exit(1)
           if len(lifecycle_cases) < 1:
               print("::error::BundledDriverLifecycleTest did not execute.")
@@ -208,6 +214,9 @@ jobs:
               sys.exit(1)
           if len(snapshotter_cases) < 1:
               print("::error::RoomOwnedSqliteSnapshotterTest did not execute.")
+              sys.exit(1)
+          if len(archive_service_cases) < 1:
+              print("::error::BackupArchiveServiceTest did not execute.")
               sys.exit(1)
           if totals["failures"] or totals["errors"] or totals["skipped"]:
               print("::error::Instrumentation report contains failures, errors, or skipped tests.")
