@@ -1,3 +1,13 @@
+## 2026-12-11 — Harden backup archive parsing and make JVM test evidence mandatory
+
+- Reviewed the first backup validation run #48730514682: all workflow jobs/steps passed; the JVM unit-test task, debug APK assembly and instrumentation compilation succeeded; emulator instrumentation completed. Downloaded and inspected artifact 16493584988: **36 tests, 0 failures, 0 errors, 0 skipped** (DashboardRepositoryTest 3/3 and all existing repository/migration suites passed). The original five BackupArchiveCodecTest tests were present during that run and the JVM task passed.
+- Hardened the archive manifest parser to require exactly the five known keys and reject unknown/duplicate keys, malformed/blank properties and invalid app-version characters.
+- Corrected stream ownership: archive create/restore no longer closes caller-provided streams; export flushes its ZIP output. Added three regression tests for unknown keys, duplicate keys and stream ownership (eight codec tests total).
+- Updated Android CI to require all eight BackupArchiveCodecTest cases to appear and pass in JVM XML, fail on any JVM test failure/error/skip, and upload JVM XML/HTML reports with Android instrumentation reports.
+- Commits: codec hardening 7788f50282a2e955b52bbb9846a2f4eb593a027e; tests 6ffa32432a1ed7ca8b1712dcf37b6777e739248a; CI report gate 963e2d5b03b9cd859024754db3ccd3230e338731.
+- Follow-up CI is pending. The previous run proves the initial codec tests and existing Room suite, not the three new regression tests or the updated report gate. Full backup/restore remains incomplete: no consistent Room snapshot, SAF flow, SQLite integrity/Room migration validation, atomic restore/rollback or interrupted-restore recovery yet.
+- Run #48730514682: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48730514682.
+
 ## 2026-12-11 — Start backup archive codec foundation
 
 - Added `BackupArchiveCodec` on the feature branch. The versioned ZIP contains `manifest.properties` and `database.sqlite`; manifest records format/schema/app versions, creation timestamp and SHA-256 digest.
