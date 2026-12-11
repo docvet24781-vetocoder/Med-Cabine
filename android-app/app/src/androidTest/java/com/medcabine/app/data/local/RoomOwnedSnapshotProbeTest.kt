@@ -17,7 +17,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.UUID
 
 /**
@@ -76,7 +75,7 @@ class RoomOwnedSnapshotProbeTest {
                         "Snapshot must execute outside an existing SQL transaction",
                         connection.inTransaction()
                     )
-                    connection.prepare("VACUUM INTO ?").use { statement ->
+                    connection.usePrepared("VACUUM INTO ?") { statement ->
                         statement.bindText(1, snapshotFile.absolutePath)
                         assertFalse("VACUUM INTO must not return result rows", statement.step())
                     }
