@@ -4,12 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
-import androidx.room.Room
 import com.medcabine.app.data.DashboardRepository
 import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.OperationRepository
 import com.medcabine.app.data.WorkspaceRepository
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import com.medcabine.app.ui.DashboardViewModel
 import com.medcabine.app.ui.DashboardViewModelFactory
 import com.medcabine.app.ui.CatalogueViewModel
@@ -29,20 +29,7 @@ import com.medcabine.app.ui.theme.MedCabineTheme
 
 class MainActivity : ComponentActivity() {
     private val database by lazy {
-        Room.databaseBuilder(
-            applicationContext,
-            MedCabineDatabase::class.java,
-            "med-cabine.db"
-        )
-            .addMigrations(
-                MedCabineDatabase.MIGRATION_1_2,
-                MedCabineDatabase.MIGRATION_2_3,
-                MedCabineDatabase.MIGRATION_3_4,
-                MedCabineDatabase.MIGRATION_4_5,
-                MedCabineDatabase.MIGRATION_5_6,
-                MedCabineDatabase.MIGRATION_6_7
-            )
-            .build()
+        MedCabineDatabaseFactory.create(applicationContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
