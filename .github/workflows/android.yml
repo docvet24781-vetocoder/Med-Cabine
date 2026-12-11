@@ -154,6 +154,7 @@ jobs:
           if database_file_move_ledger_failures:
               print(f"::error::Database file move ledger tests contain {database_file_move_ledger_failures} failed, errored, or skipped cases.")
               sys.exit(1)
+          # Keep this exact-count gate aligned with DatabaseFileOperationsTest.
           if len(database_file_operations_cases) != 9:
               print(f"::error::Expected exactly 9 database file operations tests; found {len(database_file_operations_cases)}.")
               sys.exit(1)
