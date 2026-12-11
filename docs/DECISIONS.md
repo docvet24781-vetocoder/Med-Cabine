@@ -170,10 +170,29 @@ This file records decisions that should not be silently changed. Add new decisio
 
 
 ## ADR-023 — Non-destructive restore preflight before database replacement
-**Status:** Accepted; preflight implementation awaiting API 26/API 35 CI verification
+**Status:** Accepted; implementation and test verified on API 26 and API 35
 
 **Context:** A backup archive can pass ZIP/manifest/SHA-256 checks while its SQLite database is structurally invalid, violates foreign keys, or cannot be migrated to the schema used by the installed app. Replacing the live database before these checks would risk irreversible data loss.
 
 **Decision:** Restore validation must happen against an isolated copy in the app's database directory using the same production MedCabineDatabaseFactory and BundledSQLiteDriver as the live app. Room must successfully open/validate the schema and apply supported migrations. The validator must then pass SQLite integrity_check, foreign_key_check and a current-schema-version check. The result is an owned temporary database file that is deleted on close; validation must not open, close, or modify the live database.
 
 **Consequences:** This preflight is not permission to replace the live database. SAF integration, live database quiescence/close, atomic swap, rollback, interrupted-swap recovery and restart recovery remain separate blocked stages with their own fault-injection tests. No restore UI or claim of safe restore until the complete replacement protocol is proven on API 26 and API 35.
+
+
+## ADR-024 — Restore replacement must be journaled and recoverable
+**Status:** Design constraint accepted; implementation not started
+
+**Context:** Restore preflight now proves that an extracted archive can be opened, migrated and checked without touching the live database. It does not prove that replacing the database is safe if the process is killed, storage runs out, or a rename/delete fails during replacement. The application currently owns a long-lived Room database instance and repositories/ViewModels that depend on it, so file operations cannot be bolted onto the backup service alone.
+
+**Decision:** Do not implement direct overwrite or delete-then-copy. A future replacement protocol must:
+1. Run only after an explicit user confirmation and a fresh validated staging copy.
+2. Quiesce application writes and coordinate all database consumers; close the single production Room instance before filesystem replacement.
+3. Persist a versioned restore journal with durable state transitions and enough identity metadata to distinguish the original DB, staged restored DB and rollback DB after process death.
+4. Preserve the original database and all relevant SQLite sidecars as a rollback set before installing the staged database. Never delete the only known-good copy.
+5. Validate the installed database through the production Room factory, schema/migration checks, SQLite integrity and foreign-key checks before committing the restore.
+6. On every failure or restart, recover deterministically from the journal. If state is ambiguous, fail closed and preserve all candidate files for diagnosis; never guess and delete.
+7. Remove rollback/journal/staging files only after the installed DB has been reopened and validated and the application has resumed safely.
+
+**Required fault-injection matrix before enabling SAF restore:** process death before/after every durable journal write; failure moving each DB/sidecar; no space/permission failure; corrupted staged DB; invalid installed DB; rollback failure; repeated recovery invocation; missing/partial journal; stale sidecars; app restart with active repositories. Verify original data remains recoverable in every non-committed state on API 26 and API 35.
+
+**Consequences:** ADR-023 preflight is necessary but insufficient. No SAF restore UI, direct database replacement, or claim of restore safety until this protocol is implemented and the complete fault-injection matrix passes. The existing MainActivity's lazy Room ownership and ViewModel/repository graph must be refactored into a coordinated database lifecycle owner before replacement is attempted.
