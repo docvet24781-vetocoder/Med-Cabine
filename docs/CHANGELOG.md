@@ -1,3 +1,11 @@
+## 2026-12-11 — Verify workspace dashboard and monthly financial analytics
+
+- Android quality Run #48728562395 completed successfully after the emulator runner recovery. Downloaded artifact `16493108350` and inspected `TEST-test(AVD) - 15.xml` directly.
+- Instrumentation result: **36 tests, 0 failures, 0 errors, 0 skipped**. `DashboardRepositoryTest` passed 3/3; transaction history 3/3; financial operations 3/3; catalogue 10/10; product codes 8/8; operation/migration/payment tests all passed.
+- Unit tests, debug APK assembly, instrumentation compilation, emulator execution, XML threshold validator and artifact upload all succeeded.
+- Dashboard validation is now complete; backup/restore/recovery is the next phase. ADR-020 records required archive integrity, staged restore and rollback/recovery safety requirements before implementation.
+- Run: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48728562395. Artifact ID: `16493108350`.
+
 ## 2026-12-11 — Diagnose dashboard CI emulator boot timeout and harden runner
 
 - Inspected the complete job log for Android quality Run #48635327059. Unit tests, debug APK assembly and instrumentation-test compilation passed. The emulator action then timed out before the custom readiness script or connectedDebugAndroidTest ran; sys.boot_completed remained empty for the 600-second boot window. No instrumentation XML or artifact was produced, so this is an infrastructure startup failure, not evidence of a dashboard test failure.
