@@ -131,6 +131,21 @@ class DatabaseFileMoveLedgerTest {
     }
 
     @Test
+    fun rejectsWindowsStylePathSeparatorsInDatabaseNames() {
+        val directory = directory()
+        try {
+            val valid = ledger(directory)
+            val invalidName = "folder" + 92.toChar() + "live.db"
+            assertThrows(IllegalArgumentException::class.java) {
+                valid.copy(sourceDatabaseName = invalidName)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                valid.copy(destinationDatabaseName = invalidName)
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test
     fun completionRequiresEveryPresentMemberToBeMoved() {
         val directory = directory()
         try {
