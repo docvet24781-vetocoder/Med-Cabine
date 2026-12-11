@@ -515,3 +515,12 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Fixed the workflow scope: five store tests are checked only in Android instrumentation XML, with a strict total minimum of 46 and explicit no-failure/no-error/no-skip checks. JVM report validation no longer references Android instrumentation tests.
 - Commit: cf6ef7c57c40a2be5b828353874e38457a58f4bc.
 - Fresh API 26/API 35 validation: [Run #48837127504](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48837127504), pending at documentation update time. Store persistence remains unverified until reports are inspected.
+
+
+## 2026-12-11 — Gate CatalogueRepository Room access (validation pending)
+
+- Integrated the application session's shared `DatabaseOperationGate` into `CatalogueRepository`.
+- Wrapped catalogue and product-code Flow collection with observation leases; wrapped code lookup, price-history reads, and all product/barcode writes with finite-operation leases spanning their Room transactions.
+- Wired the shared gate through `DatabaseSessionController` and added real Room instrumentation for Flow cancellation/drain and rejection of writes after quiescence.
+- The preceding WorkspaceRepository integration is confirmed by XML: API 26 and API 35 each passed 47 instrumentation and 72 JVM tests with zero failures/errors/skips.
+- Current validation: [Android quality Run #48867374542](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48867374542), pending. Do not treat Catalogue gate integration as verified until both API reports are inspected.
