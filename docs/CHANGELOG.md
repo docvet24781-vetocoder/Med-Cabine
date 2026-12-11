@@ -1,3 +1,9 @@
+## 2026-12-11 — Verify clean non-snapshot Android baseline
+
+- Android quality Run #48737860725 completed successfully after removal of the rejected snapshot candidate and API 26 snapshot-only job.
+- Downloaded and inspected artifact 16498151681: **36 instrumentation tests, 0 failures, 0 errors, 0 skipped**. All eight `BackupArchiveCodecTest` JVM cases passed. APK assembly, instrumentation compilation, emulator readiness, XML report validation and artifact upload all succeeded.
+- This validates the compatibility-mode migration path and the 36-test application baseline. It does not yet execute the new `SQLiteConnection` migration callbacks with a configured BundledSQLiteDriver.
+
 ## 2026-12-11 — Move repository writes to Room writer connections
 
 - Added a shared `withWriterTransaction` helper using Room 2.8 `useWriterConnection` and `immediateTransaction`.
