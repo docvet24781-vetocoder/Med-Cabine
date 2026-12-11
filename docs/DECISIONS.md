@@ -153,3 +153,14 @@ This file records decisions that should not be silently changed. Add new decisio
 ## ADR-008 — Branch and review discipline
 **Status:** Accepted  
 **Decision:** Develop on `feature/android-app-foundation` through PR #1. Do not push feature work directly to `main`, and do not merge without explicit user approval.
+
+
+## ADR-021 addendum — Reject concurrent mixed-driver snapshot candidate (2026-12-11)
+
+- Status: **Candidate rejected in its current form; redesign required.** Do not use the current SqliteSnapshotter in production or proceed to SAF integration.
+- Inspected Android quality Run #48734045826 and downloaded artifact 16496244471. The report contains 38 instrumentation tests: 37 passed, 1 failed, 0 errors, 0 skipped. All 36 pre-existing Room tests passed; both snapshot tests were discovered, but createsConsistentSnapshotWhileRoomHasAnUncommittedWriteTransaction failed.
+- Exact failure: after the bundled-driver VACUUM INTO call returned and the snapshot assertions had run, querying the still-open Room database failed with SQLiteDiskIOException: disk I/O error (code 522 SQLITE_IOERR_SHORT_READ) at the live-DB assertion. The overwrite-protection test passed. JVM unit tests, all 8 archive codec tests, APK assembly and instrumentation compilation passed. The API 26 dependent job did not run because the API 35 job failed.
+- This is a data-integrity warning, not an emulator boot or test-discovery problem. The test opens the same live DB concurrently through Room's Android framework SQLite and a separate BundledSQLiteDriver connection while a Room write transaction is active. The observed live-database I/O failure is consistent with unsafe mixed-driver concurrent access, but the exact low-level cause is not yet isolated. Do not dismiss it as a flaky test.
+- Design correction: a snapshot mechanism must not open the live Room database through a second SQLite implementation while Room connections/transactions remain active. Evaluate a coordinated maintenance protocol that blocks new repository work, waits for in-flight transactions to finish, checkpoints WAL using the Room-owned connection, closes all Room connections, then creates and validates a staged snapshot before reopening Room. Any file-copy fallback is permitted only after a verified clean close/checkpoint and must prove WAL/SHM handling and crash safety; never copy an actively used DB or simply suppress the failing assertion.
+- Required next proof: tests must demonstrate that writes are serialized around snapshot creation, no committed records are lost, no partial transaction appears, the live DB remains readable after reopen, the staged snapshot passes SQLite integrity/FK checks and opens through the full Room v7 schema, and both API 35 and API 26 pass. Only then reconsider ADR-021 acceptance.
+- Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48734045826 (artifact 16496244471).
