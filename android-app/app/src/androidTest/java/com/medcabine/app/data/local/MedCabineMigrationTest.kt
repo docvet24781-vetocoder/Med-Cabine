@@ -3,8 +3,6 @@ package com.medcabine.app.data.local
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import androidx.room.Room
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.medcabine.app.data.assertIndexExists
 import com.medcabine.app.data.assertNoForeignKeyViolations
 import com.medcabine.app.data.hasRow
@@ -93,17 +91,7 @@ class MedCabineMigrationTest {
         "migration-${UUID.randomUUID()}.db".also(databaseNames::add)
 
     private fun openCurrentDatabase(name: String): MedCabineDatabase =
-        Room.databaseBuilder(context, MedCabineDatabase::class.java, name)
-            .setDriver(BundledSQLiteDriver())
-            .addMigrations(
-                MedCabineDatabase.MIGRATION_1_2,
-                MedCabineDatabase.MIGRATION_2_3,
-                MedCabineDatabase.MIGRATION_3_4,
-                MedCabineDatabase.MIGRATION_4_5,
-                MedCabineDatabase.MIGRATION_5_6,
-                MedCabineDatabase.MIGRATION_6_7
-            )
-            .build()
+        MedCabineDatabaseFactory.create(context, name)
 
     private fun createVersion1Database(name: String) {
         val db = createRawDatabase(name)
