@@ -1,3 +1,14 @@
+## Latest continuation — quiescence integration and restore recovery planning (2026-12-11)
+
+- PR #1 remains Draft/open/unmerged on feature/android-app-foundation; main is untouched.
+- Application-level quiescence integration tests were added to DatabaseSessionControllerTest. A test assertion initially expected zero total leases after abort; that was incorrect because lifecycle resume intentionally restarts UI Room Flow observation leases. Corrected it to assert zero active operations while allowing active observation leases to be reacquired. Fix commit: 3ded8a3b4b90415f1f45a9e094db2f226b1c5f44.
+- Latest validation Run #48885125801: API 26 passed all 57 instrumentation tests with zero failures/errors/skips. API 35 initially failed before Gradle configuration because the published Kotlin Compose plugin marker 2.4.10 could not be resolved from configured plugin repositories; no JVM or instrumentation tests ran in that attempt. The API 35 failed job was rerun; at this update it is executing the unit-test stage. Do not claim cross-API validation until the rerun finishes and its XML artifacts are inspected.
+- The plugin version is intentionally unchanged: Kotlin Compose plugin 2.4.10 is published and matches Kotlin 2.4.10. The observed error is repository resolution, not a source/test failure. Avoid version churn based on a transient resolution event.
+- Added ADR-031 defining the fault-injected restore recovery executor boundary. The next implementation slice is a narrow injectable filesystem/recovery seam with deterministic failure points, followed by real app-private filesystem and production Room validation on API 26/API 35. Cover journal durability uncertainty, every database/sidecar move, partial moves, process restart at each durable phase, validation/rollback/cleanup failures, and idempotent recovery.
+- Safety boundary unchanged: no production Room close/reopen API, live DB swap, SAF, restore UI, or destructive cleanup. The original database must remain recoverable until a new candidate is validated and the application session is safely resumed.
+
+---
+
 ## Current stage — database operation lease gate
 
 - The application-owned Room session was verified on Android quality Run #48854652198. API 26 and API 35 each passed 47 instrumentation + 63 JVM tests; zero failures/errors/skips. Both XML artifacts were downloaded and manually inspected; DatabaseSessionControllerTest passed on each API.
