@@ -313,3 +313,13 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Added `OperationRepositoryGateTest`: four operation read Flows retain/release their lease on cancellation; dashboard collection retains/releases one lease; five write paths are rejected after quiescence and leave operations, purchase lines, allocations and transfers unchanged.
 - Added ADR-029. Full API 26/API 35 matrix and XML inspection are still required before this stage is accepted.
 - Backup/restore UI, SAF replacement, and database close/reopen remain blocked until UI-owned Flow collectors are explicitly disposed and all remaining direct Room access is accounted for. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## Session presentation lifecycle host — implementation in progress (2026-12-11)
+
+- Added an Application-owned lifecycle host that mirrors the currently attached Activity while allowing all Compose lifecycle-aware collectors to be paused independently at CREATED.
+- MainActivity supplies this host through Compose LocalLifecycleOwner and attaches/detaches using owner identity, preventing a destroyed Activity from detaching a newer Activity after recreation.
+- WorkspaceViewModel now uses WhileSubscribed with zero stop timeout to avoid a five-second lingering upstream Room Flow.
+- Application orchestration pauses presentation on Dispatchers.Main.immediate before awaiting the shared database operation gate. Abort waits for all leases to drain, reopens admission, then resumes presentation.
+- Added lifecycle host tests for pause/resume and Activity recreation ownership. These tests do not yet prove real Compose collector cancellation or lease drain; full Compose integration/fault tests and API 26/API 35 XML inspection remain mandatory.
+- No database close/reopen, filesystem replacement, SAF or restore UI was added. PR #1 remains Draft/open/unmerged; main untouched.
