@@ -80,7 +80,7 @@ class DatabaseOperationGate(val generation: Long) {
      */
     suspend fun awaitQuiescence() {
         val pending = synchronized(lock) {
-            check(state != State.CLOSED) { "Database session is already closed." }
+            if (state == State.CLOSED) return
             if (state == State.OPEN) state = State.QUIESCING
             if (activeOperations == 0 && activeObservations == 0) null else drained
         }
@@ -93,7 +93,8 @@ class DatabaseOperationGate(val generation: Long) {
      */
     fun resumeAfterAbortedQuiescence() {
         synchronized(lock) {
-            check(state == State.QUIESCING) { "Database session is not quiescing." }
+            if (state == State.OPEN) return
+            check(state == State.QUIESCING) { "Database session cannot resume from $state." }
             check(activeOperations == 0 && activeObservations == 0) {
                 "Database consumers must drain before admission can resume."
             }
@@ -107,6 +108,7 @@ class DatabaseOperationGate(val generation: Long) {
      */
     fun markClosed() {
         synchronized(lock) {
+            if (state == State.CLOSED) return
             check(state == State.QUIESCING) { "Database session must be quiescing before close." }
             check(activeOperations == 0 && activeObservations == 0) {
                 "Database consumers are still active."
