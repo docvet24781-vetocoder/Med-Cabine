@@ -4,7 +4,7 @@ Last updated: 2026-12-11
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest verified feature implementation: workspace financial dashboard (commit 3060a5d85974ea2d9d54eea2e32bcd49673ee059); transaction history verified on Run #48629135597 (33/33); dashboard verified on Run #48728562395 (36/36). Backup archive hardening verified on Run #48731882956: 8/8 JVM codec tests and 36/36 Room instrumentation tests, all with zero failures/errors/skips. Bundled SQLite snapshotter and concurrency/API 26 proof tests have been added, including reopening the generated snapshot through Room's current schema/migration builder; initial Run #48733832682 and follow-up Run #48734045826 are pending/queued.
+Latest verified feature implementation: workspace financial dashboard (commit 3060a5d85974ea2d9d54eea2e32bcd49673ee059); transaction history verified on Run #48629135597 (33/33); dashboard verified on Run #48728562395 (36/36). Backup archive hardening verified on Run #48731882956: 8/8 JVM codec tests and 36/36 Room instrumentation tests, all with zero failures/errors/skips. The mixed-driver snapshot candidate was rejected and removed: current-head Run #48736439535 artifact 16496852524 contains 38 tests, 37 passed and 1 SQLITE_IOERR_SHORT_READ failure in the snapshot test; all 36 non-snapshot Room tests passed. API 26 snapshot proof did not run.
 
 ## Fixed product scope
 
@@ -165,19 +165,18 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 At each resume: read this file, verify branch/PR/latest CI, then inspect source. Continue from the first incomplete item without asking the user to repeat settled decisions. Commit only on the feature branch. Inspect CI logs and test reports; never equate a commit or successful unit test with full release readiness.
 
 
-## Backup snapshot investigation — 2026-12-11 latest result
+## Room driver migration — current engineering gate (2026-12-11)
 
-- Current candidate SqliteSnapshotter is **not safe to accept**. Run #48734045826 completed with failure. Downloaded and manually inspected artifact 16496244471: 38 Android instrumentation tests, 37 passed, 1 failed, 0 errors, 0 skipped. All existing 36 Room tests passed; both snapshot tests ran; overwrite protection passed.
-- createsConsistentSnapshotWhileRoomHasAnUncommittedWriteTransaction failed with SQLiteDiskIOException: disk I/O error (code 522 SQLITE_IOERR_SHORT_READ) while querying the live Room database after the separate bundled-driver snapshot operation. JVM tests and 8/8 BackupArchiveCodecTest cases passed; APK assembly and instrumentation compilation passed. API 26 job was skipped because the API 35 dependency job failed.
-- This is a real database-integrity warning, not a CI false-green. The current test combines Room's framework SQLite connection with a separate bundled SQLite driver against the same live DB while a Room write transaction is active. Mixed-driver concurrency is the leading hypothesis, not yet a proven low-level root cause. Keep the candidate out of production and do not start SAF UI.
-- Next engineering task: redesign snapshot creation around a database maintenance gate. Block new repository operations, wait for active Room transactions, checkpoint WAL through Room's own connection, close all Room handles, create a unique staged snapshot only after clean closure, validate it, then reopen Room and release the gate. Prove no lost commits, no partial transactions, valid WAL/SHM handling, Room v7 reopen, rollback behavior and API 26/API 35 compatibility before acceptance. A raw file copy while Room is open remains prohibited.
-- Branch remains feature/android-app-foundation; PR #1 remains Draft/open/unmerged; main remains untouched.
-
-
-## Backup snapshot architecture decision — 2026-12-11
-
-- Rejected both the current separate BundledSQLiteDriver connection against a live Room database and the tempting shortcut of running VACUUM INTO through the existing platform SupportSQLiteDatabase connection. The latter is not API 26 compatible because VACUUM INTO was introduced in SQLite 3.27, while the Android API 26 platform SQLite is older.
-- Official Room 2.8.5 documentation confirms that Room can itself use BundledSQLiteDriver through setDriver. This gives one SQLite implementation for normal Room work and snapshotting, including on API 26. However, enabling setDriver disables SupportSQLite compatibility; direct openHelper calls and SupportSQLiteDatabase-based migration callbacks cannot remain as-is.
-- Current source inventory confirms the migration work is non-trivial: MedCabineDatabase migrations currently use SupportSQLiteDatabase; repositories use Room withTransaction; MainActivity accesses database.openHelper only indirectly via tests; instrumentation tests use openHelper / SupportSQLiteDatabase and several direct runInTransaction calls.
-- Next implementation stage is a controlled Room 2.8 driver migration: convert migrations to SQLiteConnection, convert repository transactions to the Room driver writer-connection API, update tests, then set BundledSQLiteDriver once compatibility blockers are gone. Do not implement SAF or ship snapshotting until the full Room test suite and API 26/API 35 pass with the single configured driver.
-- Existing verified status is unchanged: 36 Room instrumentation tests plus 8/8 archive codec JVM tests previously passed; snapshot candidate Run #48734045826 remains failed (37/38 instrumentation tests, SQLITE_IOERR_SHORT_READ). API 26 snapshot job did not run.
+- Current PR head before this cleanup: `b1f440c5acbc304e0389125119eae57ad9124fa1`. PR #1 remains Draft/open/unmerged; main is untouched.
+- Current-head Android quality Run #48736439535: JVM tests 33/33 passed, including BackupArchiveCodecTest 8/8; debug APK assembly and instrumentation compilation passed. API 35 instrumentation executed 38 tests: 37 passed and one failed in `SqliteSnapshotterTest.createsConsistentSnapshotWhileRoomHasAnUncommittedWriteTransaction` with `SQLiteDiskIOException / SQLITE_IOERR_SHORT_READ`. The 36 non-snapshot Room tests all passed. API 26 job was skipped because the API 35 job failed. Artifact 16496852524 was downloaded and its XML inspected.
+- The mixed-driver snapshotter and its failing instrumentation test are rejected and removed; the API 26 snapshot-only job is removed until there is a valid single-driver candidate. This is not a suppression or skip of a failing test: the unsafe candidate itself is removed from the product and CI.
+- The platform SQLite `VACUUM INTO` shortcut is not compatible with minSdk 26. Do not copy a live database or its WAL/SHM files.
+- Room dependency is 2.8.5 and `androidx.sqlite:sqlite-bundled:2.6.2` remains available for the planned production driver.
+- First migration step: all six schema migrations (1→2 through 6→7) now provide both the legacy `SupportSQLiteDatabase` callback and the Room 2.8 `SQLiteConnection` callback, delegating to the same SQL statements. The production builder still has no `setDriver`; current migration tests exercise compatibility mode only. This is an incremental preparation step, not proof that BundledSQLiteDriver is active.
+- Remaining compatibility blockers found in the PR diff:
+  - `CatalogueRepository.kt` and `OperationRepository.kt` use `RoomDatabase.withTransaction`.
+  - Instrumentation tests use `database.openHelper`, direct `SupportSQLiteDatabase` queries, and `runInTransaction`.
+  - `MainActivity` currently builds Room without a driver and has no direct `openHelper` access.
+  - No `@RawQuery` or `RoomDatabase.Callback` usages were found in the inspected PR diff.
+- Next steps: convert repository writes to `useWriterConnection` + `immediateTransaction`; convert test SQL/assertion helpers to driver APIs; add a BundledSQLiteDriver-backed fresh-create and v1→v7 migration test; prove repository atomicity, Flow invalidation and close/reopen; run API 26 and API 35 before setting the driver in production.
+- Do not implement SAF, snapshotting, restore or rollback until the single-driver database architecture passes all required tests.
