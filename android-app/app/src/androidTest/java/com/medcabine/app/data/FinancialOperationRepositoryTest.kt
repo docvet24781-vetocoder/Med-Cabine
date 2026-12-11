@@ -39,7 +39,7 @@ class FinancialOperationRepositoryTest {
         assertEquals(OperationType.TRANSFER.name, source?.operationType)
         assertEquals(OperationType.TRANSFER.name, destination?.operationType)
         assertEquals(4_250L, source?.amountMinor); assertEquals(4_250L, destination?.amountMinor)
-        assertEquals(1, database.openHelper.readableDatabase.query("SELECT id FROM workspace_transfers WHERE id = ?", arrayOf(transfer.id)).use { it.count })
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id = ?", bind = { it.bindText(1, transfer.id) }))
         assertEquals(4_250L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
         assertEquals(4_250L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
         assertEquals(0L, repository.observeTotal(SOURCE, OperationType.EXPENSE, 0L, Long.MAX_VALUE).first())
@@ -52,8 +52,8 @@ class FinancialOperationRepositoryTest {
         assertNotNull(runCatching { repository.recordTransfer(SOURCE, OTHER, 100L, OCCURRED_AT) }.exceptionOrNull())
         assertNotNull(runCatching { repository.recordExpense(SOURCE, 0L, OCCURRED_AT) }.exceptionOrNull())
         assertNotNull(runCatching { repository.recordIncome(SOURCE, -1L, OCCURRED_AT) }.exceptionOrNull())
-        assertEquals(0, database.openHelper.readableDatabase.query("SELECT id FROM operations").use { it.count })
-        assertEquals(0, database.openHelper.readableDatabase.query("SELECT id FROM workspace_transfers").use { it.count })
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
     }
 
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
