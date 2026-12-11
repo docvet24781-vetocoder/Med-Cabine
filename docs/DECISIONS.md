@@ -263,3 +263,17 @@ This file records decisions that should not be silently changed. Add new decisio
 - **Required proof before exposing close/quiesce APIs:** deterministic JVM tests for admission, concurrent leases, operation completion, cancellation, Flow collection/release, quiescence with active collectors, timeout/failure without close, resume after an aborted quiescence, stale-generation rejection, and idempotent state transitions; Android instrumentation on API 26 and API 35 must prove the actual Compose/ViewModel collectors are disposed before Room closes and a fresh graph works after reopen.
 - **Consequences:** Implement the lease primitive and exhaustive concurrency tests first; then integrate all repository suspend methods and Room-backed Flow factories; then introduce an application-owned presentation/session host to dispose collectors; only after the complete drain proof may DatabaseSessionController gain a close/reopen API. Filesystem replacement, SAF restore and restore UI remain blocked.
 - **Explicit non-goal:** Do not solve collector shutdown by cancelling an arbitrary Activity, ViewModel or parent coroutine Job from a repository. That can terminate unrelated UI work and is not an acceptable quiescence mechanism.
+
+
+## ADR-029 — Shared session leases for operation and dashboard repositories
+
+- **Status:** Accepted; implementation submitted for API 26/API 35 validation.
+- **Context:** The shared session gate already protects workspace and catalogue repositories, but purchases, payment allocations, expenses, income, transfers, operation history, balances and dashboard queries still accessed the same Room instance without leases. Closing Room while any of these consumers remained active would violate ADR-028.
+- **Decision:**
+  1. Inject the exact session-owned `DatabaseOperationGate` into `OperationRepository` and `DashboardRepository`; production repositories must not create independent gates.
+  2. Each operation/history/total/open-balance Flow acquires one observation lease per collection and holds it until cancellation or completion.
+  3. Dashboard's combined monthly-totals and outstanding-balance Flow acquires one lease around the combined collection, not separate nested leases for each DAO source.
+  4. Purchase, payment allocation, transfer, expense and income writes each acquire one operation lease spanning the complete database operation and Room transaction. Expense/income share the private `recordSimple` entry point so they do not acquire nested leases.
+  5. Existing standalone repository constructors retain a default gate for test/source compatibility; the production `DatabaseSessionController` always injects its one shared generation gate.
+- **Required proof:** Android instrumentation must prove each operation Flow holds/releases a lease on collector lifecycle; the dashboard combined Flow holds/releases one lease; every write category is rejected after quiescence with no partial DB writes. Run the complete API 26/API 35 matrix and inspect XML reports before accepting the implementation.
+- **Consequences:** This closes the repository layer for purchase/finance/history/dashboard access only after validation. It does not prove UI collector disposal or authorize Room close/reopen, restore replacement, SAF or backup/restore UI; those remain blocked by ADR-028.
