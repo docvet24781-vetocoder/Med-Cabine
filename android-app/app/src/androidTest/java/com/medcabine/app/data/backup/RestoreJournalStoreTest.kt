@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -70,10 +71,28 @@ class RestoreJournalStoreTest {
         try {
             val journal = File(directory, RestoreJournalStore.JOURNAL_FILE_NAME)
             journal.writeText("formatVersion=999\n")
-            assertThrows(IllegalArgumentException::class.java) {
+            assertThrows(IOException::class.java) {
                 RestoreJournalStore(directory).read()
             }
             assertTrue("Corrupt journal must be preserved for diagnosis/recovery", journal.isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsValidLookingPhaseTamperingUsingChecksum() {
+        val directory = newDirectory()
+        try {
+            val store = RestoreJournalStore(directory)
+            store.write(record())
+            val journal = File(directory, RestoreJournalStore.JOURNAL_FILE_NAME)
+            journal.writeText(journal.readText().replace("phase=PREPARED", "phase=ROLLED_BACK"))
+
+            assertThrows(IOException::class.java) {
+                RestoreJournalStore(directory).read()
+            }
+            assertTrue("Tampered journal must be preserved for diagnosis/recovery", journal.isFile)
         } finally {
             directory.deleteRecursively()
         }
