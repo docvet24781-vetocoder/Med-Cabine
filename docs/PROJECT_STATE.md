@@ -216,3 +216,12 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - The previous one-line `python3 -c 'exec(...)'` attempt still failed before instrumentation on both API levels: the workflow command contained double-escaped newline sequences, so Python received literal `\\n` characters and raised `SyntaxError: unexpected character after line continuation character`.
 - Corrected the escaping so the `exec` string receives actual newline escapes while retaining a single shell command. Fix commit: `44b9695313e6fb49bbd3a503a99f139a5d5e5d41`.
 - Run #48746817006 is not accepted: both API jobs stopped before tests. A fresh run on the corrected workflow is required. No application source or production database-driver configuration was changed.
+
+### BundledSQLiteDriver API 26/35 matrix — verified
+
+- Android quality Run #48747668928 completed successfully on both emulator APIs. Artifacts were downloaded and manually inspected:
+  - API 26 artifact `16501442719`: **37/37 Android instrumentation tests passed**, 0 failures/errors/skips; **33/33 JVM tests passed**, 0 failures/errors/skips.
+  - API 35 artifact `16502147339`: **37/37 Android instrumentation tests passed**, 0 failures/errors/skips; **33/33 JVM tests passed**, 0 failures/errors/skips.
+- Both Android XML reports include `BundledDriverLifecycleTest` (1 case) and all 3 driver-backed migration cases. Both JVM reports include `BackupArchiveCodecTest` 8/8.
+- The earlier failures were CI script execution/quoting defects, not application test failures. The corrected one-command readiness probe is in commit `44b9695313e6fb49bbd3a503a99f139a5d5e5d41`.
+- This closes the test-only API 26/35 driver matrix gate. It does **not** yet validate the production app startup path: `MainActivity` still uses Room compatibility mode. Next is a source audit of production migrations, callbacks, raw queries and repository transaction entry points, then a controlled production-builder switch followed by another full API 26/35 regression. Snapshot/SAF/restore remain blocked until a safe snapshot mechanism is independently proven.
