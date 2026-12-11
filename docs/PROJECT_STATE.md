@@ -1,3 +1,10 @@
+## Filesystem boundary CI correction — 2026-12-12
+
+- The first API 26 PR job failed during Kotlin compilation in DatabaseFileOperations.kt: a default constructor lambda referenced an instance method before initialization. This was not a runtime filesystem failure; Android instrumentation was skipped as a consequence.
+- Corrected by deferring default fsync action initialization to the class body after the directory property. All new JUnit methods explicitly declare Unit; added a before-rename injected-failure test and raised the exact CI gate to 9 cases.
+- Fix commits: 45861f4913141614ad0aff4da6eed161b699a78e, d6ced260dcfc2c542433e0c25251e0d8fc77f5c3, 05716b7d3530f63a3e23c75fd89530bfbddfdc19, 2cd46d9d7ca363f0cd628de8a006fed030c01d98.
+- Fresh push #48898278595 and PR #48898283835 are queued. No pass is claimed until both API levels finish and XML artifacts are inspected.
+
 ## Scoped database filesystem boundary — implementation started (2026-12-12)
 
 - Closed the previous per-member ledger validation: push run [#48895362450](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48895362450) and PR run [#48895370570](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48895370570) both passed on API 26 and API 35.
