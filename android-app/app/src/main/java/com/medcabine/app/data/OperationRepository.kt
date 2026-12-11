@@ -1,6 +1,5 @@
 package com.medcabine.app.data
 
-import androidx.room.withTransaction
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.OperationDao
 import com.medcabine.app.data.local.OperationHistoryRow
@@ -97,7 +96,7 @@ class OperationRepository(
             require(it.unitPriceMinor >= 0) { "Unit price cannot be negative." }
         }
 
-        return database.withTransaction {
+        return database.withWriterTransaction {
             val timestamp = now()
             val preparedLines = lines.map { draft ->
                 val product = productDao.getProduct(workspaceId, draft.productId)
@@ -183,7 +182,7 @@ class OperationRepository(
         require(purchaseOperationId.isNotBlank()) { "Purchase is required." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Payment note must not exceed 2,000 characters." }
 
-        return database.withTransaction {
+        return database.withWriterTransaction {
             val purchase = operationDao.getById(workspaceId, purchaseOperationId)
                 ?: throw IllegalArgumentException("Purchase was not found in this workspace.")
             require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
@@ -223,7 +222,7 @@ class OperationRepository(
         require(sourceWorkspaceId != destinationWorkspaceId) { "Source and destination workspaces must be different." }
         require(amountMinor > 0) { "Transfer amount must be greater than zero." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Transfer note must not exceed 2,000 characters." }
-        return database.withTransaction {
+        return database.withWriterTransaction {
             val workspaces = database.workspaceDao()
             val source = workspaces.getById(sourceWorkspaceId) ?: throw IllegalArgumentException("Source workspace was not found.")
             val destination = workspaces.getById(destinationWorkspaceId) ?: throw IllegalArgumentException("Destination workspace was not found.")
