@@ -59,10 +59,16 @@ class SessionPresentationLifecycleHost : LifecycleOwner {
 
     private fun synchronize() {
         val activityState = activityOwner?.lifecycle?.currentState ?: Lifecycle.State.CREATED
-        val target = if (pausedForQuiescence && activityState.isAtLeast(Lifecycle.State.STARTED)) {
+        // INITIALIZED and DESTROYED are not valid session-host endpoints: the host
+        // survives Activity recreation and must never enter a terminal state.
+        val stableActivityState = when (activityState) {
+            Lifecycle.State.INITIALIZED, Lifecycle.State.DESTROYED -> Lifecycle.State.CREATED
+            else -> activityState
+        }
+        val target = if (pausedForQuiescence && stableActivityState.isAtLeast(Lifecycle.State.STARTED)) {
             Lifecycle.State.CREATED
         } else {
-            activityState
+            stableActivityState
         }
         registry.currentState = target
     }
