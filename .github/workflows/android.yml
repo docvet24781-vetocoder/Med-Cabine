@@ -82,6 +82,7 @@ jobs:
           recovery_planner_cases = []
           database_file_set_cases = []
           database_file_move_ledger_cases = []
+          database_file_operations_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -108,6 +109,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerTest")
                   )
+                  database_file_operations_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileOperationsTest")
+                  )
 
           codec_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
@@ -119,6 +124,7 @@ jobs:
           print("RestoreJournalRecoveryPlannerTest cases:", len(recovery_planner_cases))
           print("DatabaseFileSetTest cases:", len(database_file_set_cases))
           print("DatabaseFileMoveLedgerTest cases:", len(database_file_move_ledger_cases))
+          print("DatabaseFileOperationsTest cases:", len(database_file_operations_cases))
           if len(codec_cases) < 8:
               print(f"::error::Expected all 8 backup codec tests; found {len(codec_cases)}.")
               sys.exit(1)
@@ -147,6 +153,16 @@ jobs:
           )
           if database_file_move_ledger_failures:
               print(f"::error::Database file move ledger tests contain {database_file_move_ledger_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_operations_cases) != 8:
+              print(f"::error::Expected exactly 8 database file operations tests; found {len(database_file_operations_cases)}.")
+              sys.exit(1)
+          database_file_operations_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_operations_cases
+          )
+          if database_file_operations_failures:
+              print(f"::error::Database file operations tests contain {database_file_operations_failures} failed, errored, or skipped cases.")
               sys.exit(1)
           planner_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
