@@ -113,8 +113,8 @@ jobs:
           if len(restore_journal_cases) < 12:
               print(f"::error::Expected all 12 restore journal record tests; found {len(restore_journal_cases)}.")
               sys.exit(1)
-          if len(restore_journal_store_cases) < 4:
-              print(f"::error::Expected all 4 restore journal store tests; found {len(restore_journal_store_cases)}.")
+          if len(restore_journal_store_cases) < 5:
+              print(f"::error::Expected all 5 restore journal store tests; found {len(restore_journal_store_cases)}.")
               sys.exit(1)
           if codec_failures or totals["failures"] or totals["errors"] or totals["skipped"]:
               print("::error::JVM unit-test report contains failures, errors, or skipped tests.")
