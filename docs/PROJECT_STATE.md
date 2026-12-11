@@ -252,3 +252,12 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
   - Both Android reports include `BundledDriverLifecycleTest` and all 3 migration cases; both JVM reports include `BackupArchiveCodecTest` 8/8.
 - Production Room now uses the bundled driver. This closes the single-driver runtime activation gate, but does not validate any backup snapshot operation. The previous mixed-driver snapshot candidate remains rejected; snapshot/SAF/restore remain blocked pending a new Room-owned snapshot design and concurrent-writer tests on API 26/35.
 - Implementation commits include factory `61250ba`, production wiring `29a139a`, lifecycle test `1d6ad1c`, migration tests `d7c8322` / `f3d64b1`, and writer-helper documentation `eccd676`. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## Restore journal store validation correction — pending (2026-12-11)
+
+- Run #48836261850 failed before Android instrumentation. API 35 completed **45/45 JVM tests, zero failures/errors/skips**, but its report gate incorrectly looked for the five Android RestoreJournalStoreTest cases in JVM XML. API 26 failed earlier during Kotlin Compose plugin marker resolution; no tests ran on that leg. The plugin resolution failure is not yet classified as a source incompatibility because the same plugin resolved in the API 35 leg; the next matrix run must establish whether it recurs.
+- Corrected the workflow: JVM reports now gate only JVM suites; Android instrumentation reports require all five RestoreJournalStoreTest cases and no failed/errored/skipped cases. The instrumentation minimum is raised from 41 to 46 so missing discovery cannot pass silently.
+- Workflow correction commit: cf6ef7c57c40a2be5b828353874e38457a58f4bc.
+- Fresh validation is running on both API 26 and API 35: [Android quality Run #48837127504](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48837127504). This is pending; no claim of successful store execution or backup readiness is made.
+- No live database replacement, Room lifecycle refactor, SAF restore UI, or user-facing backup/restore capability has been started. PR #1 remains Draft/open/unmerged; main untouched.
