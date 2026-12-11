@@ -95,14 +95,14 @@ class PaymentAllocationRepositoryTest {
 
         assertEquals(
             0,
-            database.openHelper.readableDatabase.query(
-                "SELECT id FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
-                arrayOf(WORKSPACE)
-            ).use { it.count }
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
         )
         assertEquals(
             0,
-            database.openHelper.readableDatabase.query("SELECT id FROM payment_allocations").use { it.count }
+            database.readInt("SELECT COUNT(*) FROM payment_allocations")
         )
         val remaining = repository.observeOpenPurchaseBalances(WORKSPACE).first().single()
         assertEquals(2_000L, remaining.outstandingAmountMinor)
