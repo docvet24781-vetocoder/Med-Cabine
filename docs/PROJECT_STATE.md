@@ -125,7 +125,7 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 - Verified on Android quality run #48629135597: all workflow steps passed. Downloaded and inspected artifact android-instrumentation-reports (artifact ID 16451082797): 33 tests, 0 failures, 0 errors, 0 skipped. OperationHistoryRepositoryTest passed 3/3.
 - Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48629135597. Code/test fix commit: 92d5635dcf0f0dc28ba27e21c36bede37614f788.
 
-## Dashboard and monthly financial analytics — implemented; validation pending
+## Dashboard and monthly financial analytics — implemented and verified
 
 - Added reactive workspace-scoped monthly aggregates for purchases, expenses, income and payments over a six-month default window (repository supports 3–24 months).
 - Dashboard fills months with no activity with zero values and groups timestamps by the device's local calendar month.
@@ -154,7 +154,7 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 
 ## Remaining work
 
-1. Complete backup/restore and recovery. `BackupArchiveCodec` creates a versioned ZIP with SHA-256 integrity metadata and stages extraction without touching the live database. Baseline Android quality Run #48730514682 passed the JVM unit-test task (the original five codec tests were present), debug APK assembly, instrumentation compilation and the inspected 36/36 Room instrumentation XML report (0 failures/errors/skips). Follow-up hardening added strict manifest key/duplicate validation, app-version character validation, caller-owned stream preservation and three regression tests; CI now explicitly gates the eight `BackupArchiveCodecTest` cases and uploads JVM XML reports alongside instrumentation reports. Follow-up Run #48731882956 has passed the unit-test task and codec-specific report gate; APK assembly is in progress. ADR-021 records the proposed bundled SQLite snapshot approach, pending concurrent-writer and minSdk 26 proof. Still required: a proven consistent SQLite snapshot mechanism compatible with minSdk 26, SAF export/import, SQLite integrity and Room schema validation, staged atomic restore/rollback, and interrupted-swap recovery tests. Do not treat the archive codec as a complete backup feature.
+1. Complete backup/restore and recovery. `BackupArchiveCodec` creates a versioned ZIP with SHA-256 integrity metadata and stages extraction without touching the live database. Verified on Android quality Run #48731882956: inspected XML confirms 8/8 `BackupArchiveCodecTest` JVM tests and 36/36 Room instrumentation tests, zero failures/errors/skips. The later mixed-driver snapshot candidate was rejected and removed after SQLITE_IOERR_SHORT_READ (Run #48736439535; artifact 16496852524: 37/38 instrumentation tests passed, with all 36 non-snapshot Room tests green). ADR-021 now requires a single Room `BundledSQLiteDriver` before snapshot design resumes. Still required: driver-backed Room proof on API 26/API 35, a proven consistent snapshot mechanism, SAF export/import, SQLite integrity and Room schema validation, staged atomic restore/rollback, and interrupted-swap recovery tests. Do not treat the archive codec as a complete backup feature.
 2. Backup/restore, recovery tests and data export/import workflows.
 3. Arabic/French localization, RTL, accessibility and usability.
 4. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
