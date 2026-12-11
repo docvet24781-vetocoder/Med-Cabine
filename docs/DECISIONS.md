@@ -1,6 +1,14 @@
 ## ADR-027 — Application-owned database session and restore quiescence boundary
 
-- Status: **Architecture accepted; implementation not started.** This decision records the required ownership boundary before any live-database replacement code is written. It does not authorize restore, file swaps, or SAF UI.
+- Status: **Architecture accepted; initial application-owned session implementation submitted for CI validation. Quiescence and replacement remain unimplemented.** This decision records the required ownership boundary before any live-database replacement code is written. It does not authorize restore, file swaps, or SAF UI.
+- Initial implementation on `feature/android-app-foundation`:
+  - Added `DatabaseSessionController`, which lazily creates one production Room instance and one immutable repository graph, with synchronized single initialization and cleanup if graph construction fails.
+  - Registered `MedCabineApplication` and moved session ownership out of `MainActivity`. Activity recreation now obtains the same application-owned session; the retained Activity ViewModels and the recreated Activity therefore refer to repositories from the same graph.
+  - Added `DatabaseSessionControllerTest` to launch and recreate `MainActivity`, then assert identity of the session, Room instance and all repositories.
+  - This first slice deliberately has no close, reset, replacement or generation rollover API. It cannot yet quiesce/cancel database operations or Room Flow collectors and must not be treated as restore readiness.
+  - Source commits: `2558da6` (controller), `7fd0432` (Application), `b8fe1d7` (lifecycle test), `61ef948` (Activity wiring), `2e903eb` (manifest registration).
+  - CI validation: [Android quality Run #48854652198](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48854652198) is queued; no result is claimed yet.
+
 - Source audit findings:
   1. `MainActivity` owns a lazy `MedCabineDatabase` and constructs repositories and ViewModel factories in every `onCreate`.
   2. The Activity-scoped `ViewModelProvider` retains existing ViewModels across configuration changes. Those ViewModels retain repositories/DAOs from the previous Activity instance, while the recreated Activity has already evaluated its lazy database and built a second repository graph. This can leave a newly opened database unused while the retained ViewModels continue to reference the old graph.
