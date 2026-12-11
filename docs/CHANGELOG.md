@@ -420,3 +420,9 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - This is classified as an emulator/framework readiness failure, not a Room test assertion failure. The API 26 job is not accepted as passed and the driver compatibility gate remains open.
 - Replaced the opaque readiness one-liner with individually named, captured diagnostics for package manager, activity manager, storage manager and framework package path; changed the package-path probe to `pm path android`, added a 240-second deadline and retained five consecutive successful probes as the readiness condition.
 - CI diagnostic commit: `6fc6bcdd4dd826d6c4e20582ca46dd0897770cb5`. Fresh matrix validation is required before further production database-driver changes.
+
+## 2026-12-11 — Fix emulator-runner script execution semantics
+
+- Run #48746046917 failed on both API 26 and API 35 before instrumentation. Logs show `android-emulator-runner` invoked each configured script line separately with `sh -c`; the multi-line Python heredoc was split and the shell returned `import: not found` (exit 127). No Android tests executed; this is a workflow scripting defect, not an app test failure.
+- Replaced the heredoc with a single `python3 -c 'exec(...)'` shell command. It keeps the named service checks and detailed diagnostics without relying on multi-line script support. Commit: `89f10631edfb316c8a6c00af79e13cea6a8723d0`.
+- Fresh matrix run is pending. API 26/35 driver compatibility remains unproven; production driver enablement and snapshot/SAF/restore remain blocked.
