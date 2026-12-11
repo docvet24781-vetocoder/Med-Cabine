@@ -2,9 +2,9 @@
 
 - Added AndroidX `androidx.sqlite:sqlite-bundled:2.6.2` without changing Room's existing platform driver.
 - Added `SqliteSnapshotter`: uses a dedicated `BundledSQLiteDriver` connection and `VACUUM INTO` to create a standalone snapshot; validates SQLite file header, `PRAGMA integrity_check` and `PRAGMA foreign_key_check`; rejects missing/empty sources, same source/destination, missing staging directory and existing destination; deletes incomplete output on failure. SQL path quoting handles apostrophes.
-- Added instrumentation tests for a deliberately open, uncommitted Room write transaction. The expected snapshot contains only the previous committed parent/child pair while Room later commits the second pair; also tests existing-destination preservation. Test destination includes an apostrophe.
+- Added instrumentation tests for a deliberately open, uncommitted Room write transaction. The expected snapshot contains only the previous committed parent/child pair while Room later commits the second pair; also tests existing-destination preservation. Test destination includes an apostrophe. The test copies the output into a separate app database slot and opens it through the current Room database builder with the full migration chain to verify schema compatibility.
 - CI now requires at least 38 Android instrumentation tests on API 35 and adds a separate API 26 emulator job that runs the snapshot tests alone. The proof is not accepted until both reports are downloaded and inspected.
-- CI validation Run #48733832682: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48733832682 (in progress at documentation update).
+- Initial CI validation Run #48733832682: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48733832682. Follow-up Run #48734045826 includes the additional Room reopen/schema validation: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48734045826. Both were pending/queued at documentation update; no snapshot-test pass is claimed.
 - This is a candidate, not yet a production backup workflow. The helper must be called on a dedicated IO thread with an exclusively reserved app-private destination. SAF, Room schema/migration validation of snapshots, restore, rollback and crash recovery remain future work.
 
 ## 2026-12-11 — Identify minSdk 26 SQLite snapshot compatibility constraint
