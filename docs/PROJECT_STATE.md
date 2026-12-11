@@ -196,3 +196,11 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Matrix change commit: `ac224be4bbdc5521721f052925500020643b470d`. Await both new jobs and inspect both artifacts before declaring API 26/35 driver validation complete.
 - Production `MainActivity` still uses Room compatibility mode. Do not enable BundledSQLiteDriver until both API matrix jobs pass and their XML reports are inspected. Backup snapshot/SAF/restore remain blocked.
 
+
+## API 26/35 matrix attempt — Run #48744241697
+
+- API 35 completed successfully. The downloaded artifact `16500382558` was manually inspected: **37/37 Android instrumentation tests passed** (0 failures/errors/skips); the JVM report contains **33/33 passed**, including 8/8 `BackupArchiveCodecTest`.
+- API 26 did **not** execute instrumentation tests. Its emulator reported `sys.boot_completed=1`, but the framework-readiness probe never achieved five consecutive successful checks. The API 26 artifact `16500943280` contains the 33 passing JVM tests but no Android instrumentation XML. Therefore this is an emulator/framework readiness failure, not an observed application test assertion failure; API 26 driver compatibility remains unproven.
+- The failed readiness probe previously suppressed individual command output, preventing diagnosis. CI commit `6fc6bcdd4dd826d6c4e20582ca46dd0897770cb5` replaces the opaque one-line probe with named checks (`pm list packages`, activity, storage and framework package path), captured diagnostics, a 240-second deadline and five consecutive stable probes. It also uses `pm path` rather than the newer `cmd package path` form.
+- A fresh API 26/35 matrix run is required. Do not enable the production `BundledSQLiteDriver` or proceed with snapshot/SAF/restore until API 26 produces and passes the complete instrumentation report.
+- PR #1 remains Draft/open/unmerged; `main` is untouched.
