@@ -1,12 +1,19 @@
 package com.medcabine.app.data
 
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.WorkspaceDao
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -49,6 +56,44 @@ class WorkspaceRepositoryTest {
         val workspace = repository.createWorkspace("Personal")
 
         assertFalse(workspace.isArchived)
+    }
+
+    @Test
+    fun observationLeaseIsHeldForTheEntireRepositoryFlowCollection() = runBlocking {
+        val gate = DatabaseOperationGate(1L)
+        val repository = WorkspaceRepository(FakeWorkspaceDao(), gate)
+        val firstEmission = CompletableDeferred<Unit>()
+
+        assertEquals(0, gate.snapshot().activeObservations)
+        val collector = launch {
+            repository.observeActive().onEach { firstEmission.complete(Unit) }.collect()
+        }
+
+        firstEmission.await()
+        assertEquals(1, gate.snapshot().activeObservations)
+
+        val quiescence = launch { gate.awaitQuiescence() }
+        yield()
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+
+        collector.cancelAndJoin()
+        quiescence.join()
+        assertEquals(0, gate.snapshot().activeObservations)
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
+    fun repositoryRejectsNewWorkspaceWritesAfterQuiescenceStarts() = runBlocking {
+        val dao = FakeWorkspaceDao()
+        val gate = DatabaseOperationGate(1L)
+        val repository = WorkspaceRepository(dao, gate)
+
+        gate.awaitQuiescence()
+        val result = runCatching { repository.createWorkspace("Must not be written") }
+
+        assertTrue(result.isFailure)
+        assertTrue(dao.allRows.isEmpty())
+        assertEquals(0, gate.snapshot().activeOperations)
     }
 }
 
