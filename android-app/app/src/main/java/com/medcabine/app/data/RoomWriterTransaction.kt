@@ -5,10 +5,8 @@ import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 
 /**
- * Runs related DAO writes atomically through Room's driver-backed writer connection.
- *
- * Room 2.8 supports this API while still in SupportSQLite compatibility mode, so
- * repositories can move to the driver API before the production builder calls setDriver().
+ * Runs related DAO writes atomically through Room's configured driver-backed writer connection.
+ * Every DAO operation in the block participates in the same immediate Room transaction.
  */
 internal suspend fun <T> RoomDatabase.withWriterTransaction(
     block: suspend () -> T
