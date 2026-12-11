@@ -93,7 +93,7 @@ class OperationRepositoryGateTest {
         assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
         assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
         assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
-        assertEquals(0, database.readInt("SELECT COUNT(*) FROM transfers"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
         assertEquals(0, gate.snapshot().activeOperations)
         assertEquals(0, gate.snapshot().activeLeases)
     }
