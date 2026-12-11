@@ -1,6 +1,7 @@
 package com.medcabine.app.data
 
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
@@ -15,7 +16,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class FinancialOperationRepositoryTest {
-    private val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MedCabineDatabase::class.java).allowMainThreadQueries().build()
+    private val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MedCabineDatabase::class.java).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
     private val repository = OperationRepository(database, database.operationDao(), database.productDao()) { RECORDED_AT }
     @After fun closeDatabase() { database.close() }
 
