@@ -159,8 +159,8 @@ jobs:
           for report in reports:
               print("Report:", report)
 
-          if totals["tests"] < 36:
-              print(f"::error::Expected at least 36 instrumentation tests; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+          if totals["tests"] < 38:
+              print(f"::error::Expected at least 38 instrumentation tests; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
               sys.exit(1)
           if totals["failures"] or totals["errors"] or totals["skipped"]:
               print("::error::Instrumentation report contains failures, errors, or skipped tests.")
