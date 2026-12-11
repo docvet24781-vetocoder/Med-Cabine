@@ -10,6 +10,7 @@ import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -77,9 +78,7 @@ class CatalogueRepositoryGateTest {
         }
 
         assertTrue(result.isFailure)
-        assertTrue(database.productDao().observeCatalogue(WORKSPACE_ID, "", false, 10).let { flow ->
-            runBlocking { flow.first().isEmpty() }
-        })
+        assertTrue(database.productDao().observeCatalogue(WORKSPACE_ID, "", false, 10).first().isEmpty())
         assertEquals(0, gate.snapshot().activeOperations)
     }
 
