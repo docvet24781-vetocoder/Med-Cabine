@@ -1,17 +1,18 @@
-## Current in-progress stage — restore journal foundation
+## Current in-progress stage — restore journal identity hardening
 
-- Added RestoreJournalRecord and RestoreJournalPhase on the feature branch. The record has a strict versioned properties format, validates operation ID/timestamp/file-name constraints, rejects unknown/duplicate/missing fields, and permits only explicit forward/rollback transitions. It performs no filesystem operations and does not touch the live database.
-- Added 10 JVM tests covering round-trip, malformed/future/duplicate/unknown/missing fields, path traversal rejection, timestamp validation, legal transitions, skipped/reversed transitions and terminal states.
-- Android workflow gate now requires all 10 RestoreJournalRecordTest cases in addition to the existing archive codec tests.
-- Commits: source bf8493921e4222d2b28e203134412cd891c8a6cc; tests 32439d8d794d72875dc04de514c2576df240e3de; CI gate d25719c037b5108bd0da453e7bc3d697744e9816.
-- CI Run #48827452276 is queued/running on API 26 and API 35. This journal foundation is **not verified yet**; do not proceed to filesystem swap implementation until this run succeeds and the JVM reports are inspected.
-- The journal record is only a serialization/state-transition primitive. Atomic durable writes, fsync, sidecar-aware file moves, rollback executor, process-death recovery and app-level Room lifecycle coordination remain unimplemented.
+- RestoreJournalRecord serialization and phase-transition foundation is verified by CI Run #48827452276 on API 26 and API 35. Both downloaded XML artifacts were inspected: each reports 41/41 Android instrumentation tests and 33/33 JVM tests, zero failures/errors/skips; RestoreJournalRecordTest passed 10/10 on both APIs.
+- Review found a hardening gap: staged and rollback filenames were individually path-safe but could refer to a different UUID than operationId. The record now requires exact operation-bound filenames for both files.
+- Added regression tests for rollback filename path traversal and mismatched operation identity; the suite is now 12 tests and the CI XML gate requires all 12.
+- Source commit: 58dc7bb3a7aa5e0d128238a369f9ed8aac3a87ed; test commit: ce711137b50f894ef76524aec169bce24a90166b; workflow gate commit: fb285795f97234bdc21ff189ee0177d25edb6bcb.
+- Latest identity-hardening CI Run #48833243548 is running on API 26 and API 35. Do not mark this follow-up verified until both artifacts are downloaded and inspected.
+- Still unimplemented: durable atomic journal writes/fsync, sidecar-aware move protocol, rollback executor, process-death recovery, coordinated Room lifecycle owner, SAF integration and restore UI. No live DB replacement is permitted yet.
 
 # Med-Cabine — Canonical Project State
 
 ## Latest verified status — 2026-12-11
 
-- Restore preflight is now verified on both supported CI endpoints. Run #48821412214 (latest head) completed successfully on API 26 and API 35. Both downloaded XML artifacts were inspected: each reports 41/41 Android instrumentation tests and 33/33 JVM tests, with 0 failures, 0 errors and 0 skipped tests. BackupRestoreValidatorTest executed and passed on both APIs.
+- Restore journal serialization/state-transition foundation verified on Run #48827452276: API 26 and API 35 each passed 41/41 Android instrumentation and 33/33 JVM tests, zero failures/errors/skips; RestoreJournalRecordTest passed 10/10 on each API. Identity-binding hardening is a separate follow-up currently pending Run #48833243548.
+- Restore preflight is verified on Run #48821412214 on API 26 and API 35. Both downloaded XML artifacts were inspected: each reports 41/41 Android instrumentation tests and 33/33 JVM tests, with 0 failures, 0 errors and 0 skipped tests. BackupRestoreValidatorTest executed and passed on both APIs.
 - Earlier snapshot/archive service baseline Run #48756366623 was also inspected on both APIs: 40/40 instrumentation and 33/33 JVM, no failures/errors/skips. This includes the Room-owned VACUUM INTO snapshot and archive round-trip/cleanup.
 - Previously observed defects and dispositions: separate-driver snapshot approach rejected after SQLITE_IOERR_SHORT_READ; snapshot creation moved to the live Room-owned writer connection. The .lck sidecar cleanup defect was fixed and passed both APIs. Earlier Gradle/version-catalog setup errors were corrected before the passing matrix. Strict XML report gates now require expected suites and named critical tests.
 - No live restore/swap is implemented. SAF integration, closing/reopening the application database, atomic replacement, rollback and process-death recovery remain blocked pending a separately reviewed protocol and fault-injection proof.
