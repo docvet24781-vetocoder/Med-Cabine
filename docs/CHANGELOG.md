@@ -1,3 +1,11 @@
+## 2026-12-11 — Verify restore journal foundation and harden operation identity
+
+- Run #48827452276 passed on API 26 and API 35. Downloaded and manually parsed both artifacts: each has 41/41 instrumentation tests and 33/33 JVM tests, with zero failures/errors/skips. RestoreJournalRecordTest passed 10/10 on both APIs.
+- Source review found that staged and rollback filenames could each be syntactically safe while referring to UUIDs unrelated to operationId. Hardened the record so both filenames must be derived exactly from the operation UUID.
+- Added two regression tests (rollback path traversal and cross-operation filename mismatch), bringing the journal suite to 12 cases; CI now requires all 12.
+- Identity-hardening CI is pending on API 26/API 35: [Run #48833243548](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48833243548). Do not mark this follow-up verified until its two XML artifacts are inspected.
+- Commits: source 58dc7bb3a7aa5e0d128238a369f9ed8aac3a87ed; tests ce711137b50f894ef76524aec169bce24a90166b; CI gate fb285795f97234bdc21ff189ee0177d25edb6bcb; project state 20bbb949d4f1dffd903455c0b412ec8a18e70c4a.
+
 ## 2026-12-11 — Start restore journal foundation (CI pending)
 
 - Added RestoreJournalRecord and RestoreJournalPhase as a strict, versioned, path-safe journal representation and constrained phase transition model. No live DB or filesystem mutation is performed.
