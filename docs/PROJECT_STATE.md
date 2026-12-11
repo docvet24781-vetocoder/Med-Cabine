@@ -1,18 +1,16 @@
-## Current in-progress stage — database session ownership and restore quiescence
+## Current in-progress stage — application-owned database session
 
-- RestoreJournalRecoveryPlanner safety refinement is now verified. Android quality Run #48847777865 completed successfully: [GitHub Actions](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48847777865).
-- Both downloaded artifacts were manually inspected, not inferred from the green workflow status:
-  - API 26 artifact `16555294976`: 46/46 Android instrumentation tests and 63/63 JVM tests; zero failures, errors or skips.
-  - API 35 artifact `16556238859`: 46/46 Android instrumentation tests and 63/63 JVM tests; zero failures, errors or skips.
-  - `RestoreJournalRecoveryPlannerTest`: exactly 18/18 on both APIs, including `movedStageMustBeRevalidatedBeforeInstall`.
-- The latest planner requires a staged database to be re-opened through the production Room factory and revalidated after process death immediately before installation. File presence alone is not evidence of candidate integrity. See ADR-026.
-- A source audit identified an ownership/lifecycle hazard before live restore work:
-  - `MainActivity` constructs a lazy database and repository graph per Activity instance.
-  - Activity-scoped ViewModels survive configuration recreation and retain their previous repositories/DAOs; the recreated Activity can therefore create a second database/repository graph that its retained ViewModels do not use.
-  - The database is not explicitly closed, and current ViewModels expose Room Flows and launch repository operations in `viewModelScope`. There is no central gate proving that all consumers have stopped before close.
-- ADR-027 is accepted as the required architecture: one application-owned, generation-tagged database session; admission control and quiescence; cancellation/drain of Flow collectors and finite operations; explicit close; fresh repository/ViewModel graph after reopen; journal recovery before normal database publication on process startup.
-- **No session-controller implementation or live file swap has been started.** The next implementation stage is the session ownership/quiescence boundary and lifecycle proof. The filesystem swapper, SAF restore UI and user-facing restore remain blocked until that layer and subsequent fault-injection recovery tests pass.
-- PR #1 remains Draft/open/unmerged. Work stays on `feature/android-app-foundation`; `main` is untouched.
+- Latest restore planner safety refinement remains verified by Run #48847777865: API 26 and API 35 each passed 46/46 Android instrumentation and 63/63 JVM tests; exactly 18/18 planner tests passed on each API, with zero failures/errors/skips. XML artifacts were manually inspected.
+- Source audit found that `MainActivity` previously opened its own lazy Room instance and built a new repository graph in every Activity instance. Activity-scoped ViewModels survive configuration recreation and retain the old repositories/DAOs, creating a risk of duplicate database instances and mismatched object graphs.
+- Initial ownership refactor has been submitted:
+  - `DatabaseSessionController` lazily opens one production Room instance and builds one immutable repository graph under synchronized initialization. Failed graph construction closes the partially opened database.
+  - `MedCabineApplication` owns the controller for the process lifetime; `MainActivity` now obtains all repositories from that shared session. The manifest registers the custom Application.
+  - `DatabaseSessionControllerTest` launches and recreates MainActivity, then asserts that the session, Room instance and all repositories retain object identity.
+  - Source commits: `2558da6032f2e425adfff58986f10072762418b0`, `7fd0432f4e2d1bdca9f7ed4b017bc6fe7d778dc5`, `b8fe1d7b876fd9562d057474231440dd2549f3a7`, `61ef9487521d3c3a9b2fd8b67fa29c6678b2bf19`, `2e903ebb1ce255faa0401dbe94a60728c9c926d2`.
+- CI validation is queued: [Android quality Run #48854652198](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48854652198). Do not claim this code/test slice passes until both API jobs and XML reports are inspected.
+- **Known deliberate limitation:** this first slice does not implement operation admission control, cancellation/drain of active writes, Flow collector quiescence, database close/reopen, generation rollover or live file replacement. No close/reset API was added. Backup/restore UI and the filesystem swapper remain blocked.
+- Next after CI: inspect XML, fix any actual failures without weakening gates, then design/test the operation lease and quiescence boundary before adding any close operation.
+- PR #1 remains Draft/open/unmerged; work remains on `feature/android-app-foundation`; `main` is untouched.
 
 ---
 
