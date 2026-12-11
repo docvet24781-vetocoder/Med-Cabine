@@ -33,7 +33,8 @@ class DatabaseSessionController(context: Context) {
             val operationRepository = OperationRepository(
                 database = database,
                 operationDao = database.operationDao(),
-                productDao = database.productDao()
+                productDao = database.productDao(),
+                operationGate = operationGate
             )
             MedCabineDatabaseSession(
                 generation = generation,
@@ -50,7 +51,10 @@ class DatabaseSessionController(context: Context) {
                     operationGate = operationGate
                 ),
                 operationRepository = operationRepository,
-                dashboardRepository = DashboardRepository(database.operationDao())
+                dashboardRepository = DashboardRepository(
+                    operationDao = database.operationDao(),
+                    operationGate = operationGate
+                )
             )
         } catch (failure: Throwable) {
             try {
