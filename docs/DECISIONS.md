@@ -205,3 +205,11 @@ This file records decisions that should not be silently changed. Add new decisio
 - **Actions:** no pending restore; abort before swap; install staged candidate; validate installed candidate; restore original; finalize committed restore; finalize rolled-back restore; or preserve all files and require review.
 - **Safety rule:** Any layout not uniquely covered by a tested state transition fails closed. The future coordinator must re-check the inventory and validate the selected database immediately before mutation. Planner output alone is never authorization to delete or replace files.
 - **Consequences:** Added 18 JVM tests and a CI gate requiring all 18 with zero failures/errors/skips. This does not implement the coordinator, sidecar handling, process-death recovery, Room lifecycle ownership, SAF or restore UI. Those remain blocked until fault-injection proof passes on API 26 and API 35.
+
+
+## ADR-026 — Revalidate staged database after interrupted restore
+
+- **Status:** Safety refinement implemented; fresh API 26/API 35 CI validation pending.
+- **Context:** A staged database file may exist after process death, but file existence does not establish that its contents remain intact or that it is the same validated candidate previously inspected. The file may have been truncated, replaced, or corrupted before recovery.
+- **Decision:** When the journal is in `ORIGINAL_MOVED` and a staged candidate exists, the pure recovery planner must return `VALIDATE_STAGED_DATABASE`, never an install action. The recovery coordinator must reopen the candidate through the production Room factory and repeat schema, integrity and foreign-key validation immediately before installation. Validation failure must preserve the original rollback database and fail closed.
+- **Consequence:** Updated the planner enum and regression test. No filesystem mutation is implemented by this change. Installation remains blocked until a future coordinator enforces the validation result and crash-injection tests prove the full protocol.
