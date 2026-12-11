@@ -497,3 +497,11 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Updated lifecycle and all three migration instrumentation cases to use the same factory, so CI validates the production configuration rather than a duplicated test builder.
 - Android quality Run #48749071609 passed API 26 and API 35. Downloaded and inspected artifacts `16502992530` and `16503007202`: each has 37/37 instrumentation tests and 33/33 JVM tests, zero failures/errors/skips. Lifecycle test and all three migration cases passed on both APIs; BackupArchiveCodec passed 8/8.
 - Production single-driver activation is verified. This does not revive or validate the rejected snapshot candidate. Snapshot/SAF/restore remain blocked pending a new Room-owned consistent-snapshot design and API 26/35 concurrent-writer proof.
+
+
+### Restore journal store CI gate correction — 2026-12-11
+
+- Investigated Run #48836261850: API 35 JVM tests were 45/45 green, but the CI gate searched for Android instrumentation tests in the JVM report. API 26 also encountered a Kotlin Compose plugin marker resolution failure before tests; this was not proven to be a code incompatibility.
+- Fixed the workflow scope: five store tests are checked only in Android instrumentation XML, with a strict total minimum of 46 and explicit no-failure/no-error/no-skip checks. JVM report validation no longer references Android instrumentation tests.
+- Commit: cf6ef7c57c40a2be5b828353874e38457a58f4bc.
+- Fresh API 26/API 35 validation: [Run #48837127504](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48837127504), pending at documentation update time. Store persistence remains unverified until reports are inspected.
