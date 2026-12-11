@@ -145,7 +145,7 @@ data class DatabaseFileMoveLedger(
                 value != "." &&
                 value != ".." &&
                 '/' !in value &&
-                '\\\\' !in value &&
+                value.none { it == 92.toChar() } &&
                 value == java.io.File(value).name
     }
 }
