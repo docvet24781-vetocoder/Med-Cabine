@@ -13,7 +13,12 @@ internal class DatabaseFileMoveExecutor(
     private val ledgerPersistence: DatabaseFileMoveLedgerPersistence
 ) {
     @Throws(IOException::class)
-    fun execute(initialLedger: DatabaseFileMoveLedger): DatabaseFileMoveLedger {
+    fun execute(initialLedger: DatabaseFileMoveLedger): DatabaseFileMoveLedger =
+        synchronized(PROCESS_EXECUTION_LOCK) {
+            executeLocked(initialLedger)
+        }
+
+    private fun executeLocked(initialLedger: DatabaseFileMoveLedger): DatabaseFileMoveLedger {
         var ledger = ledgerPersistence.read() ?: initialLedger.also(::persistVerified)
         requireSameOperation(ledger, initialLedger)
 
@@ -158,4 +163,10 @@ internal class DatabaseFileMoveExecutor(
 
     private fun asIoException(message: String, failure: Exception): IOException =
         if (failure is IOException) failure else IOException(message, failure)
+
+    companion object {
+        // Serialize the entire operation, not only an individual rename. This is
+        // process-wide protection; it is not a substitute for a multiprocess lock.
+        private val PROCESS_EXECUTION_LOCK = Any()
+    }
 }
