@@ -31,7 +31,9 @@ class RestoreJournalStore(directory: File) {
 
     @Throws(IOException::class)
     fun write(record: RestoreJournalRecord) {
-        val payload = record.encode().toByteArray(StandardCharsets.UTF_8)
+        val body = record.encode().toByteArray(StandardCharsets.UTF_8)
+        val checksum = sha256(body)
+        val payload = body + "sha256=$checksum\\n".toByteArray(StandardCharsets.UTF_8)
         check(payload.size <= MAX_JOURNAL_BYTES) { "Restore journal exceeds the supported size." }
 
         synchronized(PROCESS_LOCK) {
@@ -77,7 +79,19 @@ class RestoreJournalStore(directory: File) {
         } catch (failure: Exception) {
             throw IOException("Restore journal is not valid UTF-8.", failure)
         }
-        RestoreJournalRecord.decode(decoded)
+        val checksumMarker = "\\nsha256="
+        val markerIndex = decoded.lastIndexOf(checksumMarker)
+        if (markerIndex < 0 || !decoded.endsWith("\\n")) {
+            throw IOException("Restore journal checksum is missing.")
+        }
+        val body = decoded.substring(0, markerIndex + 1)
+        val checksum = decoded.substring(markerIndex + checksumMarker.length).removeSuffix("\\n")
+        if (!CHECKSUM_PATTERN.matches(checksum) ||
+            !constantTimeEquals(checksum, sha256(body.toByteArray(StandardCharsets.UTF_8)))
+        ) {
+            throw IOException("Restore journal checksum does not match.")
+        }
+        RestoreJournalRecord.decode(body)
     }
 
     private fun ensurePrivateDirectory() {
@@ -114,6 +128,20 @@ class RestoreJournalStore(directory: File) {
     }
 
     companion object {
+        private val CHECKSUM_PATTERN = Regex("^[0-9a-f]{64}$")
+
+        private fun sha256(bytes: ByteArray): String =
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(bytes)
+                .joinToString("") { byte -> "%02x".format(byte) }
+
+        private fun constantTimeEquals(left: String, right: String): Boolean {
+            if (left.length != right.length) return false
+            var difference = 0
+            for (index in left.indices) difference = difference or (left[index].code xor right[index].code)
+            return difference == 0
+        }
+
         const val JOURNAL_FILE_NAME = "restore.journal"
         const val TEMPORARY_FILE_NAME = "restore.journal.tmp"
         const val MAX_JOURNAL_BYTES = 8 * 1024
