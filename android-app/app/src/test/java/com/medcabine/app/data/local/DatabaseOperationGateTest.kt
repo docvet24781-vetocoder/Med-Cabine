@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -154,4 +155,82 @@ class DatabaseOperationGateTest {
         assertEquals(DatabaseOperationGate.State.CLOSED, gate.snapshot().state)
         assertEquals(0, gate.snapshot().activeLeases)
     }
+
+    @Test
+    fun quiescenceTimeoutKeepsGateClosedToAdmissionUntilConsumersDrain() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 10L)
+        val lease = gate.acquireOperation()
+
+        val completed = withTimeoutOrNull(25) {
+            gate.awaitQuiescence()
+            true
+        } ?: false
+
+        assertFalse(completed)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+        assertEquals(1, gate.snapshot().activeOperations)
+        assertThrows(IllegalStateException::class.java) { gate.acquireOperation() }
+        assertThrows(IllegalStateException::class.java) { gate.markClosed() }
+
+        lease.close()
+        withTimeout(1_000) { gate.awaitQuiescence() }
+        gate.resumeAfterAbortedQuiescence()
+        assertEquals(DatabaseOperationGate.State.OPEN, gate.snapshot().state)
+        gate.acquireOperation().close()
+    }
+
+    @Test
+    fun cancellingQuiescenceWaiterDoesNotResumeAdmissionOrReleaseActiveLease() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 11L)
+        val lease = gate.acquireObservation()
+        val waiter = launch { gate.awaitQuiescence() }
+
+        withTimeout(1_000) {
+            while (gate.snapshot().state != DatabaseOperationGate.State.QUIESCING) yield()
+        }
+        waiter.cancelAndJoin()
+
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+        assertEquals(1, gate.snapshot().activeObservations)
+        assertThrows(IllegalStateException::class.java) { gate.acquireOperation() }
+
+        lease.close()
+        withTimeout(1_000) { gate.awaitQuiescence() }
+        gate.resumeAfterAbortedQuiescence()
+        assertEquals(DatabaseOperationGate.State.OPEN, gate.snapshot().state)
+    }
+
+    @Test
+    fun quiescenceWaitsForBothOperationAndObservationLeases() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 12L)
+        val operationEntered = CompletableDeferred<Unit>()
+        val operation = launch {
+            gate.withOperation {
+                operationEntered.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val collector = launch {
+            gate.observe(flow<Int> { awaitCancellation() }).collect()
+        }
+
+        withTimeout(1_000) { operationEntered.await() }
+        withTimeout(1_000) {
+            while (gate.snapshot().activeObservations != 1) yield()
+        }
+        assertEquals(1, gate.snapshot().activeOperations)
+        assertEquals(1, gate.snapshot().activeObservations)
+
+        val quiescence = async { gate.awaitQuiescence() }
+        yield()
+        assertFalse(quiescence.isCompleted)
+
+        operation.cancelAndJoin()
+        collector.cancelAndJoin()
+        withTimeout(1_000) { quiescence.await() }
+        assertEquals(0, gate.snapshot().activeOperations)
+        assertEquals(0, gate.snapshot().activeObservations)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
 }
