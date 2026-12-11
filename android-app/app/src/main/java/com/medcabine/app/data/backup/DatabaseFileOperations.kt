@@ -89,45 +89,48 @@ internal class ScopedDatabaseFileOperations(
             "Source and destination database names must differ."
         }
 
-        val sourceSnapshot = inspect(sourceDatabaseName)
-        val destinationSnapshot = inspect(destinationDatabaseName)
-        val source = sourceSnapshot.entries.single { it.member == member }
-        val destination = destinationSnapshot.entries.single { it.member == member }
+        synchronized(PROCESS_MOVE_LOCK) {
+            // Serialize preflight and rename inside this app-private, single-process scope.
+            val sourceSnapshot = inspect(sourceDatabaseName)
+            val destinationSnapshot = inspect(destinationDatabaseName)
+            val source = sourceSnapshot.entries.single { it.member == member }
+            val destination = destinationSnapshot.entries.single { it.member == member }
 
-        if (source.presence != DatabaseFileSet.Presence.REGULAR_FILE) {
-            throw IOException("Move source is missing or unsafe for $member.")
-        }
-        if (destination.presence != DatabaseFileSet.Presence.ABSENT) {
-            throw IOException("Move destination already exists or is unsafe for $member.")
-        }
+            if (source.presence != DatabaseFileSet.Presence.REGULAR_FILE) {
+                throw IOException("Move source is missing or unsafe for $member.")
+            }
+            if (destination.presence != DatabaseFileSet.Presence.ABSENT) {
+                throw IOException("Move destination already exists or is unsafe for $member.")
+            }
 
-        val canonicalDirectory = directory.canonicalFile
-        val sourceFile = File(canonicalDirectory, sourceDatabaseName + member.suffix)
-        val destinationFile = File(canonicalDirectory, destinationDatabaseName + member.suffix)
-        requireDirectChild(sourceFile, canonicalDirectory)
-        requireDirectChild(destinationFile, canonicalDirectory)
+            val canonicalDirectory = directory.canonicalFile
+            val sourceFile = File(canonicalDirectory, sourceDatabaseName + member.suffix)
+            val destinationFile = File(canonicalDirectory, destinationDatabaseName + member.suffix)
+            requireDirectChild(sourceFile, canonicalDirectory)
+            requireDirectChild(destinationFile, canonicalDirectory)
 
-        faultInjector.onCheckpoint(DatabaseFileOperationCheckpoint.BEFORE_ATOMIC_MOVE)
-        try {
-            Files.move(
-                sourceFile.toPath(),
-                destinationFile.toPath(),
-                StandardCopyOption.ATOMIC_MOVE
-            )
-        } catch (failure: AtomicMoveNotSupportedException) {
-            throw IOException("Filesystem does not support the required atomic database-member move.", failure)
-        } catch (failure: Exception) {
-            if (failure is IOException) throw failure
-            throw IOException("Atomic database-member move failed.", failure)
-        }
-        faultInjector.onCheckpoint(DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE)
+            faultInjector.onCheckpoint(DatabaseFileOperationCheckpoint.BEFORE_ATOMIC_MOVE)
+            try {
+                Files.move(
+                    sourceFile.toPath(),
+                    destinationFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (failure: AtomicMoveNotSupportedException) {
+                throw IOException("Filesystem does not support the required atomic database-member move.", failure)
+            } catch (failure: Exception) {
+                if (failure is IOException) throw failure
+                throw IOException("Atomic database-member move failed.", failure)
+            }
+            faultInjector.onCheckpoint(DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE)
 
-        val sourceAfter = inspect(sourceDatabaseName).entries.single { it.member == member }
-        val destinationAfter = inspect(destinationDatabaseName).entries.single { it.member == member }
-        if (sourceAfter.presence != DatabaseFileSet.Presence.ABSENT ||
-            destinationAfter.presence != DatabaseFileSet.Presence.REGULAR_FILE
-        ) {
-            throw IOException("Post-move inventory is ambiguous; preserve both candidates.")
+            val sourceAfter = inspect(sourceDatabaseName).entries.single { it.member == member }
+            val destinationAfter = inspect(destinationDatabaseName).entries.single { it.member == member }
+            if (sourceAfter.presence != DatabaseFileSet.Presence.ABSENT ||
+                destinationAfter.presence != DatabaseFileSet.Presence.REGULAR_FILE
+            ) {
+                throw IOException("Post-move inventory is ambiguous; preserve both candidates.")
+            }
         }
     }
 
@@ -167,5 +170,6 @@ internal class ScopedDatabaseFileOperations(
 
     companion object {
         const val LIVE_DATABASE_NAME = "med-cabine.db"
+        private val PROCESS_MOVE_LOCK = Any()
     }
 }
