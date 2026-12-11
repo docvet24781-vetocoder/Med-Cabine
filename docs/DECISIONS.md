@@ -1,3 +1,28 @@
+## ADR-027 — Application-owned database session and restore quiescence boundary
+
+- Status: **Architecture accepted; implementation not started.** This decision records the required ownership boundary before any live-database replacement code is written. It does not authorize restore, file swaps, or SAF UI.
+- Source audit findings:
+  1. `MainActivity` owns a lazy `MedCabineDatabase` and constructs repositories and ViewModel factories in every `onCreate`.
+  2. The Activity-scoped `ViewModelProvider` retains existing ViewModels across configuration changes. Those ViewModels retain repositories/DAOs from the previous Activity instance, while the recreated Activity has already evaluated its lazy database and built a second repository graph. This can leave a newly opened database unused while the retained ViewModels continue to reference the old graph.
+  3. The Activity does not explicitly close the database. Database-owning repositories retain the Room instance and DAO references; several ViewModels launch finite operations in `viewModelScope`, and other ViewModels expose long-lived Room Flows to UI collectors.
+  4. There is no application-level database-session owner or single quiescence gate. Calling `RoomDatabase.close()` alone would not prove that pending repository operations and Flow collectors have stopped.
+- Decision:
+  1. Introduce one application-owned `DatabaseSessionController` as the only authority that opens, publishes, quiesces and closes the production Room session. Activity recreation must attach to the existing session and must never independently create another database or repository graph.
+  2. Represent each opened database and its repositories as one immutable, generation-tagged session. No repository, DAO or ViewModel from an older generation may be reused after the session is retired.
+  3. Before restore replacement, atomically stop admitting new database work; cancel and await session-owned Flow collectors; drain or cancel all finite operations under a defined policy; then close the single Room instance. A close is permitted only after the controller proves quiescence.
+  4. Keep all database access behind the session boundary. Do not expose raw DAOs or the database to UI code or to the filesystem swapper. The restore coordinator receives a narrow, testable quiescence/retirement capability rather than direct access to application repositories.
+  5. After replacement/recovery, open a fresh production-factory Room instance, validate it, publish a new session generation, and construct a fresh repository/ViewModel graph. Reject stale-generation work rather than silently redirecting it to the new database.
+  6. On process startup, journal recovery and candidate validation must run before publishing/opening the normal application database session. An interrupted or ambiguous state must preserve all candidates and fail closed.
+- Required proof before implementing the filesystem swap:
+  - Activity configuration recreation reuses exactly one Room instance and one repository graph; no duplicate open database is created.
+  - Quiescence prevents new reads/writes, cancels Flow collectors, and waits for active writes to finish before close.
+  - A retired generation rejects stale repository/operation access; a fresh generation works after reopen.
+  - Close and reopen are idempotent and safe under repeated lifecycle events.
+  - Process-death tests prove recovery runs before normal Room publication.
+  - Run the complete API 26/API 35 regression and inspect the XML reports, including zero failures/errors/skips.
+- Consequences: the next implementation stage is the session ownership/quiescence layer and its lifecycle tests, not the filesystem swapper. Fault-injected swap/recovery tests remain mandatory afterwards. SAF backup/restore UI remains blocked.
+- Audit scope: `MainActivity.kt`, `MedCabineDatabaseFactory.kt`, `MedCabineDatabase.kt`, and the current Workspace, Catalogue, Purchase, Payment, Operation Entry, Operation History and Dashboard ViewModels/repositories. No production code was changed during this audit.
+
 ## ADR-021 — Single-driver SQLite architecture for consistent snapshots
 
 - Status: **Production single-driver migration completed and verified.** The earlier mixed-driver snapshot candidate remains rejected and removed; it is not a production backup mechanism.
