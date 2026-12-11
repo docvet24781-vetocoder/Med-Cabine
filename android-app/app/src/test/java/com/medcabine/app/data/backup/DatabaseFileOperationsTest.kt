@@ -144,6 +144,31 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
+    fun failureBeforeAtomicMovePreservesTheOriginalSourceAndAbsentDestination(): Unit {
+        val scope = scope()
+        try {
+            val live = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
+            writeMember(scope.directory, live, DatabaseFileSet.Member.DATABASE)
+            val sourceBytes = File(scope.directory, live).readBytes()
+            val operations = scope.operations(
+                injector = DatabaseFileOperationFaultInjector { checkpoint ->
+                    if (checkpoint == DatabaseFileOperationCheckpoint.BEFORE_ATOMIC_MOVE) {
+                        throw IOException("injected pre-rename failure")
+                    }
+                }
+            )
+
+            assertThrows(IOException::class.java) {
+                operations.moveAtomically(DatabaseFileSet.Member.DATABASE, live, scope.rollback)
+            }
+            assertTrue(sourceBytes.contentEquals(File(scope.directory, live).readBytes()))
+            assertFalse(File(scope.directory, scope.rollback).exists())
+        } finally {
+            scope.directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun failureImmediatelyAfterAtomicMoveLeavesInventoryForReconciliation(): Unit {
         val scope = scope()
         try {
