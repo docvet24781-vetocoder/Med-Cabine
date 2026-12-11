@@ -51,7 +51,7 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
-    fun atomicallyMovesOneRegularMemberAndLeavesOtherMembersUntouched() {
+    fun atomicallyMovesOneRegularMemberAndLeavesOtherMembersUntouched(): Unit {
         val scope = scope()
         try {
             writeMember(scope.directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, DatabaseFileSet.Member.DATABASE)
@@ -82,7 +82,7 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
-    fun refusesDestinationCollisionWithoutOverwritingEitherCandidate() {
+    fun refusesDestinationCollisionWithoutOverwritingEitherCandidate(): Unit {
         val scope = scope()
         try {
             val live = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
@@ -104,7 +104,7 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
-    fun refusesMissingSourceAndDoesNotCreateDestination() {
+    fun refusesMissingSourceAndDoesNotCreateDestination(): Unit {
         val scope = scope()
         try {
             assertThrows(IOException::class.java) {
@@ -121,7 +121,7 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
-    fun rejectsSymlinkSourceAndPreservesItsTarget() {
+    fun rejectsSymlinkSourceAndPreservesItsTarget(): Unit {
         val scope = scope()
         try {
             val live = File(scope.directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
@@ -144,7 +144,7 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
-    fun failureImmediatelyAfterAtomicMoveLeavesInventoryForReconciliation() {
+    fun failureImmediatelyAfterAtomicMoveLeavesInventoryForReconciliation(): Unit {
         val scope = scope()
         try {
             val live = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
@@ -168,7 +168,7 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
-    fun directorySyncFailureIsReportedWithoutDeletingMovedCandidate() {
+    fun directorySyncFailureIsReportedWithoutDeletingMovedCandidate(): Unit {
         val scope = scope()
         try {
             val live = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
@@ -185,7 +185,7 @@ class DatabaseFileOperationsTest {
     }
 
     @Test
-    fun directorySyncRunsBothFaultCheckpoints() {
+    fun directorySyncRunsBothFaultCheckpoints(): Unit {
         val scope = scope()
         try {
             val checkpoints = mutableListOf<DatabaseFileOperationCheckpoint>()
