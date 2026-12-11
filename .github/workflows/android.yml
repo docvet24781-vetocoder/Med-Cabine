@@ -93,10 +93,6 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("RestoreJournalRecordTest")
                   )
-                  restore_journal_store_cases.extend(
-                      case for case in suite.iter("testcase")
-                      if case.attrib.get("classname", "").endswith("RestoreJournalStoreTest")
-                  )
 
           codec_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
@@ -225,8 +221,8 @@ jobs:
           for report in reports:
               print("Report:", report)
 
-          if totals["tests"] < 41:
-              print(f"::error::Expected at least 41 instrumentation tests; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+          if totals["tests"] < 46:
+              print(f"::error::Expected at least 46 instrumentation tests including restore journal store coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
               sys.exit(1)
           if len(lifecycle_cases) < 1:
               print("::error::BundledDriverLifecycleTest did not execute.")
@@ -246,8 +242,15 @@ jobs:
           if len(restore_validator_cases) < 1:
               print("::error::BackupRestoreValidatorTest did not execute.")
               sys.exit(1)
-          if len(restore_journal_store_cases) < 5:
-              print(f"::error::Expected all 5 restore journal store tests; found {len(restore_journal_store_cases)}.")
+          if len(restore_journal_store_cases) != 5:
+              print(f"::error::Expected exactly 5 restore journal store tests; found {len(restore_journal_store_cases)}.")
+              sys.exit(1)
+          store_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in restore_journal_store_cases
+          )
+          if store_failures:
+              print(f"::error::RestoreJournalStoreTest contains {store_failures} failed, errored, or skipped cases.")
               sys.exit(1)
           if totals["failures"] or totals["errors"] or totals["skipped"]:
               print("::error::Instrumentation report contains failures, errors, or skipped tests.")
