@@ -1,5 +1,5 @@
 ## ADR-019 — Workspace financial dashboard and reporting semantics
-- Status: Implemented; Android emulator validation pending on Run #48635327059.
+- Status: Implemented; emulator validation pending. Run #48635327059 timed out before instrumentation began (API 35 google_apis image did not boot within 600 seconds under software CPU emulation); no app-test failure was observed. CI recovery commit 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5 enables KVM when available, uses google_atd, and allows 900 seconds. Validate on Run #48728562395.
 - Dashboard queries must always be scoped to one active workspace. No cross-workspace aggregation is permitted.
 - Monthly summaries use the device's local calendar month and fill months without activity with zero values. The default chart window is six months; repository bounds are 3–24 months.
 - Purchase value, operating expenses, income and payment events are distinct series. Payments are not added to purchases a second time; transfers are excluded from revenue/expense metrics.
