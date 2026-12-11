@@ -294,3 +294,13 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Workflow correction commit: cf6ef7c57c40a2be5b828353874e38457a58f4bc.
 - Fresh validation is running on both API 26 and API 35: [Android quality Run #48837127504](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48837127504). This is pending; no claim of successful store execution or backup readiness is made.
 - No live database replacement, Room lifecycle refactor, SAF restore UI, or user-facing backup/restore capability has been started. PR #1 remains Draft/open/unmerged; main untouched.
+
+
+## Repository gate integration — CatalogueRepository (2026-12-11; CI pending)
+
+- Confirmed the previous `DatabaseOperationGate` + `WorkspaceRepository` integration on commit `37e22525` with downloaded XML artifacts from run #48863908963: API 26 and API 35 each passed 47 Android instrumentation tests and 72 JVM tests; zero failures, errors or skips. `WorkspaceRepositoryTest` now has five JVM cases.
+- Integrated the shared session gate into `CatalogueRepository`. All catalogue and product-code Room Flows acquire observation leases at collection time. Code lookup and price-history reads acquire finite-operation leases. Product creation/edit/archive and barcode add/remove operations hold operation leases across their complete Room writer transactions.
+- `DatabaseSessionController` now injects the same session gate into both Workspace and Catalogue repositories. Its existing cleanup behavior preserves the original open failure if closing the partially created DB also fails.
+- Added `CatalogueRepositoryGateTest` with real in-memory Room instrumentation: observation lease held until collector cancellation/drain, and product writes rejected after quiescence starts.
+- Current source head: `d17ce78795d61dc1366980115f295cfe3584b49a`. API 26/API 35 validation is running: [Run #48867374542](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48867374542). This stage remains unverified until both matrix legs and XML reports are inspected.
+- `OperationRepository` and `DashboardRepository` are not yet gated. Do not expose database close/reopen, file replacement, SAF restore, or restore UI until all repositories and UI Flow collectors are coordinated and tested. PR #1 remains Draft/open/unmerged; `main` is untouched.
