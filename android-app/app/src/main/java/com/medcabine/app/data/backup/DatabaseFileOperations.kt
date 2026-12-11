@@ -56,9 +56,10 @@ internal class ScopedDatabaseFileOperations(
     directory: File,
     operationId: String,
     private val faultInjector: DatabaseFileOperationFaultInjector = DatabaseFileOperationFaultInjector.NONE,
-    private val directorySync: () -> Unit = { syncDirectoryOnAndroid() }
+    directorySync: (() -> Unit)? = null
 ) : DatabaseFileOperations {
     private val directory = directory.absoluteFile
+    private val directorySyncAction: () -> Unit = directorySync ?: { syncDirectoryOnAndroid() }
     private val operationId = operationId.also {
         require(runCatching { UUID.fromString(it) }.isSuccess) { "Operation ID must be a UUID." }
     }
@@ -137,7 +138,7 @@ internal class ScopedDatabaseFileOperations(
     override fun syncDirectory() {
         faultInjector.onCheckpoint(DatabaseFileOperationCheckpoint.BEFORE_DIRECTORY_FSYNC)
         try {
-            directorySync()
+            directorySyncAction()
         } catch (failure: Exception) {
             if (failure is IOException) throw failure
             throw IOException("Could not fsync the database directory.", failure)
