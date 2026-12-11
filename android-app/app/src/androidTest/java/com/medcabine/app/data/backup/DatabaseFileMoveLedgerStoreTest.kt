@@ -111,6 +111,45 @@ class DatabaseFileMoveLedgerStoreTest {
     }
 
     @Test
+    fun failureBeforeTemporaryWriteLeavesNoCommittedOrTemporaryLedger(): Unit {
+        val fixture = fixture()
+        try {
+            val failing = fixture.store { checkpoint ->
+                if (checkpoint == DatabaseFileMoveLedgerStoreCheckpoint.BEFORE_TEMPORARY_WRITE) {
+                    throw IOException("injected before temporary write")
+                }
+            }
+
+            assertThrows(IOException::class.java) { failing.write(fixture.ledger) }
+            assertEquals(null, fixture.store().read())
+            assertFalse(File(fixture.directory,
+                DatabaseFileMoveLedgerStore.temporaryFileName(fixture.operationId)).exists())
+        } finally {
+            fixture.directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failureAfterDirectoryFsyncLeavesTheNewLedgerCommittedAndReadable(): Unit {
+        val fixture = fixture()
+        try {
+            val next = fixture.ledger.beginMove(DatabaseFileSet.Member.DATABASE)
+            val failing = fixture.store { checkpoint ->
+                if (checkpoint == DatabaseFileMoveLedgerStoreCheckpoint.AFTER_DIRECTORY_FSYNC) {
+                    throw IOException("injected after directory fsync")
+                }
+            }
+
+            assertThrows(IOException::class.java) { failing.write(next) }
+            assertEquals(next, fixture.store().read())
+            assertFalse(File(fixture.directory,
+                DatabaseFileMoveLedgerStore.temporaryFileName(fixture.operationId)).exists())
+        } finally {
+            fixture.directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsCorruptCommittedLedgerAndPreservesIt(): Unit {
         val fixture = fixture()
         try {
