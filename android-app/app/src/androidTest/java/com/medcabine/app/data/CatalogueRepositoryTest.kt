@@ -1,6 +1,7 @@
 package com.medcabine.app.data
 
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
@@ -22,7 +23,7 @@ class CatalogueRepositoryTest {
     private val database = Room.inMemoryDatabaseBuilder(
         ApplicationProvider.getApplicationContext(),
         MedCabineDatabase::class.java
-    ).allowMainThreadQueries().build()
+    ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
 
     private val repository = CatalogueRepository(
         database = database,
