@@ -16,7 +16,7 @@
 
 ---
 
-## Current in-progress stage — deterministic restore recovery planner
+## Previous completed stage — deterministic restore recovery planner
 
 - Added pure `RestoreJournalRecoveryPlanner`: it maps a committed journal phase plus the presence/absence of live, staged and rollback database files to one explicit recovery action.
 - The planner performs no I/O, Room access, validation, deletion or rename. Any future coordinator must re-check the file inventory and validate the candidate immediately before mutation.
@@ -25,7 +25,7 @@
 - Initial source commit: d8c02f934b76bebde1cc81b8367a5cbaead21654; tests: 7ec9a398744228827e87d2f499340f393aef85ed; CI gate: cc8dc3218ad50a888875e6c2eab9ea0d23e0aeb5. Safety refinement source: ab69114d7e359f59f197d905080c7566ad3eea58; regression test: 4ed8df39f619fe3ee6f0c76712be843207d2ff43.
 - Previous RestoreJournalStore validation is complete on Run #48837127504: API 26 and API 35 each passed 46/46 instrumentation and 45/45 JVM tests; all five RestoreJournalStore tests passed on each API, with zero failures/errors/skips. Both downloaded XML artifacts were manually inspected.
 - Initial planner implementation passed Run #48841245415: API 26 and API 35 each passed 46/46 instrumentation and 63/63 JVM tests; all 18 planner tests passed on each API with zero failures/errors/skips. Both XML artifacts were downloaded and manually inspected.
-- Post-review safety refinement: when journal phase is ORIGINAL_MOVED and a staged DB exists, planner now returns VALIDATE_STAGED_DATABASE rather than INSTALL_STAGED_DATABASE. A staged file may have changed or become corrupt while the process was down; existence alone is not proof of validity. This refinement and its regression test await CI.
+- Post-review safety refinement: when journal phase is ORIGINAL_MOVED and a staged DB exists, planner now returns VALIDATE_STAGED_DATABASE rather than INSTALL_STAGED_DATABASE. A staged file may have changed or become corrupt while the process was down; existence alone is not proof of validity. This refinement and its regression test passed Run #48847777865 on API 26 and API 35; both XML artifacts were downloaded and inspected.
 - This is decision logic only. It does not implement filesystem replacement, rollback execution, sidecar handling, process-death coordination, Room lifecycle ownership, SAF or restore UI. Do not enable live restore.
 
 ## Previous completed stage — durable restore journal store
