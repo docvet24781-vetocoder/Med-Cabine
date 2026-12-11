@@ -250,7 +250,7 @@ This file records decisions that should not be silently changed. Add new decisio
 
 ## ADR-028 — Database operation leases and coordinated quiescence
 
-- **Status:** Design constraint accepted; the first standalone lease-gate primitive and six JVM tests are submitted for CI validation. Repository integration and UI collector shutdown remain unimplemented. No database close or replacement API is authorized by this ADR alone.
+- **Status:** Design constraint accepted; the first standalone lease-gate primitive and seven JVM tests are submitted for CI validation. Repository integration and UI collector shutdown remain unimplemented. No database close or replacement API is authorized by this ADR alone.
 - **Context:** The application-owned session removes duplicate Room ownership during Activity recreation, but repositories still expose Room-backed Flows and execute finite suspend operations. WorkspaceViewModel also retains a stateIn(WhileSubscribed(5_000)) collector. A counter that tracks only writes, or a gate that waits without coordinating UI collectors, would not prove that Room is unused before close.
 - **Decision:**
   1. Every finite repository operation that can touch Room must hold a session-generation-bound operation lease for its complete database lifetime, including all suspensions and transaction completion. Cancellation and exceptions must release the lease in finally.
