@@ -1,6 +1,5 @@
 package com.medcabine.app.data
 
-import androidx.room.withTransaction
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductCodeEntity
 import com.medcabine.app.data.local.ProductCodeDao
@@ -48,7 +47,7 @@ class CatalogueRepository(
         rawName: String,
         rawUnit: String,
         scannedCode: ProductCodeInput? = null
-    ): ProductEntity = database.withTransaction {
+    ): ProductEntity = database.withWriterTransaction {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         val name = ProductNamePolicy.normalize(rawName)
         val unit = normalizeUnit(rawUnit)
@@ -85,7 +84,7 @@ class CatalogueRepository(
         productId: String,
         rawName: String,
         rawUnit: String
-    ): ProductEntity = database.withTransaction {
+    ): ProductEntity = database.withWriterTransaction {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(productId.isNotBlank()) { "Product is required." }
         val existing = productDao.getProduct(workspaceId, productId)
@@ -109,7 +108,7 @@ class CatalogueRepository(
         workspaceId: String,
         productId: String,
         archived: Boolean
-    ) = database.withTransaction {
+    ) = database.withWriterTransaction {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(productId.isNotBlank()) { "Product is required." }
         require(productDao.getProduct(workspaceId, productId) != null) {
@@ -144,7 +143,7 @@ class CatalogueRepository(
         productId: String,
         rawValue: String,
         rawFormat: String
-    ): ProductCodeEntity = database.withTransaction {
+    ): ProductCodeEntity = database.withWriterTransaction {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(productId.isNotBlank()) { "Product is required." }
         val product = productDao.getProduct(workspaceId, productId)
@@ -164,7 +163,7 @@ class CatalogueRepository(
     }
 
     suspend fun removeProductCode(workspaceId: String, productId: String, codeId: String): Boolean =
-        database.withTransaction {
+        database.withWriterTransaction {
             require(workspaceId.isNotBlank()) { "Workspace is required." }
             require(productId.isNotBlank() && codeId.isNotBlank()) { "Product and code are required." }
             require(productDao.getProduct(workspaceId, productId) != null) {
