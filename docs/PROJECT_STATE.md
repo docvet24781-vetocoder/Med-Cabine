@@ -163,3 +163,12 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 ## Continuity and quality protocol
 
 At each resume: read this file, verify branch/PR/latest CI, then inspect source. Continue from the first incomplete item without asking the user to repeat settled decisions. Commit only on the feature branch. Inspect CI logs and test reports; never equate a commit or successful unit test with full release readiness.
+
+
+## Backup snapshot investigation — 2026-12-11 latest result
+
+- Current candidate SqliteSnapshotter is **not safe to accept**. Run #48734045826 completed with failure. Downloaded and manually inspected artifact 16496244471: 38 Android instrumentation tests, 37 passed, 1 failed, 0 errors, 0 skipped. All existing 36 Room tests passed; both snapshot tests ran; overwrite protection passed.
+- createsConsistentSnapshotWhileRoomHasAnUncommittedWriteTransaction failed with SQLiteDiskIOException: disk I/O error (code 522 SQLITE_IOERR_SHORT_READ) while querying the live Room database after the separate bundled-driver snapshot operation. JVM tests and 8/8 BackupArchiveCodecTest cases passed; APK assembly and instrumentation compilation passed. API 26 job was skipped because the API 35 dependency job failed.
+- This is a real database-integrity warning, not a CI false-green. The current test combines Room's framework SQLite connection with a separate bundled SQLite driver against the same live DB while a Room write transaction is active. Mixed-driver concurrency is the leading hypothesis, not yet a proven low-level root cause. Keep the candidate out of production and do not start SAF UI.
+- Next engineering task: redesign snapshot creation around a database maintenance gate. Block new repository operations, wait for active Room transactions, checkpoint WAL through Room's own connection, close all Room handles, create a unique staged snapshot only after clean closure, validate it, then reopen Room and release the gate. Prove no lost commits, no partial transactions, valid WAL/SHM handling, Room v7 reopen, rollback behavior and API 26/API 35 compatibility before acceptance. A raw file copy while Room is open remains prohibited.
+- Branch remains feature/android-app-foundation; PR #1 remains Draft/open/unmerged; main remains untouched.
