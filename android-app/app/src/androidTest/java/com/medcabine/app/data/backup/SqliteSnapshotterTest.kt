@@ -80,6 +80,22 @@ class SqliteSnapshotterTest {
             assertEquals(1, countRows(live, "snapshot_parent", 2L))
             assertEquals(1, countRows(live, "snapshot_child", 2L))
             assertTrue(live.query("PRAGMA integrity_check").use { it.moveToFirst() && it.getString(0) == "ok" })
+
+            val roomSnapshotName = "room-snapshot-${UUID.randomUUID()}.db"
+            val roomSnapshotFile = context.getDatabasePath(roomSnapshotName)
+            snapshot.copyTo(roomSnapshotFile, overwrite = false)
+            val reopenedRoom = buildDatabase(roomSnapshotName)
+            try {
+                val reopenedSql = reopenedRoom.openHelper.readableDatabase
+                assertEquals(1, countRows(reopenedSql, "snapshot_parent", 1L))
+                assertEquals(0, countRows(reopenedSql, "snapshot_parent", 2L))
+                assertTrue(reopenedSql.query("PRAGMA integrity_check").use {
+                    it.moveToFirst() && it.getString(0) == "ok"
+                })
+            } finally {
+                reopenedRoom.close()
+                context.deleteDatabase(roomSnapshotName)
+            }
         } finally {
             releaseTransaction.countDown()
             writer.shutdownNow()
@@ -104,20 +120,22 @@ class SqliteSnapshotterTest {
     }
 
     private fun openDatabase() {
-        database = Room.databaseBuilder(
-            context,
-            MedCabineDatabase::class.java,
-            databaseName
-        ).addMigrations(
-            MedCabineDatabase.MIGRATION_1_2,
-            MedCabineDatabase.MIGRATION_2_3,
-            MedCabineDatabase.MIGRATION_3_4,
-            MedCabineDatabase.MIGRATION_4_5,
-            MedCabineDatabase.MIGRATION_5_6,
-            MedCabineDatabase.MIGRATION_6_7
-        ).setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING).build()
+        database = buildDatabase(databaseName)
         database.openHelper.writableDatabase
     }
+
+    private fun buildDatabase(name: String): MedCabineDatabase =
+        Room.databaseBuilder(context, MedCabineDatabase::class.java, name)
+            .addMigrations(
+                MedCabineDatabase.MIGRATION_1_2,
+                MedCabineDatabase.MIGRATION_2_3,
+                MedCabineDatabase.MIGRATION_3_4,
+                MedCabineDatabase.MIGRATION_4_5,
+                MedCabineDatabase.MIGRATION_5_6,
+                MedCabineDatabase.MIGRATION_6_7
+            )
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .build()
 
     private fun createProbeTables() {
         val sql = database.openHelper.writableDatabase
