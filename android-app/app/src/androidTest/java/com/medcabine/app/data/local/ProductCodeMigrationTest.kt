@@ -3,8 +3,6 @@ package com.medcabine.app.data.local
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import androidx.room.Room
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.medcabine.app.data.assertNoForeignKeyViolations
 import com.medcabine.app.data.readInt
 import com.medcabine.app.data.readRows
@@ -38,15 +36,7 @@ class ProductCodeMigrationTest {
         val name = newDatabaseName()
         createVersion4DatabaseWithProductCode(name)
 
-        val database = Room.databaseBuilder(context, MedCabineDatabase::class.java, name)
-            .setDriver(BundledSQLiteDriver())
-            .addMigrations(
-                MedCabineDatabase.MIGRATION_4_5,
-                MedCabineDatabase.MIGRATION_5_6,
-                MedCabineDatabase.MIGRATION_6_7
-            )
-            .allowMainThreadQueries()
-            .build()
+        val database = MedCabineDatabaseFactory.create(context, name)
 
         try {
             data class ProductCodeRow(
