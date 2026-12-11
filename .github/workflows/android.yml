@@ -80,6 +80,7 @@ jobs:
           codec_cases = []
           restore_journal_cases = []
           recovery_planner_cases = []
+          database_file_set_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
