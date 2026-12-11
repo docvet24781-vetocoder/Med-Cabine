@@ -154,7 +154,10 @@ class ProductCodeRepositoryTest {
             )
         }.exceptionOrNull()
 
-        assertTrue("Expected SQLite foreign-key protection, got $error", error is SQLiteConstraintException)
+        assertTrue(
+            "Expected SQLite foreign-key protection (SQLite result code 787), got $error",
+            error.isForeignKeyConstraintFailure()
+        )
         assertNull(repository.findProductByCode("w1", "must-not-cross"))
     }
 
@@ -191,4 +194,19 @@ class ProductCodeRepositoryTest {
     private companion object {
         const val FIXED_TIME = 1_800_000_000_000L
     }
+}
+
+
+private fun Throwable?.isForeignKeyConstraintFailure(): Boolean {
+    var current = this
+    while (current != null) {
+        if (current is SQLiteConstraintException) return true
+
+        val message = current.message.orEmpty()
+        if (message.contains("787") && message.contains("FOREIGN KEY constraint failed")) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
 }
