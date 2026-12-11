@@ -71,7 +71,11 @@ class RoomOwnedSqliteSnapshotter(
 
             TemporaryDatabaseSnapshot(destination, appContext, databaseName)
         } catch (failure: Throwable) {
-            appContext.deleteDatabase(databaseName)
+            try {
+                deleteTemporaryDatabase(appContext, destination, databaseName)
+            } catch (cleanupFailure: Throwable) {
+                failure.addSuppressed(cleanupFailure)
+            }
             throw failure
         }
     }
@@ -87,8 +91,22 @@ class TemporaryDatabaseSnapshot internal constructor(
     private val databaseName: String
 ) : Closeable {
     override fun close() {
-        if (file.exists() && !context.deleteDatabase(databaseName)) {
-            throw IOException("Could not delete temporary snapshot database: ${file.name}")
+        deleteTemporaryDatabase(context, file, databaseName)
+    }
+}
+
+private fun deleteTemporaryDatabase(context: Context, file: File, databaseName: String) {
+    context.deleteDatabase(databaseName)
+
+    val sidecars = listOf("-wal", "-shm", "-journal", ".lck")
+        .map { suffix -> File(file.absolutePath + suffix) }
+    for (sidecar in sidecars) {
+        if (sidecar.exists() && !sidecar.delete()) {
+            throw IOException("Could not delete temporary snapshot sidecar: ${sidecar.name}")
         }
+    }
+
+    if (file.exists() && !file.delete()) {
+        throw IOException("Could not delete temporary snapshot database: ${file.name}")
     }
 }
