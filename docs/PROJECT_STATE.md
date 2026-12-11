@@ -225,3 +225,15 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Both Android XML reports include `BundledDriverLifecycleTest` (1 case) and all 3 driver-backed migration cases. Both JVM reports include `BackupArchiveCodecTest` 8/8.
 - The earlier failures were CI script execution/quoting defects, not application test failures. The corrected one-command readiness probe is in commit `44b9695313e6fb49bbd3a503a99f139a5d5e5d41`.
 - This closes the test-only API 26/35 driver matrix gate. It does **not** yet validate the production app startup path: `MainActivity` still uses Room compatibility mode. Next is a source audit of production migrations, callbacks, raw queries and repository transaction entry points, then a controlled production-builder switch followed by another full API 26/35 regression. Snapshot/SAF/restore remain blocked until a safe snapshot mechanism is independently proven.
+
+### Production BundledSQLiteDriver activation — verified
+
+- Source audit confirmed all six schema migrations provide equivalent Room `SQLiteConnection` and legacy `SupportSQLiteDatabase` callbacks; production code contains no `openHelper` or raw `SupportSQLiteDatabase` access outside those migration overloads. Multi-row repository writes use `withWriterTransaction` (`useWriterConnection` + `immediateTransaction`); single-row writes remain DAO operations, and ProductCodeDao transaction methods are Room-managed.
+- Added `MedCabineDatabaseFactory` as the single production Room configuration. It selects `BundledSQLiteDriver`, registers migrations 1→2 through 6→7 and is now used by `MainActivity`.
+- Converted the bundled-driver lifecycle and all three migration cases to use the same factory as production. This removes duplicated test-only builder configuration and validates the actual app database factory.
+- Android quality Run #48749071609 passed on both APIs. Manually inspected artifacts:
+  - API 26 artifact `16502992530`: **37/37 Android instrumentation** and **33/33 JVM** passed; zero failures/errors/skips.
+  - API 35 artifact `16503007202`: **37/37 Android instrumentation** and **33/33 JVM** passed; zero failures/errors/skips.
+  - Both Android reports include `BundledDriverLifecycleTest` and all 3 migration cases; both JVM reports include `BackupArchiveCodecTest` 8/8.
+- Production Room now uses the bundled driver. This closes the single-driver runtime activation gate, but does not validate any backup snapshot operation. The previous mixed-driver snapshot candidate remains rejected; snapshot/SAF/restore remain blocked pending a new Room-owned snapshot design and concurrent-writer tests on API 26/35.
+- Implementation commits include factory `61250ba`, production wiring `29a139a`, lifecycle test `1d6ad1c`, migration tests `d7c8322` / `f3d64b1`, and writer-helper documentation `eccd676`. PR #1 remains Draft/open/unmerged; `main` is untouched.
