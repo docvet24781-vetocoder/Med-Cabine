@@ -142,7 +142,7 @@ class DatabaseOperationGate(val generation: Long) {
     }
 
     private fun release(kind: LeaseKind) {
-        val completeDrain = synchronized(lock) {
+        val completedSignal = synchronized(lock) {
             when (kind) {
                 LeaseKind.OPERATION -> {
                     check(activeOperations > 0) { "Operation lease underflow." }
@@ -153,10 +153,10 @@ class DatabaseOperationGate(val generation: Long) {
                     activeObservations--
                 }
             }
-            activeOperations == 0 && activeObservations == 0
+            if (activeOperations == 0 && activeObservations == 0) drained else null
         }
 
-        if (completeDrain) drained.complete(Unit)
+        completedSignal?.complete(Unit)
     }
 
     class Lease internal constructor(
