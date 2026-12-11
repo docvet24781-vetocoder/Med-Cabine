@@ -307,3 +307,20 @@ This file records decisions that should not be silently changed. Add new decisio
 - **Required fault-injection matrix:** failure before/after every journal write; failure before/after each database and sidecar move; partial move; journal checksum corruption/truncation; process restart at every persisted phase; missing/extra candidate; no-space and permission failures; staged/installed validation failure; rollback failure; repeated recovery; cleanup failure after commit. Assert both resulting file inventory and recoverability of the original database, not merely the selected planner action.
 - **Validation gates:** deterministic JVM tests for each fault point and idempotent reruns; Android instrumentation on API 26 and API 35 using actual app-private files and the production Room factory; inspect XML reports and verify original sentinel data remains readable after every non-committed scenario.
 - **Explicit non-goals:** This ADR does not authorize production database close/reopen, live database rename/swap, SAF, backup/restore UI, or user-facing restore. Those remain blocked until the full executor and application-session handoff are independently reviewed and proven.
+
+## ADR-032 — Durable per-member database file-set move ledger
+
+- Status: **Design implemented as a pure immutable progress model; API 26/API 35 CI validation pending. No filesystem mover is authorized by this ADR.**
+- A SQLite database and its known sidecars (-wal, -shm, -journal, .lck) are one ownership set. A partial move is not a successful move and must never be hidden by treating missing sidecars as harmless.
+- Every member has one durable status: ABSENT, PENDING, MOVE_INTENT, or MOVED. The ledger always contains all five members in a fixed order, including members absent in the initial inventory.
+- The executor protocol, when separately implemented, must persist MOVE_INTENT before each atomic rename and persist MOVED after it. The model itself performs no I/O and cannot move, delete, create or validate files.
+- Restart reconciliation is inventory-driven:
+  - MOVE_INTENT + source present/destination absent → safely return to PENDING.
+  - MOVE_INTENT + source absent/destination present → recognize the rename and advance to MOVED.
+  - Both present or both absent for an expected member → ambiguous; fail closed and preserve candidates.
+  - An initially ABSENT member must remain absent on both sides; any unexpected appearance is ambiguous.
+  - MOVED must continue to match source absent/destination present.
+- Sidecar-only inventory is rejected because it does not establish a valid source database. Unsafe or invalid file-set inventory is rejected before a ledger is created.
+- Added DatabaseFileMoveLedger and 10 JVM tests covering stable member enumeration, write-ahead intent, completion ordering, both crash-window outcomes, ambiguous inventories, absent members, sidecar-only inventory and ledger integrity.
+- CI now requires exactly 10 DatabaseFileMoveLedgerTest cases and rejects failures/errors/skips.
+- No filesystem operation, Room close/reopen, database swap, SAF access or cleanup is implemented here. The next slice is an injectable filesystem adapter and a fault-injected executor operating only in isolated temporary directories. Production wiring remains prohibited until every member-level crash boundary, journal durability boundary, restart recovery and API 26/API 35 regression is proven.
