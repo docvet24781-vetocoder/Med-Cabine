@@ -432,3 +432,12 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Run #48746817006 failed before instrumentation on both API 26 and API 35. The one-line `python3 -c 'exec(...)'` command still contained double-escaped newline sequences; Python raised `SyntaxError: unexpected character after line continuation character`. No Android tests executed.
 - Corrected the command to pass one level of newline escaping into Python while preserving a single shell command, since the emulator runner splits multiline scripts. Commit: `44b9695313e6fb49bbd3a503a99f139a5d5e5d41`.
 - Fresh matrix validation remains mandatory. Production Room stays in compatibility mode; snapshot/SAF/restore remain blocked.
+
+## 2026-12-11 — Complete BundledSQLiteDriver API 26/35 matrix
+
+- Android quality Run #48747668928 passed both matrix jobs. Manually downloaded and parsed both artifacts:
+  - API 26 artifact `16501442719`: 37/37 instrumentation and 33/33 JVM tests passed, zero failures/errors/skips.
+  - API 35 artifact `16502147339`: 37/37 instrumentation and 33/33 JVM tests passed, zero failures/errors/skips.
+- Each Android report contains the bundled-driver lifecycle case and all 3 migration cases; each JVM report confirms BackupArchiveCodec 8/8.
+- The first diagnostic attempt failed because android-emulator-runner splits multiline scripts into separate shell commands; the subsequent single-command attempt had over-escaped newlines. Both were corrected in workflow commit `44b9695313e6fb49bbd3a503a99f139a5d5e5d41`. The successful run proves the corrected readiness gate works on API 26 and 35.
+- Test-only API matrix gate is now closed. Production Room still uses compatibility mode; before changing MainActivity, audit all production migrations, callbacks, raw queries and write transactions. Then switch the production builder and rerun full API 26/35 regression. Snapshot/SAF/restore remain blocked.
