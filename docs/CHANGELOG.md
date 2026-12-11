@@ -349,3 +349,11 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Purchase/expense/income/payment operation data model and repositories.
 - Exact integer-based money and quantity calculations.
 - See git history and `android-app/README.md` for implementation details.
+
+
+## 2026-12-11 — Reject first mixed-driver SQLite snapshot candidate after artifact inspection
+
+- Inspected Android quality Run #48734045826 job logs and downloaded artifact 16496244471. The XML report confirms 38 tests, 1 failure, 0 errors, 0 skipped; all 36 pre-existing Room tests and the snapshot overwrite-protection test passed.
+- The concurrent-writer snapshot test failed with SQLiteDiskIOException: disk I/O error (code 522 SQLITE_IOERR_SHORT_READ) when it queried the still-open Room database after the bundled-driver VACUUM INTO snapshot. The snapshot path and archive codec JVM tests were not enough to establish safe operation; API 26 job did not start because the API 35 job failed.
+- Recorded the observed failure and rejected the current mixed-driver concurrent snapshot candidate in ADR-021. The next design must coordinate Room quiescence/maintenance, WAL checkpoint, closure of all Room handles, staged snapshot validation and Room reopen. No SAF integration or production use until API 26/API 35 proof is green.
+- Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48734045826 (artifact 16496244471).
