@@ -1,3 +1,10 @@
+## 2026-12-11 — Verify isolated restore preflight on API 26 and API 35
+
+- Run #48821412214 completed successfully on API 26 and API 35. Both XML artifacts were downloaded and parsed: 41/41 Android instrumentation tests and 33/33 JVM tests on each API, zero failures/errors/skips.
+- BackupRestoreValidatorTest executed and passed on both APIs, covering archive creation/extraction, production Room open/migration, integrity and foreign-key checks, current schema verification, live DB preservation, and staged DB cleanup.
+- Updated ADR-023 to verified. Added ADR-024 to define the required journaled replacement/recovery protocol and fault-injection matrix. This is a design constraint only; live DB replacement and SAF restore remain unimplemented and blocked.
+- Evidence: [Run #48821412214](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48821412214); API 26 artifact 16543812127; API 35 artifact 16544351585.
+
 ## 2026-12-11 — Add isolated Room restore preflight (CI pending)
 
 - Added BackupRestoreValidator: copies the archive-extracted SQLite file to a unique app-database staging name, opens it through the production MedCabineDatabaseFactory, lets Room validate/apply supported migrations, then checks integrity_check, foreign_key_check and schema version 7.
