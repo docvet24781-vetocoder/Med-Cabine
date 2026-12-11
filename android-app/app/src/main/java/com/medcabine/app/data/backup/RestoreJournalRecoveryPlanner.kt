@@ -14,7 +14,7 @@ object RestoreJournalRecoveryPlanner {
                 else -> p("PREPARED does not match a unique safe layout.")
             }
             RestoreJournalPhase.ORIGINAL_MOVED -> when {
-                !live&&rollback&&staged -> d(RestoreRecoveryAction.INSTALL_STAGED_DATABASE,"Original retained; staged candidate available.")
+                !live&&rollback&&staged -> d(RestoreRecoveryAction.VALIDATE_STAGED_DATABASE,"Original retained; staged candidate must be reopened and validated before installation.")
                 live&&rollback&&!staged -> d(RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE,"Live candidate beside rollback copy requires validation.")
                 !live&&rollback&&!staged -> d(RestoreRecoveryAction.RESTORE_ORIGINAL_DATABASE,"Staged candidate missing; restore original.")
                 else -> p("ORIGINAL_MOVED does not match a unique safe layout.")
@@ -39,4 +39,4 @@ object RestoreJournalRecoveryPlanner {
 }
 data class RestoreRecoverySnapshot(val journal:RestoreJournalRecord?,val liveDatabaseExists:Boolean,val stagedDatabaseExists:Boolean,val rollbackDatabaseExists:Boolean)
 data class RestoreRecoveryDecision(val action:RestoreRecoveryAction,val reason:String)
-enum class RestoreRecoveryAction { NO_PENDING_RESTORE,ABORT_PREPARED_RESTORE,INSTALL_STAGED_DATABASE,VALIDATE_INSTALLED_DATABASE,RESTORE_ORIGINAL_DATABASE,FINALIZE_COMMITTED_RESTORE,FINALIZE_ROLLED_BACK_RESTORE,PRESERVE_FILES_AND_REQUIRE_REVIEW }
+enum class RestoreRecoveryAction { NO_PENDING_RESTORE,ABORT_PREPARED_RESTORE,VALIDATE_STAGED_DATABASE,VALIDATE_INSTALLED_DATABASE,RESTORE_ORIGINAL_DATABASE,FINALIZE_COMMITTED_RESTORE,FINALIZE_ROLLED_BACK_RESTORE,PRESERVE_FILES_AND_REQUIRE_REVIEW }
