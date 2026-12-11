@@ -4,6 +4,8 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -234,6 +236,34 @@ class DatabaseFileMoveExecutorTest {
             assertTrue(File(fixture.directory, fixture.source).isFile)
             assertTrue(File(fixture.directory, fixture.destination).isFile)
         } finally {
+            fixture.cleanup()
+        }
+    }
+
+    @Test
+    fun serializesConcurrentExecutorsForTheSameDatabaseDirectory(): Unit {
+        val fixture = fixture("", "-wal")
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val persistence = MemoryPersistence()
+            val start = CountDownLatch(1)
+            val first = pool.submit<DatabaseFileMoveLedger> {
+                start.await()
+                DatabaseFileMoveExecutor(fixture.operations(), persistence).execute(fixture.ledger)
+            }
+            val second = pool.submit<DatabaseFileMoveLedger> {
+                start.await()
+                DatabaseFileMoveExecutor(fixture.operations(), persistence).execute(fixture.ledger)
+            }
+            start.countDown()
+
+            assertTrue(first.get().isComplete)
+            assertTrue(second.get().isComplete)
+            assertTrue(persistence.current!!.isComplete)
+            assertTrue(File(fixture.directory, fixture.destination).isFile)
+            assertTrue(File(fixture.directory, fixture.destination + "-wal").isFile)
+        } finally {
+            pool.shutdownNow()
             fixture.cleanup()
         }
     }
