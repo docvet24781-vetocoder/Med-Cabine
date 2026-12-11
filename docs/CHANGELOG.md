@@ -1,3 +1,11 @@
+## 2026-12-11 — Reject mixed-driver snapshot and prepare Room migration callbacks
+
+- Inspected current-head Android quality Run #48736439535 and downloaded artifact 16496852524. The XML contains 38 instrumentation tests: 37 passed, 1 failed, 0 errors, 0 skipped. The sole failure is the concurrent-writer snapshot test with `SQLiteDiskIOException / SQLITE_IOERR_SHORT_READ`; all 36 non-snapshot Room tests passed. The eight backup archive codec JVM tests also passed. API 26 proof was skipped because the API 35 job failed.
+- Removed the rejected `SqliteSnapshotter` implementation and its failing test, and removed the premature API 26 snapshot-only CI job. The CI baseline now requires all 36 non-snapshot Room tests; no failing test was marked ignored or silently skipped.
+- Converted all six Room migrations (1→2 through 6→7) to dual Room 2.8 callbacks: legacy `SupportSQLiteDatabase` and new `SQLiteConnection`. Both delegate to the same migration SQL so compatibility mode continues to work while the future driver path is prepared. The production builder still does not call `setDriver`.
+- Next: convert repository writes to `useWriterConnection` + `immediateTransaction`, migrate instrumentation test database access, add driver-backed migration/fresh-create tests, and prove API 26/API 35 before enabling BundledSQLiteDriver in production.
+- No SAF, snapshot, restore or rollback implementation is accepted yet.
+
 ## 2026-12-11 — Add a bundled SQLite snapshot candidate and concurrency proof
 
 - Added AndroidX `androidx.sqlite:sqlite-bundled:2.6.2` without changing Room's existing platform driver.
