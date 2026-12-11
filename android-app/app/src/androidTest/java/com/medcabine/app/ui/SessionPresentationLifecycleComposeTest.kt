@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.medcabine.app.data.local.DatabaseOperationGate
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -13,6 +14,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -29,7 +32,8 @@ class SessionPresentationLifecycleComposeTest {
     fun quiescenceStopsComposeFlowCollectorAndAbortedQuiescenceRestartsIt() {
         val starts = AtomicInteger()
         val stops = AtomicInteger()
-        val source = flow {
+        val gate = DatabaseOperationGate(generation = 1L)
+        val source = gate.observe(flow {
             starts.incrementAndGet()
             try {
                 emit(1)
@@ -37,7 +41,7 @@ class SessionPresentationLifecycleComposeTest {
             } finally {
                 stops.incrementAndGet()
             }
-        }
+        })
 
         lateinit var activity: TestOwner
         lateinit var host: SessionPresentationLifecycleHost
@@ -57,16 +61,23 @@ class SessionPresentationLifecycleComposeTest {
 
         composeRule.waitUntil(timeoutMillis = 5_000) { starts.get() == 1 }
         composeRule.onNodeWithText("1").assertExists()
+        assertEquals(1, gate.snapshot().activeObservations)
 
         composeRule.runOnUiThread { host.pauseForQuiescence() }
-        composeRule.waitUntil(timeoutMillis = 5_000) { stops.get() == 1 }
+        runBlocking { withTimeout(5_000) { gate.awaitQuiescence() } }
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+        assertEquals(0, gate.snapshot().activeObservations)
+        assertEquals(1, stops.get())
 
+        gate.resumeAfterAbortedQuiescence()
         composeRule.runOnUiThread { host.resumeAfterAbortedQuiescence() }
         composeRule.waitUntil(timeoutMillis = 5_000) { starts.get() == 2 }
         composeRule.onNodeWithText("1").assertExists()
+        assertEquals(1, gate.snapshot().activeObservations)
 
         composeRule.runOnUiThread { host.detach(activity) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { stops.get() == 2 }
+        runBlocking { withTimeout(5_000) { gate.awaitQuiescence() } }
+        assertEquals(0, gate.snapshot().activeObservations)
         assertEquals(2, starts.get())
         assertEquals(2, stops.get())
     }
