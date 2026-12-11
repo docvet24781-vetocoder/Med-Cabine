@@ -3,6 +3,8 @@ package com.medcabine.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModelProvider
 import com.medcabine.app.ui.DashboardViewModel
 import com.medcabine.app.ui.DashboardViewModelFactory
@@ -22,8 +24,12 @@ import com.medcabine.app.ui.WorkspaceViewModelFactory
 import com.medcabine.app.ui.theme.MedCabineTheme
 
 class MainActivity : ComponentActivity() {
+    private val presentationHost get() = (application as MedCabineApplication).sessionPresentationLifecycleHost
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        presentationHost.attach(this)
 
         val session = (application as MedCabineApplication)
             .databaseSessionController
@@ -59,8 +65,9 @@ class MainActivity : ComponentActivity() {
         )[DashboardViewModel::class.java]
 
         setContent {
-            MedCabineTheme {
-                MedCabineApp(
+            CompositionLocalProvider(LocalLifecycleOwner provides presentationHost) {
+                MedCabineTheme {
+                    MedCabineApp(
                     viewModel = viewModel,
                     catalogueViewModel = catalogueViewModel,
                     purchaseViewModel = purchaseViewModel,
@@ -68,8 +75,14 @@ class MainActivity : ComponentActivity() {
                     operationEntryViewModel = operationEntryViewModel,
                     operationHistoryViewModel = operationHistoryViewModel,
                     dashboardViewModel = dashboardViewModel
-                )
+                    )
+                }
             }
         }
+    }
+
+    override fun onDestroy() {
+        presentationHost.detach(this)
+        super.onDestroy()
     }
 }
