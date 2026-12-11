@@ -258,8 +258,8 @@ jobs:
           if len(restore_validator_cases) < 1:
               print("::error::BackupRestoreValidatorTest did not execute.")
               sys.exit(1)
-          if len(restore_journal_store_cases) != 5:
-              print(f"::error::Expected exactly 5 restore journal store tests; found {len(restore_journal_store_cases)}.")
+          if len(restore_journal_store_cases) != 8:
+              print(f"::error::Expected exactly 8 restore journal store tests; found {len(restore_journal_store_cases)}.")
               sys.exit(1)
           store_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
