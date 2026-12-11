@@ -167,17 +167,16 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 
 ## Room driver migration — current engineering gate (2026-12-11)
 
-- Current PR head before this cleanup: `b1f440c5acbc304e0389125119eae57ad9124fa1`. PR #1 remains Draft/open/unmerged; main is untouched.
-- Current-head Android quality Run #48736439535: JVM tests 33/33 passed, including BackupArchiveCodecTest 8/8; debug APK assembly and instrumentation compilation passed. API 35 instrumentation executed 38 tests: 37 passed and one failed in `SqliteSnapshotterTest.createsConsistentSnapshotWhileRoomHasAnUncommittedWriteTransaction` with `SQLiteDiskIOException / SQLITE_IOERR_SHORT_READ`. The 36 non-snapshot Room tests all passed. API 26 job was skipped because the API 35 job failed. Artifact 16496852524 was downloaded and its XML inspected.
-- The mixed-driver snapshotter and its failing instrumentation test are rejected and removed; the API 26 snapshot-only job is removed until there is a valid single-driver candidate. This is not a suppression or skip of a failing test: the unsafe candidate itself is removed from the product and CI.
-- Cleanup and migration-callback baseline passed on Android quality Run #48737860725: downloaded and inspected artifact 16498151681. The report contains 36 instrumentation tests, 0 failures, 0 errors, 0 skipped; all eight BackupArchiveCodecTest JVM cases passed. APK assembly, instrumentation compilation, emulator readiness, XML gate and artifact upload all succeeded. This run exercised the legacy migration callbacks in compatibility mode; it did not yet exercise the new SQLiteConnection callback with a configured driver.
-- The platform SQLite `VACUUM INTO` shortcut is not compatible with minSdk 26. Do not copy a live database or its WAL/SHM files.
-- Room dependency is 2.8.5 and `androidx.sqlite:sqlite-bundled:2.6.2` remains available for the planned production driver.
-- Completed: all six schema migrations (1→2 through 6→7) now provide both the legacy `SupportSQLiteDatabase` callback and the Room 2.8 `SQLiteConnection` callback, delegating to identical SQL statements.
-- Implemented: added a shared `withWriterTransaction` helper backed by `useWriterConnection` + `immediateTransaction`, and converted all eight repository write transactions in `CatalogueRepository` and `OperationRepository`. The production builder still has no `setDriver`; current tests still use compatibility-mode database builders. CI validation for this repository conversion is pending.
-- Remaining compatibility blockers:
-  - Instrumentation tests use `database.openHelper`, direct `SupportSQLiteDatabase` queries and test-only `runInTransaction` access; these must move to `useReaderConnection`/`useWriterConnection` and `usePrepared`.
-  - `MainActivity` currently builds Room without a driver and has no direct `openHelper` access.
-  - No `@RawQuery` or `RoomDatabase.Callback` usages were found in the inspected PR diff.
-- Next steps: convert test builders and SQL/assertion helpers to BundledSQLiteDriver-compatible APIs; add fresh-create and v1→v7 driver-backed migration tests; prove repository atomicity, Flow invalidation and close/reopen; run API 26 and API 35 before setting the driver in production.
+- PR #1 remains Draft/open/unmerged; `main` is untouched. The production Room builder in `MainActivity` still uses compatibility mode and does not call `setDriver`.
+- Verified before the driver-backed test conversion: Android quality Run #48738388109 passed all steps. Its inspected artifact 16498520436 contains 36/36 instrumentation tests, 33/33 JVM tests (including 8/8 BackupArchiveCodecTest), zero failures/errors/skips. This validates the eight repository writer-transaction conversions while still in compatibility mode.
+- Completed code conversion for the next gate:
+  - All seven repository instrumentation test fixtures now configure `BundledSQLiteDriver`.
+  - Added `RoomDriverTestQueries.kt`: test-only SQL assertions use Room `useReaderConnection` and `usePrepared`; no connection or statement escapes its callback.
+  - Converted the financial, purchase and payment tests from `database.openHelper`/SupportSQLite cursor queries to prepared driver statements.
+  - Converted both disk migration suites to use `BundledSQLiteDriver` when Room opens legacy v1/v2 and v4 fixtures. Legacy fixture files are created with Android's SQLiteDatabase, closed, and only then opened by Room; there is no simultaneous second driver.
+  - Added `BundledDriverLifecycleTest` covering fresh creation, Flow invalidation after insert, close/reopen and persistence.
+- CI gate was strengthened: require at least 37 Android instrumentation tests, at least one lifecycle test, all three v1→v7/v4→v7 migration cases, and zero failures/errors/skips. Latest head commit `22ee26ff4ae25a5c8a4bf9f71b4428cebd96375a`; Android run #48740509798 and companion checks #48740509713 are queued. No result is claimed yet.
+- Earlier snapshot candidate remains rejected and removed. Run #48736439535 artifact 16496852524 showed 37/38 instrumentation tests passed and one SQLITE_IOERR_SHORT_READ failure in the unsafe mixed-driver snapshot test. No snapshot, SAF or restore code is accepted.
+- The platform SQLite `VACUUM INTO` shortcut remains incompatible with minSdk 26. Do not copy a live database or WAL/SHM files.
+- Next acceptance gates: inspect latest CI XML; fix every failure; prove all driver-backed repository/migration/lifecycle tests; then add API 26 and API 35 runtime coverage. Only after these pass may the production builder call `setDriver(BundledSQLiteDriver())`.
 - Do not implement SAF, snapshotting, restore or rollback until the single-driver database architecture passes all required tests.
