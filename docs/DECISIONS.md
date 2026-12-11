@@ -167,3 +167,13 @@ This file records decisions that should not be silently changed. Add new decisio
 **Decision:** Tests that verify SQLite constraint enforcement must assert the semantic SQLite result (for foreign keys, result code 787 and `FOREIGN KEY constraint failed`) rather than require one Android platform exception class. Room's bundled driver may surface a different Android exception wrapper while preserving the SQLite error code/message.  
 **Consequences:** The cross-workspace product-code test accepts `SQLiteConstraintException` or the bundled-driver wrapper only when the exact foreign-key failure signature is present. It continues to verify that the rejected row was not persisted. This does not weaken database constraints or the test gate. The corrected suite and production factory were verified on API 26 and API 35; the assertion remains semantic and still requires proof that the invalid row was not persisted.
 
+
+
+## ADR-023 — Non-destructive restore preflight before database replacement
+**Status:** Accepted; preflight implementation awaiting API 26/API 35 CI verification
+
+**Context:** A backup archive can pass ZIP/manifest/SHA-256 checks while its SQLite database is structurally invalid, violates foreign keys, or cannot be migrated to the schema used by the installed app. Replacing the live database before these checks would risk irreversible data loss.
+
+**Decision:** Restore validation must happen against an isolated copy in the app's database directory using the same production MedCabineDatabaseFactory and BundledSQLiteDriver as the live app. Room must successfully open/validate the schema and apply supported migrations. The validator must then pass SQLite integrity_check, foreign_key_check and a current-schema-version check. The result is an owned temporary database file that is deleted on close; validation must not open, close, or modify the live database.
+
+**Consequences:** This preflight is not permission to replace the live database. SAF integration, live database quiescence/close, atomic swap, rollback, interrupted-swap recovery and restart recovery remain separate blocked stages with their own fault-injection tests. No restore UI or claim of safe restore until the complete replacement protocol is proven on API 26 and API 35.
