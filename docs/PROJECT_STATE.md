@@ -1,11 +1,12 @@
-## Current in-progress stage — restore journal identity hardening
+## Current in-progress stage — durable restore journal store
 
-- RestoreJournalRecord serialization and phase-transition foundation is verified by CI Run #48827452276 on API 26 and API 35. Both downloaded XML artifacts were inspected: each reports 41/41 Android instrumentation tests and 33/33 JVM tests, zero failures/errors/skips; RestoreJournalRecordTest passed 10/10 on both APIs.
-- Review found a hardening gap: staged and rollback filenames were individually path-safe but could refer to a different UUID than operationId. The record now requires exact operation-bound filenames for both files.
-- Added regression tests for rollback filename path traversal and mismatched operation identity; the suite is now 12 tests and the CI XML gate requires all 12.
-- Source commit: 58dc7bb3a7aa5e0d128238a369f9ed8aac3a87ed; test commit: ce711137b50f894ef76524aec169bce24a90166b; workflow gate commit: fb285795f97234bdc21ff189ee0177d25edb6bcb.
-- Latest identity-hardening CI Run #48833243548 is running on API 26 and API 35. Do not mark this follow-up verified until both artifacts are downloaded and inspected.
-- Still unimplemented: durable atomic journal writes/fsync, sidecar-aware move protocol, rollback executor, process-death recovery, coordinated Room lifecycle owner, SAF integration and restore UI. No live DB replacement is permitted yet.
+- Implemented `RestoreJournalStore` on the feature branch. It writes a versioned record plus SHA-256 integrity checksum to a same-directory temporary file, flushes and fsyncs file contents, atomically renames the temporary file over the journal, then fsyncs the containing directory.
+- Reads fail closed: absent committed journal returns null; malformed UTF-8, missing/invalid checksum, checksum mismatch, oversized/non-regular files and unsafe/symlinked paths are rejected. A corrupt committed journal is preserved for diagnosis/recovery. An uncommitted temporary file is ignored.
+- The store serializes access across instances in the process. It does not move, open, close, or delete the live database or journal. If an exception occurs after rename, the caller must reread journal state because the durable outcome may be uncertain.
+- Added 5 Android instrumentation tests for persistence across store instances, legal phase replacement, corrupt journal rejection, checksum tamper detection and ignoring an uncommitted temporary file. CI gate requires all 5.
+- Implementation commits: store 82a5d766eb5547ea2c94126f79a5fa1aeeb50bb7; path hardening 623eb317b12485f6e7d63389bae8b6625a6efed0; checksum d2f9f655cc298bd1ce7154081a977427a1fca4d3; newline correction 39135fe057e4addf51d58b2001a6cccecd80e73a; tests 635252fa18d3005e4f960f6c63e421799934f175; CI gate 3f19c80ef704f9c4a15a2771b50baea57252219f.
+- CI Run #48835231799 is pending/running. This store is **not verified** until API 26 and API 35 complete and both XML artifacts are manually inspected.
+- Limitations intentionally remain: no multi-process locking, no journal cleanup/terminal compaction, no fault-injected crash between fsync/rename/directory-fsync, no database sidecar moves, no rollback executor, no process-death recovery coordinator, and no SAF/UI. Do not perform live database replacement.
 
 # Med-Cabine — Canonical Project State
 
