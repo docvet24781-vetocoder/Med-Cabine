@@ -321,6 +321,14 @@ This file records decisions that should not be silently changed. Add new decisio
   - An initially ABSENT member must remain absent on both sides; any unexpected appearance is ambiguous.
   - MOVED must continue to match source absent/destination present.
 - Sidecar-only inventory is rejected because it does not establish a valid source database. Unsafe or invalid file-set inventory is rejected before a ledger is created.
-- Added DatabaseFileMoveLedger and 10 JVM tests covering stable member enumeration, write-ahead intent, completion ordering, both crash-window outcomes, ambiguous inventories, absent members, sidecar-only inventory and ledger integrity.
-- CI now requires exactly 10 DatabaseFileMoveLedgerTest cases and rejects failures/errors/skips.
+- Added DatabaseFileMoveLedger and 11 JVM tests covering stable member enumeration, write-ahead intent, completion ordering, both crash-window outcomes, ambiguous inventories, absent members, sidecar-only inventory and ledger integrity.
+- CI now requires exactly 11 DatabaseFileMoveLedgerTest cases and rejects failures/errors/skips.
 - No filesystem operation, Room close/reopen, database swap, SAF access or cleanup is implemented here. The next slice is an injectable filesystem adapter and a fault-injected executor operating only in isolated temporary directories. Production wiring remains prohibited until every member-level crash boundary, journal durability boundary, restart recovery and API 26/API 35 regression is proven.
+### ADR-032 validation failure analysis and corrective actions (2026-12-12)
+
+- The first API 26/API 35 matrix failed at Kotlin compilation in DatabaseFileMoveLedger.kt: the backslash path-separator guard contained an invalid Kotlin character escape. This was a source compilation defect, not a failing ledger assertion.
+- Corrected the guard to compare against `92.toChar()`, avoiding ambiguous escaping, and added a regression test rejecting Windows-style separators in both source and destination names.
+- Expanded the strict CI expectation from 10 to 11 move-ledger tests.
+- The API 35 run also encountered repeated transient Gradle plugin-marker resolution failures for the already-used Kotlin Compose plugin. The retry helper now permits up to five attempts with increasing waits, but still exits non-zero after exhaustion and never retries deterministic compile/test failures.
+- Corrective commits: 491ad189b7181e3b5b785866267988e18978b5f5 (source), 4054d019d1d0b0f0d10597ce3ec07bebd09c6916 (regression test), 1ea94bbefeadd06362396d7fb50e864dcb1adad9 (CI gate), 6533be2647755c145f69dbd714bbb183b7c5bcb9 (transient repository retry).
+- The failed runs #48894783185 and #48894788540 are not accepted as validation. A fresh full push/PR matrix is required, followed by XML inspection on both API levels.
