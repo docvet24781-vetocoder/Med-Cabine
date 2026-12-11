@@ -1,3 +1,12 @@
+## 2026-12-11 — Diagnose dashboard CI emulator boot timeout and harden runner
+
+- Inspected the complete job log for Android quality Run #48635327059. Unit tests, debug APK assembly and instrumentation-test compilation passed. The emulator action then timed out before the custom readiness script or connectedDebugAndroidTest ran; sys.boot_completed remained empty for the 600-second boot window. No instrumentation XML or artifact was produced, so this is an infrastructure startup failure, not evidence of a dashboard test failure.
+- The API 35 google_apis image was running without accessible KVM and fell back to software CPU emulation. Updated the workflow to configure /dev/kvm permissions when available, use the lighter API 35 google_atd image, set a 2048 MB AVD RAM size, extend emulator boot timeout to 900 seconds, and remove redundant -wipe-data from a freshly created AVD.
+- Kept the strict XML gate: at least 36 tests and zero failures/errors/skips. No test threshold was reduced.
+- CI workflow correction commit: 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5. Validation run #48728562395: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48728562395.
+- Dashboard remains implemented but not emulator-verified until the new run completes and its XML is inspected. Transaction history remains verified at 33/33 on Run #48629135597.
+- PR #1 remains Draft, open and unmerged; main remains untouched.
+
 ## 2026-12-10 — Implement workspace dashboard and monthly financial analytics
 
 - Added workspace-scoped Room monthly aggregates for PURCHASE, EXPENSE, INCOME and PAYMENT, grouped by the device-local calendar month. Dashboard defaults to six months and zero-fills months without operations.
