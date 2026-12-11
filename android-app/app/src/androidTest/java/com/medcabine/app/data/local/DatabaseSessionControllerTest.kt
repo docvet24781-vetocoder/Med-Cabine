@@ -98,8 +98,11 @@ class DatabaseSessionControllerTest {
             blocker.close()
             runBlocking { application.abortDatabaseQuiescence() }
 
-            assertEquals(DatabaseOperationGate.State.OPEN, session.operationGate.snapshot().state)
-            assertEquals(0, session.operationGate.snapshot().activeLeases)
+            val resumed = session.operationGate.snapshot()
+            assertEquals(DatabaseOperationGate.State.OPEN, resumed.state)
+            assertEquals(0, resumed.activeOperations)
+            // UI observation leases are expected to be reacquired after lifecycle resume.
+            assertEquals(resumed.activeObservations, resumed.activeLeases)
             assertTrue(host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         } finally {
             scenario.close()
