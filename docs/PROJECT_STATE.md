@@ -2,11 +2,12 @@
 
 - Added pure `RestoreJournalRecoveryPlanner`: it maps a committed journal phase plus the presence/absence of live, staged and rollback database files to one explicit recovery action.
 - The planner performs no I/O, Room access, validation, deletion or rename. Any future coordinator must re-check the file inventory and validate the candidate immediately before mutation.
-- It distinguishes clean startup, abort-before-swap, continue installation, validate installed candidate, restore original, finalize committed/rolled-back state, and fail-closed preservation for ambiguous layouts.
+- It distinguishes clean startup, abort-before-swap, revalidate staged candidate before installation, validate installed candidate, restore original, finalize committed/rolled-back state, and fail-closed preservation for ambiguous layouts.
 - Added 18 JVM tests covering normal crash windows and ambiguous/missing-file layouts. CI now requires exactly all 18 planner tests with no failures, errors or skips.
-- Source commit: d8c02f934b76bebde1cc81b8367a5cbaead21654; tests: 7ec9a398744228827e87d2f499340f393aef85ed; CI gate: cc8dc3218ad50a888875e6c2eab9ea0d23e0aeb5.
+- Initial source commit: d8c02f934b76bebde1cc81b8367a5cbaead21654; tests: 7ec9a398744228827e87d2f499340f393aef85ed; CI gate: cc8dc3218ad50a888875e6c2eab9ea0d23e0aeb5. Safety refinement source: ab69114d7e359f59f197d905080c7566ad3eea58; regression test: 4ed8df39f619fe3ee6f0c76712be843207d2ff43.
 - Previous RestoreJournalStore validation is complete on Run #48837127504: API 26 and API 35 each passed 46/46 instrumentation and 45/45 JVM tests; all five RestoreJournalStore tests passed on each API, with zero failures/errors/skips. Both downloaded XML artifacts were manually inspected.
-- Planner CI is triggered by the workflow commit and remains unverified until both API matrices pass and reports are inspected.
+- Initial planner implementation passed Run #48841245415: API 26 and API 35 each passed 46/46 instrumentation and 63/63 JVM tests; all 18 planner tests passed on each API with zero failures/errors/skips. Both XML artifacts were downloaded and manually inspected.
+- Post-review safety refinement: when journal phase is ORIGINAL_MOVED and a staged DB exists, planner now returns VALIDATE_STAGED_DATABASE rather than INSTALL_STAGED_DATABASE. A staged file may have changed or become corrupt while the process was down; existence alone is not proof of validity. This refinement and its regression test await CI.
 - This is decision logic only. It does not implement filesystem replacement, rollback execution, sidecar handling, process-death coordination, Room lifecycle ownership, SAF or restore UI. Do not enable live restore.
 
 ## Previous completed stage — durable restore journal store
@@ -23,7 +24,7 @@
 
 ## Latest verified status — 2026-12-11
 
-- RestoreJournalStore is verified on Run #48837127504 (API 26/35: 46 instrumentation + 45 JVM each; 0 failures/errors/skips; Store suite 5/5 each). The deterministic recovery planner is the current unverified stage.
+- RestoreJournalStore is verified on Run #48837127504 (API 26/35: 46 instrumentation + 45 JVM each; 0 failures/errors/skips; Store suite 5/5 each). The recovery planner's initial implementation passed CI Run #48841245415 on API 26 and API 35 (46 instrumentation + 63 JVM each; 18 planner tests each; zero failures/errors/skips). A safety review then tightened the ORIGINAL_MOVED path: the staged DB must be reopened and revalidated after process restart before any installation. That refinement is awaiting CI Run for commits ab69114 and 4ed8df3.
 
 - Restore journal serialization/state-transition foundation verified on Run #48827452276: API 26 and API 35 each passed 41/41 Android instrumentation and 33/33 JVM tests, zero failures/errors/skips; RestoreJournalRecordTest passed 10/10 on each API. Identity-binding hardening is a separate follow-up currently pending Run #48833243548.
 - Restore preflight is verified on Run #48821412214 on API 26 and API 35. Both downloaded XML artifacts were inspected: each reports 41/41 Android instrumentation tests and 33/33 JVM tests, with 0 failures, 0 errors and 0 skipped tests. BackupRestoreValidatorTest executed and passed on both APIs.
