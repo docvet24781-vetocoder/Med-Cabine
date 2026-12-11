@@ -179,3 +179,105 @@ jobs:
             android-app/app/build/outputs/androidTest-results/connected/**
             android-app/app/build/reports/tests/testDebugUnitTest/**
             android-app/app/build/test-results/testDebugUnitTest/**
+
+  android-api26-snapshot:
+    needs: android
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Accept Android SDK licenses
+        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses
+
+      - name: Install Android API 26 emulator image
+        run: |
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-26" \
+            "platform-tools" \
+            "build-tools;36.0.0" \
+            "system-images;android-26;google_apis;x86"
+
+      - name: Enable KVM acceleration when available
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 0666 /dev/kvm
+            test -r /dev/kvm && test -w /dev/kvm
+          else
+            echo "::error::KVM is required for the API 26 compatibility proof on this runner."
+            exit 1
+          fi
+
+      - name: Run snapshot instrumentation on minimum supported API
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          target: google_apis
+          arch: x86
+          profile: pixel_2
+          ram-size: 2048M
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
+          disable-animations: true
+          script: |
+            adb wait-for-device
+            gradle -p android-app :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.medcabine.app.data.backup.SqliteSnapshotterTest
+
+      - name: Verify API 26 snapshot test report
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path("android-app/app/build/outputs/androidTest-results/connected")
+          reports = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
+          cases = []
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for report in reports:
+              suite_root = ET.parse(report).getroot()
+              suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, "0"))
+                  cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("SqliteSnapshotterTest")
+                  )
+
+          print("API 26 instrumentation totals:", totals)
+          print("SqliteSnapshotterTest cases:", len(cases))
+          if len(cases) < 2:
+              print("::error::Both SQLite snapshot instrumentation tests must execute on API 26.")
+              sys.exit(1)
+          if totals["failures"] or totals["errors"] or totals["skipped"]:
+              print("::error::API 26 snapshot report contains failures, errors, or skipped tests.")
+              sys.exit(1)
+          PY
+
+      - name: Upload API 26 snapshot report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-api26-snapshot-report
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            android-app/app/build/reports/androidTests/connected/**
+            android-app/app/build/outputs/androidTest-results/connected/**
