@@ -289,3 +289,20 @@ This file records decisions that should not be silently changed. Add new decisio
 - Workspace's `WhileSubscribed` stop timeout is zero; no delayed upstream subscription may retain an observation lease after the UI unsubscribes.
 - The host does not cancel arbitrary coroutine Jobs and does not close or replace Room. No restore/swap/SAF capability is enabled.
 - Remaining proof required: Compose instrumentation must demonstrate root and nested screen collectors stop, lease counters drain, timeout/cancellation leaves Room open, abort resumes collectors, and Activity recreation does not leak the old owner. Until then, live database replacement remains blocked.
+
+
+## ADR-031 — Fault-injected restore recovery executor boundary
+
+- **Status:** Design accepted; implementation not started.
+- **Context:** The restore journal record, durable journal store, deterministic recovery planner, non-destructive staging validator and application-level quiescence foundation exist. There is still no filesystem replacement executor. The planner is pure decision logic and must not be mistaken for proof that a real interrupted swap can recover safely.
+- **Decision:**
+  1. Implement the recovery executor behind a narrow injectable filesystem interface. Production implementation may operate only on app-private, operation-ID-bound database paths; tests use a deterministic in-memory or temporary-directory implementation with explicit fault points.
+  2. Keep planning separate from effects: every executor pass reads the committed journal and actual file inventory, asks RestoreJournalRecoveryPlanner for one action, rechecks preconditions immediately before each mutation, then persists the next durable phase.
+  3. Treat journal-write exceptions as uncertain outcomes. Re-read and checksum-validate the journal before selecting another action; never assume a failed write means the previous phase remains committed.
+  4. Model the database and SQLite sidecars (-wal, -shm, -journal, .lck) as one owned file set. A move/restore is successful only if the complete expected set has a verified destination; partial moves preserve all surviving candidates and trigger recovery, never cleanup.
+  5. Validate staged and installed candidates with the production Room factory, current schema/migrations, integrity_check and foreign_key_check before advancing to an irreversible terminal phase.
+  6. Rollback data remains protected until the restored candidate has been reopened and validated and the application session has safely resumed. Cleanup is a separately journaled terminal action and must be idempotent.
+  7. Ambiguous, corrupt, unowned, symlinked or unexpected files fail closed: preserve all candidates and journal evidence for diagnosis. No best-effort deletion.
+- **Required fault-injection matrix:** failure before/after every journal write; failure before/after each database and sidecar move; partial move; journal checksum corruption/truncation; process restart at every persisted phase; missing/extra candidate; no-space and permission failures; staged/installed validation failure; rollback failure; repeated recovery; cleanup failure after commit. Assert both resulting file inventory and recoverability of the original database, not merely the selected planner action.
+- **Validation gates:** deterministic JVM tests for each fault point and idempotent reruns; Android instrumentation on API 26 and API 35 using actual app-private files and the production Room factory; inspect XML reports and verify original sentinel data remains readable after every non-committed scenario.
+- **Explicit non-goals:** This ADR does not authorize production database close/reopen, live database rename/swap, SAF, backup/restore UI, or user-facing restore. Those remain blocked until the full executor and application-session handoff are independently reviewed and proven.
