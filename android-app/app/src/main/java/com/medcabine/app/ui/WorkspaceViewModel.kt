@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 class WorkspaceViewModel(private val repository: WorkspaceRepository) : ViewModel() {
     val workspaces = repository.observeActive().stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
+        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 0),
         initialValue = emptyList()
     )
 
