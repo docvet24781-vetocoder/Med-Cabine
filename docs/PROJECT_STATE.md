@@ -4,7 +4,7 @@ Last updated: 2026-12-11
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest verified feature implementation: workspace financial dashboard (commit 3060a5d85974ea2d9d54eea2e32bcd49673ee059); transaction history verified on Run #48629135597 (33/33); dashboard verified on Run #48728562395 (36/36). Backup archive hardening verified on Run #48731882956: 8/8 JVM codec tests and 36/36 Room instrumentation tests, all with zero failures/errors/skips. Bundled SQLite snapshotter and concurrency/API 26 proof tests have been added; validation is running on Run #48733832682.
+Latest verified feature implementation: workspace financial dashboard (commit 3060a5d85974ea2d9d54eea2e32bcd49673ee059); transaction history verified on Run #48629135597 (33/33); dashboard verified on Run #48728562395 (36/36). Backup archive hardening verified on Run #48731882956: 8/8 JVM codec tests and 36/36 Room instrumentation tests, all with zero failures/errors/skips. Bundled SQLite snapshotter and concurrency/API 26 proof tests have been added, including reopening the generated snapshot through Room's current schema/migration builder; initial Run #48733832682 and follow-up Run #48734045826 are pending/queued.
 
 ## Fixed product scope
 
