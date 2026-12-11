@@ -2,7 +2,6 @@ package com.medcabine.app.data
 
 import androidx.room.RoomDatabase
 import androidx.room.useReaderConnection
-import androidx.room.usePrepared
 import androidx.sqlite.SQLiteStatement
 
 /**
