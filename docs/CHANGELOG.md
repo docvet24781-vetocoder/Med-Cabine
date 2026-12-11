@@ -1,3 +1,10 @@
+## 2026-12-11 — Move repository writes to Room writer connections
+
+- Added a shared `withWriterTransaction` helper using Room 2.8 `useWriterConnection` and `immediateTransaction`.
+- Converted all five transactional write paths in `CatalogueRepository` and all three transactional write paths in `OperationRepository` to the driver-backed writer API. This preserves the existing atomic write boundaries while preparing the codebase for a single BundledSQLiteDriver.
+- The production Room builder still does not call `setDriver`; repository and instrumentation validation is pending. Current test builders still use Room compatibility mode.
+- Next: replace test-only `openHelper` / SupportSQLite access with `useReaderConnection` and `usePrepared`, then run the complete suite using BundledSQLiteDriver before enabling it in production.
+
 ## 2026-12-11 — Reject mixed-driver snapshot and prepare Room migration callbacks
 
 - Inspected current-head Android quality Run #48736439535 and downloaded artifact 16496852524. The XML contains 38 instrumentation tests: 37 passed, 1 failed, 0 errors, 0 skipped. The sole failure is the concurrent-writer snapshot test with `SQLiteDiskIOException / SQLITE_IOERR_SHORT_READ`; all 36 non-snapshot Room tests passed. The eight backup archive codec JVM tests also passed. API 26 proof was skipped because the API 35 job failed.
