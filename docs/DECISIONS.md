@@ -6,9 +6,9 @@
 - A direct platform `VACUUM INTO` shortcut is not acceptable for minSdk 26: that API-level platform SQLite predates SQLite 3.27, where `VACUUM INTO` was introduced.
 - Chosen direction: migrate Room itself to one `BundledSQLiteDriver` instance. Do not open a second SQLite implementation against Room's live database. Keep SAF, export and restore blocked until this architecture is proven.
 - Incremental migration order:
-  1. Convert each Room migration to the Room 2.8 `SQLiteConnection` callback while retaining the legacy `SupportSQLiteDatabase` callback during compatibility mode.
-  2. Convert repository writes from `withTransaction` to `useWriterConnection { it.immediateTransaction { ... } }`.
-  3. Replace test-only `openHelper`, `SupportSQLiteDatabase` and `runInTransaction` usage with driver-compatible connection APIs.
+  1. Completed: all six Room migrations now expose both Room 2.8 `SQLiteConnection` and legacy `SupportSQLiteDatabase` callbacks, delegating to identical SQL statements.
+  2. Implemented: repository writes now use a shared `useWriterConnection` + `immediateTransaction` helper. CI validation of this repository conversion is pending.
+  3. Next: replace test-only `openHelper`, `SupportSQLiteDatabase` and `runInTransaction` usage with driver-compatible connection APIs.
   4. Prove fresh creation, the complete v1→v7 migration chain, repository atomicity, Flow invalidation and close/reopen with the bundled driver on API 26 and API 35.
   5. Only then set the single driver in the production database builder and design a Room-owned snapshot operation.
 - Room 2.8 compatibility mode permits incremental adoption before `setDriver`; the legacy migration callback is used without a driver, while the SQLiteConnection callback is used when a driver is configured. Both overloads now delegate to the same SQL statements to avoid migration drift.
