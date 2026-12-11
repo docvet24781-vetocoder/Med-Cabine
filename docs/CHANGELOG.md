@@ -517,10 +517,17 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Fresh API 26/API 35 validation: [Run #48837127504](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48837127504), pending at documentation update time. Store persistence remains unverified until reports are inspected.
 
 
-## 2026-12-11 — Gate CatalogueRepository Room access (validation pending)
+## 2026-12-11 — Gate CatalogueRepository Room access (verified)
 
 - Integrated the application session's shared `DatabaseOperationGate` into `CatalogueRepository`.
 - Wrapped catalogue and product-code Flow collection with observation leases; wrapped code lookup, price-history reads, and all product/barcode writes with finite-operation leases spanning their Room transactions.
-- Wired the shared gate through `DatabaseSessionController` and added real Room instrumentation for Flow cancellation/drain and rejection of writes after quiescence.
-- The preceding WorkspaceRepository integration is confirmed by XML: API 26 and API 35 each passed 47 instrumentation and 72 JVM tests with zero failures/errors/skips.
-- Current validation: [Android quality Run #48867374542](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48867374542), pending. Do not treat Catalogue gate integration as verified until both API reports are inspected.
+- Added real Room instrumentation for Flow cancellation/drain and rejection of writes after quiescence.
+- Verified push run [#48867374463](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48867374463) and PR run [#48867386954](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48867386954). Every API 26/API 35 leg passed 49 instrumentation and 72 JVM tests, zero failures/errors/skips; CatalogueRepositoryGateTest passed 2/2.
+
+## 2026-12-11 — Gate operation and dashboard repository access (validation pending)
+
+- Injected the shared session gate into OperationRepository and DashboardRepository through DatabaseSessionController.
+- Added observation leases to operation page/history/total/open-balance Flows and one lease around the combined dashboard Flow.
+- Added operation leases spanning purchase, payment, transfer, expense and income database operations; no nested leases are introduced for expense/income.
+- Added three real Room instrumentation tests covering four operation Flows, dashboard Flow collection, and rejection of all five write categories after quiescence without partial writes.
+- ADR-029 records the decision. Awaiting complete API 26/API 35 CI and XML inspection; no claim of success until verified.
