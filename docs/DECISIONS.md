@@ -1,5 +1,15 @@
+## ADR-020 — Local backup, restore and recovery (planned)
+
+- Status: Planned; no backup/restore implementation is considered complete yet.
+- Backup must be user-initiated through Android Storage Access Framework (SAF), with no implicit cloud upload or account requirement.
+- Export a consistent SQLite snapshot, not a live database file copied while writes may be occurring. Use Room/SQLite checkpoint or a safe snapshot mechanism and close/flush writers before packaging.
+- Archive format must be versioned and self-describing, include schema/app version, creation time, database payload and cryptographic SHA-256 integrity metadata. Reject malformed, truncated, unsupported-future-version and hash-mismatched archives before touching the live database.
+- Restore must never overwrite the active database in place. Validate in staging, run SQLite integrity and Room schema/migration validation, create a rollback copy, then perform an atomic file swap/reopen. On any failure, retain the original database and recover it on next launch if the process is interrupted.
+- Backups may contain sensitive financial/product data; do not log payloads or commit user archives to GitHub. No encryption claim until key management, password recovery and Android Keystore behavior are designed and tested.
+- Acceptance tests: empty DB backup/restore, populated multi-workspace backup, integrity/hash tampering, truncated archive, unsupported format version, schema migration, restore rollback, interrupted swap recovery, and no cross-workspace data loss.
+
 ## ADR-019 — Workspace financial dashboard and reporting semantics
-- Status: Implemented; emulator validation pending. Run #48635327059 timed out before instrumentation began (API 35 google_apis image did not boot within 600 seconds under software CPU emulation); no app-test failure was observed. CI recovery commit 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5 enables KVM when available, uses google_atd, and allows 900 seconds. Validate on Run #48728562395.
+- Status: Implemented and verified on Android quality Run #48728562395. Downloaded and inspected XML: 36 tests, 0 failures, 0 errors, 0 skipped; DashboardRepositoryTest 3/3. The earlier Run #48635327059 timed out before instrumentation due emulator boot, not an app-test failure. CI recovery commit 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5 enables KVM when available, uses google_atd and allows 900 seconds.
 - Dashboard queries must always be scoped to one active workspace. No cross-workspace aggregation is permitted.
 - Monthly summaries use the device's local calendar month and fill months without activity with zero values. The default chart window is six months; repository bounds are 3–24 months.
 - Purchase value, operating expenses, income and payment events are distinct series. Payments are not added to purchases a second time; transfers are excluded from revenue/expense metrics.
