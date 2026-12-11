@@ -109,4 +109,66 @@ class RestoreJournalStoreTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test
+    fun failureAfterTemporaryFsyncPreservesPreviousCommittedJournal() {
+        val directory = newDirectory()
+        try {
+            val prepared = record()
+            val moved = prepared.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
+            RestoreJournalStore(directory).write(prepared)
+            val failingStore = RestoreJournalStore(directory) { checkpoint ->
+                if (checkpoint == RestoreJournalWriteCheckpoint.AFTER_TEMPORARY_FILE_FSYNC) {
+                    throw IOException("injected failure before journal rename")
+                }
+            }
+
+            assertThrows(IOException::class.java) { failingStore.write(moved) }
+            assertEquals(prepared, RestoreJournalStore(directory).read())
+            assertTrue("Uncommitted temp file is preserved for later diagnosis", File(directory, RestoreJournalStore.TEMPORARY_FILE_NAME).isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failureAfterAtomicRenameRequiresRereadAndFindsNewCommittedJournal() {
+        val directory = newDirectory()
+        try {
+            val prepared = record()
+            val moved = prepared.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
+            RestoreJournalStore(directory).write(prepared)
+            val failingStore = RestoreJournalStore(directory) { checkpoint ->
+                if (checkpoint == RestoreJournalWriteCheckpoint.AFTER_ATOMIC_RENAME) {
+                    throw IOException("injected failure after atomic rename")
+                }
+            }
+
+            assertThrows(IOException::class.java) { failingStore.write(moved) }
+            assertEquals("Rename already committed the new phase; caller must reread", moved, RestoreJournalStore(directory).read())
+            assertFalse(File(directory, RestoreJournalStore.TEMPORARY_FILE_NAME).exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failureAfterDirectoryFsyncStillLeavesReadableCommittedJournal() {
+        val directory = newDirectory()
+        try {
+            val moved = record().transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
+            val failingStore = RestoreJournalStore(directory) { checkpoint ->
+                if (checkpoint == RestoreJournalWriteCheckpoint.AFTER_DIRECTORY_FSYNC) {
+                    throw IOException("injected failure after directory fsync")
+                }
+            }
+
+            assertThrows(IOException::class.java) { failingStore.write(moved) }
+            assertEquals(moved, RestoreJournalStore(directory).read())
+            assertFalse(File(directory, RestoreJournalStore.TEMPORARY_FILE_NAME).exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
