@@ -81,7 +81,7 @@ class DatabaseSessionControllerTest {
             val blocker = session.operationGate.acquireOperation()
 
             val completed = runBlocking {
-                withTimeoutOrNull(100) {
+                withTimeoutOrNull(1_000) {
                     application.beginDatabaseQuiescence()
                     true
                 } ?: false
