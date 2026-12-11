@@ -83,6 +83,8 @@ jobs:
           database_file_set_cases = []
           database_file_move_ledger_cases = []
           database_file_operations_cases = []
+          database_file_move_executor_cases = []
+          database_file_move_ledger_codec_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -113,6 +115,14 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseFileOperationsTest")
                   )
+                  database_file_move_executor_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveExecutorTest")
+                  )
+                  database_file_move_ledger_codec_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerCodecTest")
+                  )
 
           codec_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
@@ -125,6 +135,8 @@ jobs:
           print("DatabaseFileSetTest cases:", len(database_file_set_cases))
           print("DatabaseFileMoveLedgerTest cases:", len(database_file_move_ledger_cases))
           print("DatabaseFileOperationsTest cases:", len(database_file_operations_cases))
+          print("DatabaseFileMoveExecutorTest cases:", len(database_file_move_executor_cases))
+          print("DatabaseFileMoveLedgerCodecTest cases:", len(database_file_move_ledger_codec_cases))
           if len(codec_cases) < 8:
               print(f"::error::Expected all 8 backup codec tests; found {len(codec_cases)}.")
               sys.exit(1)
@@ -164,6 +176,26 @@ jobs:
           )
           if database_file_operations_failures:
               print(f"::error::Database file operations tests contain {database_file_operations_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_move_executor_cases) != 9:
+              print(f"::error::Expected exactly 9 database file move executor tests; found {len(database_file_move_executor_cases)}.")
+              sys.exit(1)
+          database_file_move_executor_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_executor_cases
+          )
+          if database_file_move_executor_failures:
+              print(f"::error::Database file move executor tests contain {database_file_move_executor_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_move_ledger_codec_cases) != 4:
+              print(f"::error::Expected exactly 4 move ledger codec tests; found {len(database_file_move_ledger_codec_cases)}.")
+              sys.exit(1)
+          database_file_move_ledger_codec_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_ledger_codec_cases
+          )
+          if database_file_move_ledger_codec_failures:
+              print(f"::error::Move ledger codec tests contain {database_file_move_ledger_codec_failures} failed, errored, or skipped cases.")
               sys.exit(1)
           planner_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
@@ -240,6 +272,7 @@ jobs:
           archive_service_cases = []
           restore_validator_cases = []
           restore_journal_store_cases = []
+          database_file_move_ledger_store_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -274,6 +307,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("RestoreJournalStoreTest")
                   )
+                  database_file_move_ledger_store_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerStoreTest")
+                  )
 
           print("Android instrumentation totals:", totals)
           print("Bundled driver lifecycle cases:", len(lifecycle_cases))
@@ -283,11 +320,22 @@ jobs:
           print("Backup archive service cases:", len(archive_service_cases))
           print("Backup restore validator cases:", len(restore_validator_cases))
           print("Restore journal store cases:", len(restore_journal_store_cases))
+          print("Database file move ledger store cases:", len(database_file_move_ledger_store_cases))
           for report in reports:
               print("Report:", report)
 
-          if totals["tests"] < 46:
-              print(f"::error::Expected at least 46 instrumentation tests including restore journal store coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+          if len(database_file_move_ledger_store_cases) != 5:
+              print(f"::error::Expected exactly 5 database file move ledger store tests; found {len(database_file_move_ledger_store_cases)}.")
+              sys.exit(1)
+          move_store_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_ledger_store_cases
+          )
+          if move_store_failures:
+              print(f"::error::Database file move ledger store tests contain {move_store_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if totals["tests"] < 51:
+              print(f"::error::Expected at least 51 instrumentation tests including restore and move ledger store coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
               sys.exit(1)
           if len(lifecycle_cases) < 1:
               print("::error::BundledDriverLifecycleTest did not execute.")
