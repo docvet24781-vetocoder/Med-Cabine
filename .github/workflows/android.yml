@@ -18,7 +18,18 @@ permissions:
 
 jobs:
   android:
+    name: Android quality checks (API ${{ matrix.api-level }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 26
+            target: google_apis
+            arch: x86
+          - api-level: 35
+            target: google_atd
+            arch: x86_64
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -119,9 +130,9 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
-          target: google_atd
-          arch: x86_64
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
           profile: pixel_2
           ram-size: 2048M
           emulator-boot-timeout: 900
@@ -189,7 +200,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-instrumentation-reports
+          name: android-instrumentation-reports-api-${{ matrix.api-level }}
           if-no-files-found: warn
           retention-days: 14
           path: |
