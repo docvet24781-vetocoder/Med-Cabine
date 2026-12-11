@@ -346,3 +346,11 @@ This file records decisions that should not be silently changed. Add new decisio
   6. Add fault checkpoints before/after rename and before/after directory fsync. Tests operate only in isolated temporary directories and inject fsync; no app database path is passed by production code.
 - **Required next step:** Implement durable per-member ledger serialization/storage and the executor protocol: persist MOVE_INTENT → recheck inventory → atomic member move → directory fsync → re-inspect → persist MOVED. On any uncertain write/move/fsync result, reread the durable ledger and actual inventory before choosing the next action. Add restart, partial-set, collision, no-space/permission, and every-boundary fault tests.
 - **Explicit non-goals:** No Room close/reopen, live DB move, SAF, restore UI, cleanup, rollback deletion or application wiring. The adapter is currently internal and unused by production flows.
+
+### ADR-033 implementation review — constructor failure and correction (2026-12-12)
+
+- The first PR matrix exposed a Kotlin initialization-order error in the new adapter: the default constructor lambda referenced an instance method before the instance had completed initialization (`Cannot access '<this>' before the instance has been initialized`). This was a deterministic source defect; the subsequent missing instrumentation report was only a downstream consequence.
+- Changed the constructor to accept an optional sync override and initialize the default action in the class body after the directory property. Tests continue to inject a no-op or failing fsync action, so JVM tests never call Android's `Os.fsync`.
+- Also made every new JUnit test method explicitly return `Unit`, and added a pre-rename failure test proving the source bytes remain intact and the destination remains absent. The strict CI expectation is 9 tests.
+- Corrective commits: 45861f4913141614ad0aff4da6eed161b699a78e (explicit test return types), d6ced260dcfc2c542433e0c25251e0d8fc77f5c3 (pre-rename fault test), 05716b7d3530f63a3e23c75fd89530bfbddfdc19 (9-case gate), 2cd46d9d7ca363f0cd628de8a006fed030c01d98 (constructor fix).
+- The earlier runs are not accepted as validation. Fresh push run #48898278595 and PR run #48898283835 are queued; API 26/API 35 and all XML reports must pass before this boundary is accepted.
