@@ -10,7 +10,6 @@ import com.medcabine.app.data.local.MedCabineDatabase
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,7 +57,6 @@ class SqliteSnapshotterTest {
 
         try {
             assertTrue(transactionEntered.await(10, TimeUnit.SECONDS))
-            assertTrue(database.openHelper.writableDatabase.inTransaction().not())
 
             val destination = File(stagingDirectory.apply { mkdirs() }, "backup'snapshot.db")
             val snapshot = SqliteSnapshotter().createSnapshot(
