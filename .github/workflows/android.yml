@@ -324,8 +324,8 @@ jobs:
           for report in reports:
               print("Report:", report)
 
-          if len(database_file_move_ledger_store_cases) != 5:
-              print(f"::error::Expected exactly 5 database file move ledger store tests; found {len(database_file_move_ledger_store_cases)}.")
+          if len(database_file_move_ledger_store_cases) != 7:
+              print(f"::error::Expected exactly 7 database file move ledger store tests; found {len(database_file_move_ledger_store_cases)}.")
               sys.exit(1)
           move_store_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
