@@ -1,3 +1,12 @@
+## Current in-progress stage — restore journal foundation
+
+- Added RestoreJournalRecord and RestoreJournalPhase on the feature branch. The record has a strict versioned properties format, validates operation ID/timestamp/file-name constraints, rejects unknown/duplicate/missing fields, and permits only explicit forward/rollback transitions. It performs no filesystem operations and does not touch the live database.
+- Added 10 JVM tests covering round-trip, malformed/future/duplicate/unknown/missing fields, path traversal rejection, timestamp validation, legal transitions, skipped/reversed transitions and terminal states.
+- Android workflow gate now requires all 10 RestoreJournalRecordTest cases in addition to the existing archive codec tests.
+- Commits: source bf8493921e4222d2b28e203134412cd891c8a6cc; tests 32439d8d794d72875dc04de514c2576df240e3de; CI gate d25719c037b5108bd0da453e7bc3d697744e9816.
+- CI Run #48827452276 is queued/running on API 26 and API 35. This journal foundation is **not verified yet**; do not proceed to filesystem swap implementation until this run succeeds and the JVM reports are inspected.
+- The journal record is only a serialization/state-transition primitive. Atomic durable writes, fsync, sidecar-aware file moves, rollback executor, process-death recovery and app-level Room lifecycle coordination remain unimplemented.
+
 # Med-Cabine — Canonical Project State
 
 ## Latest verified status — 2026-12-11
