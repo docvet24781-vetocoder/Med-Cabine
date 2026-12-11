@@ -47,7 +47,7 @@ class RestoreJournalStore(directory: File) {
                 }
                 Os.rename(temporaryFile.absolutePath, journalFile.absolutePath)
                 syncDirectory()
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
                 if (failure is IOException) throw failure
                 throw IOException("Could not durably persist the restore journal.", failure)
             }
@@ -92,7 +92,7 @@ class RestoreJournalStore(directory: File) {
     private fun requireSafeChild(file: File) {
         val canonicalDirectory = directory.canonicalFile
         val canonicalFile = file.canonicalFile
-        if (canonicalFile.parentFile != canonicalDirectory) {
+        if (canonicalFile.parentFile != canonicalDirectory || canonicalFile != File(canonicalDirectory, file.name)) {
             throw IOException("Restore journal path escaped its private directory.")
         }
         if (file.exists() && !file.isFile) {
