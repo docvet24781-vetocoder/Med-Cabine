@@ -135,7 +135,22 @@ class DatabaseOperationGateTest {
         }
 
         gate.resumeAfterAbortedQuiescence()
+        gate.resumeAfterAbortedQuiescence()
         assertEquals(DatabaseOperationGate.State.OPEN, gate.snapshot().state)
         gate.acquireOperation().close()
+    }
+
+    @Test
+    fun completedQuiescenceAndCloseTransitionsAreIdempotent() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 9L)
+
+        gate.awaitQuiescence()
+        gate.awaitQuiescence()
+        gate.markClosed()
+        gate.markClosed()
+        gate.awaitQuiescence()
+
+        assertEquals(DatabaseOperationGate.State.CLOSED, gate.snapshot().state)
+        assertEquals(0, gate.snapshot().activeLeases)
     }
 }
