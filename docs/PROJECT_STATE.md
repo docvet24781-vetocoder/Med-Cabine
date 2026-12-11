@@ -172,11 +172,11 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - The mixed-driver snapshotter and its failing instrumentation test are rejected and removed; the API 26 snapshot-only job is removed until there is a valid single-driver candidate. This is not a suppression or skip of a failing test: the unsafe candidate itself is removed from the product and CI.
 - The platform SQLite `VACUUM INTO` shortcut is not compatible with minSdk 26. Do not copy a live database or its WAL/SHM files.
 - Room dependency is 2.8.5 and `androidx.sqlite:sqlite-bundled:2.6.2` remains available for the planned production driver.
-- First migration step: all six schema migrations (1→2 through 6→7) now provide both the legacy `SupportSQLiteDatabase` callback and the Room 2.8 `SQLiteConnection` callback, delegating to the same SQL statements. The production builder still has no `setDriver`; current migration tests exercise compatibility mode only. This is an incremental preparation step, not proof that BundledSQLiteDriver is active.
-- Remaining compatibility blockers found in the PR diff:
-  - `CatalogueRepository.kt` and `OperationRepository.kt` use `RoomDatabase.withTransaction`.
-  - Instrumentation tests use `database.openHelper`, direct `SupportSQLiteDatabase` queries, and `runInTransaction`.
+- Completed: all six schema migrations (1→2 through 6→7) now provide both the legacy `SupportSQLiteDatabase` callback and the Room 2.8 `SQLiteConnection` callback, delegating to identical SQL statements.
+- Implemented: added a shared `withWriterTransaction` helper backed by `useWriterConnection` + `immediateTransaction`, and converted all eight repository write transactions in `CatalogueRepository` and `OperationRepository`. The production builder still has no `setDriver`; current tests still use compatibility-mode database builders. CI validation for this repository conversion is pending.
+- Remaining compatibility blockers:
+  - Instrumentation tests use `database.openHelper`, direct `SupportSQLiteDatabase` queries and test-only `runInTransaction` access; these must move to `useReaderConnection`/`useWriterConnection` and `usePrepared`.
   - `MainActivity` currently builds Room without a driver and has no direct `openHelper` access.
   - No `@RawQuery` or `RoomDatabase.Callback` usages were found in the inspected PR diff.
-- Next steps: convert repository writes to `useWriterConnection` + `immediateTransaction`; convert test SQL/assertion helpers to driver APIs; add a BundledSQLiteDriver-backed fresh-create and v1→v7 migration test; prove repository atomicity, Flow invalidation and close/reopen; run API 26 and API 35 before setting the driver in production.
+- Next steps: convert test builders and SQL/assertion helpers to BundledSQLiteDriver-compatible APIs; add fresh-create and v1→v7 driver-backed migration tests; prove repository atomicity, Flow invalidation and close/reopen; run API 26 and API 35 before setting the driver in production.
 - Do not implement SAF, snapshotting, restore or rollback until the single-driver database architecture passes all required tests.
