@@ -50,6 +50,48 @@ jobs:
       - name: Run unit tests
         run: gradle -p android-app :app:testDebugUnitTest
 
+      - name: Verify backup codec unit tests
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path("android-app/app/build/test-results/testDebugUnitTest")
+          reports = sorted(root.glob("TEST-*.xml")) if root.exists() else []
+          if not reports:
+              print("::error::No JVM unit-test XML report was produced.")
+              sys.exit(1)
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          codec_cases = []
+          for report in reports:
+              suite_root = ET.parse(report).getroot()
+              suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, "0"))
+                  codec_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("BackupArchiveCodecTest")
+                  )
+
+          codec_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in codec_cases
+          )
+          print("JVM unit-test totals:", totals)
+          print("BackupArchiveCodecTest cases:", len(codec_cases))
+          if len(codec_cases) < 8:
+              print(f"::error::Expected all 8 backup codec tests; found {len(codec_cases)}.")
+              sys.exit(1)
+          if codec_failures or totals["failures"] or totals["errors"] or totals["skipped"]:
+              print("::error::JVM unit-test report contains failures, errors, or skipped tests.")
+              sys.exit(1)
+          PY
+
       - name: Assemble debug APK
         run: gradle -p android-app :app:assembleDebug
 
@@ -125,7 +167,7 @@ jobs:
               sys.exit(1)
           PY
 
-      - name: Upload Android instrumentation reports
+      - name: Upload Android and JVM test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -135,3 +177,5 @@ jobs:
           path: |
             android-app/app/build/reports/androidTests/connected/**
             android-app/app/build/outputs/androidTest-results/connected/**
+            android-app/app/build/reports/tests/testDebugUnitTest/**
+            android-app/app/build/test-results/testDebugUnitTest/**
