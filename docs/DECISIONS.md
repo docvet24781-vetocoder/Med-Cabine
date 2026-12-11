@@ -277,3 +277,15 @@ This file records decisions that should not be silently changed. Add new decisio
   5. Existing standalone repository constructors retain a default gate for test/source compatibility; the production `DatabaseSessionController` always injects its one shared generation gate.
 - **Required proof:** Android instrumentation must prove each operation Flow holds/releases a lease on collector lifecycle; the dashboard combined Flow holds/releases one lease; every write category is rejected after quiescence with no partial DB writes. Run the complete API 26/API 35 matrix and inspect XML reports before accepting the implementation.
 - **Consequences:** This closes the repository layer for purchase/finance/history/dashboard access only after validation. It does not prove UI collector disposal or authorize Room close/reopen, restore replacement, SAF or backup/restore UI; those remain blocked by ADR-028.
+
+
+## ADR-030 — Session-owned presentation lifecycle for database quiescence
+
+**Status: Accepted for the presentation lifecycle foundation; full Compose collector-drain proof pending.**
+
+- A single Application-owned `SessionPresentationLifecycleHost` is supplied as the Compose `LocalLifecycleOwner`. It mirrors the currently attached Activity lifecycle while retaining a CREATED state across Activity recreation.
+- Quiescence pauses this host to CREATED so all lifecycle-aware Compose collectors using the session owner stop collecting. The Activity lifecycle remains untouched.
+- The Application orchestration pauses presentation on the main dispatcher before awaiting the shared `DatabaseOperationGate`. Aborted quiescence drains all remaining leases before reopening the gate and resuming presentation.
+- Workspace's `WhileSubscribed` stop timeout is zero; no delayed upstream subscription may retain an observation lease after the UI unsubscribes.
+- The host does not cancel arbitrary coroutine Jobs and does not close or replace Room. No restore/swap/SAF capability is enabled.
+- Remaining proof required: Compose instrumentation must demonstrate root and nested screen collectors stop, lease counters drain, timeout/cancellation leaves Room open, abort resumes collectors, and Activity recreation does not leak the old owner. Until then, live database replacement remains blocked.
