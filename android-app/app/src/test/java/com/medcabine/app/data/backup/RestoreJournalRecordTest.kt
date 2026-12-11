@@ -10,7 +10,7 @@ class RestoreJournalRecordTest {
         phase = RestoreJournalPhase.PREPARED,
         createdAtEpochMillis = 1_800_000_000_000L,
         stagedDatabaseName = "med-cabine-restore-123e4567-e89b-42d3-a456-426614174000.db",
-        rollbackDatabaseName = "med-cabine-rollback-123e4567-e89b-42d3-a456-426614174001.db"
+        rollbackDatabaseName = "med-cabine-rollback-123e4567-e89b-42d3-a456-426614174000.db"
     )
 
     @Test fun journalRoundTrips() {
@@ -44,6 +44,18 @@ class RestoreJournalRecordTest {
     @Test fun rejectsPathTraversalInStagedFileName() {
         assertThrows(IllegalArgumentException::class.java) {
             record.copy(stagedDatabaseName = "../med-cabine.db")
+        }
+    }
+
+    @Test fun rejectsPathTraversalInRollbackFileName() {
+        assertThrows(IllegalArgumentException::class.java) {
+            record.copy(rollbackDatabaseName = "../med-cabine.db")
+        }
+    }
+
+    @Test fun rejectsFileNamesFromAnotherOperation() {
+        assertThrows(IllegalArgumentException::class.java) {
+            record.copy(rollbackDatabaseName = "med-cabine-rollback-123e4567-e89b-42d3-a456-426614174001.db")
         }
     }
 
