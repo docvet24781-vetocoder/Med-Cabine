@@ -293,7 +293,7 @@ This file records decisions that should not be silently changed. Add new decisio
 
 ## ADR-031 — Fault-injected restore recovery executor boundary
 
-- **Status:** Design accepted; implementation not started.
+- **Status:** Design accepted; journal durability fault-injection seam and tests implemented, cross-API validation pending.
 - **Context:** The restore journal record, durable journal store, deterministic recovery planner, non-destructive staging validator and application-level quiescence foundation exist. There is still no filesystem replacement executor. The planner is pure decision logic and must not be mistaken for proof that a real interrupted swap can recover safely.
 - **Decision:**
   1. Implement the recovery executor behind a narrow injectable filesystem interface. Production implementation may operate only on app-private, operation-ID-bound database paths; tests use a deterministic in-memory or temporary-directory implementation with explicit fault points.
