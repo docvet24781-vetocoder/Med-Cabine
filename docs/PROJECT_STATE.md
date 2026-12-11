@@ -1,16 +1,15 @@
-## Current in-progress stage — application-owned database session
+## Latest completed stage — application-owned database session
 
-- Latest restore planner safety refinement remains verified by Run #48847777865: API 26 and API 35 each passed 46/46 Android instrumentation and 63/63 JVM tests; exactly 18/18 planner tests passed on each API, with zero failures/errors/skips. XML artifacts were manually inspected.
-- Source audit found that `MainActivity` previously opened its own lazy Room instance and built a new repository graph in every Activity instance. Activity-scoped ViewModels survive configuration recreation and retain the old repositories/DAOs, creating a risk of duplicate database instances and mismatched object graphs.
-- Initial ownership refactor has been submitted:
-  - `DatabaseSessionController` lazily opens one production Room instance and builds one immutable repository graph under synchronized initialization. Failed graph construction closes the partially opened database.
-  - `MedCabineApplication` owns the controller for the process lifetime; `MainActivity` now obtains all repositories from that shared session. The manifest registers the custom Application.
-  - `DatabaseSessionControllerTest` launches and recreates MainActivity, then asserts that the session, Room instance and all repositories retain object identity.
-  - Source commits: `2558da6032f2e425adfff58986f10072762418b0`, `7fd0432f4e2d1bdca9f7ed4b017bc6fe7d778dc5`, `b8fe1d7b876fd9562d057474231440dd2549f3a7`, `61ef9487521d3c3a9b2fd8b67fa29c6678b2bf19`, `2e903ebb1ce255faa0401dbe94a60728c9c926d2`.
-- CI validation is queued: [Android quality Run #48854652198](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48854652198). Do not claim this code/test slice passes until both API jobs and XML reports are inspected.
-- **Known deliberate limitation:** this first slice does not implement operation admission control, cancellation/drain of active writes, Flow collector quiescence, database close/reopen, generation rollover or live file replacement. No close/reset API was added. Backup/restore UI and the filesystem swapper remain blocked.
-- Next after CI: inspect XML, fix any actual failures without weakening gates, then design/test the operation lease and quiescence boundary before adding any close operation.
-- PR #1 remains Draft/open/unmerged; work remains on `feature/android-app-foundation`; `main` is untouched.
+- The application-owned Room session refactor is verified on Android quality Run #48854652198: API 26 and API 35 both completed successfully.
+- Downloaded and manually parsed both XML artifacts. Each API reports **47/47 instrumentation tests + 63/63 JVM tests**, with **0 failures, 0 errors and 0 skipped tests**. The new DatabaseSessionControllerTest passed on both APIs and confirms that Activity recreation reuses the exact same session, Room database and repository instances.
+- Implementation: DatabaseSessionController creates one immutable repository graph from the production MedCabineDatabaseFactory; MedCabineApplication owns it; MainActivity obtains repositories from that application-owned session. The manifest registers the custom Application.
+- This is deliberately only the ownership foundation. It does **not** implement operation admission, Flow collector quiescence, close/reopen, generation rollover or live database replacement. No close/reset API exists.
+- Source commits: 2558da6032f2e425adfff58986f10072762418b0, 7fd0432f4e2d1bdca9f7ed4b017bc6fe7d778dc5, b8fe1d7b876fd9562d057474231440dd2549f3a7, 61ef9487521d3c3a9b2fd8b67fa29c6678b2bf19, 2e903ebb1ce255faa0401dbe94a60728c9c926d2.
+- Source audit identified that Room-backed Flows are collected by Compose and ViewModels, including WorkspaceViewModel.stateIn(WhileSubscribed(5_000)). A lease counter alone cannot prove safe close unless the application explicitly disposes all those collectors. Blindly cancelling arbitrary lifecycle Jobs from a repository is prohibited.
+- Added ADR-028 to define the next safe sequence: operation/observation leases bound to a session generation; stop new admissions; explicitly dispose UI collectors through an application-owned presentation/session host; drain all leases; only then may a future controller close Room. The gate primitive and integration are not yet implemented.
+- Next: implement the lease primitive with deterministic concurrency/cancellation tests, integrate every repository suspend operation and Room Flow, then add the application-owned collector shutdown boundary and API 26/API 35 lifecycle tests. No filesystem swap or SAF restore until all of these proofs pass.
+- [Android quality Run #48854652198](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48854652198).
+- PR #1 remains Draft/open/unmerged. Work remains on feature/android-app-foundation; main is untouched.
 
 ---
 
@@ -40,7 +39,7 @@
 
 ## Latest verified status — 2026-12-11
 
-- RestoreJournalStore is verified on Run #48837127504 (API 26/35: 46 instrumentation + 45 JVM each; 0 failures/errors/skips; Store suite 5/5 each). The recovery planner's initial implementation passed CI Run #48841245415 on API 26 and API 35 (46 instrumentation + 63 JVM each; 18 planner tests each; zero failures/errors/skips). A safety review then tightened the ORIGINAL_MOVED path: the staged DB must be reopened and revalidated after process restart before any installation. That refinement is awaiting CI Run for commits ab69114 and 4ed8df3.
+- Latest Android quality Run #48854652198 verified the application-owned database session on API 26 and API 35. Each inspected XML artifact reports 47 instrumentation + 63 JVM tests, zero failures/errors/skips; DatabaseSessionControllerTest passed on both APIs. RestoreJournalStore and the recovery planner remain verified by their earlier inspected runs.
 
 - Restore journal serialization/state-transition foundation verified on Run #48827452276: API 26 and API 35 each passed 41/41 Android instrumentation and 33/33 JVM tests, zero failures/errors/skips; RestoreJournalRecordTest passed 10/10 on each API. Identity-binding hardening is a separate follow-up currently pending Run #48833243548.
 - Restore preflight is verified on Run #48821412214 on API 26 and API 35. Both downloaded XML artifacts were inspected: each reports 41/41 Android instrumentation tests and 33/33 JVM tests, with 0 failures, 0 errors and 0 skipped tests. BackupRestoreValidatorTest executed and passed on both APIs.
