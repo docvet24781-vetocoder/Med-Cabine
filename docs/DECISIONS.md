@@ -354,3 +354,17 @@ This file records decisions that should not be silently changed. Add new decisio
 - Also made every new JUnit test method explicitly return `Unit`, and added a pre-rename failure test proving the source bytes remain intact and the destination remains absent. The strict CI expectation is 9 tests.
 - Corrective commits: 45861f4913141614ad0aff4da6eed161b699a78e (explicit test return types), d6ced260dcfc2c542433e0c25251e0d8fc77f5c3 (pre-rename fault test), 05716b7d3530f63a3e23c75fd89530bfbddfdc19 (9-case gate), 2cd46d9d7ca363f0cd628de8a006fed030c01d98 (constructor fix).
 - The earlier runs are not accepted as validation. Fresh push run #48898278595 and PR run #48898283835 are queued; API 26/API 35 and all XML reports must pass before this boundary is accepted.
+
+
+## ADR-034 — Durable per-member move ledger and executor
+
+- **Status:** Initial implementation and fault-injection tests added; API 26/API 35 validation pending. Not wired to the application or live restore path.
+- **Context:** The operation-scoped filesystem boundary and immutable per-member ledger are now available. A safe executor must enforce the durable ordering and recover from uncertain writes or rename outcomes without guessing.
+- **Decision:**
+  1. Persist a strict versioned ledger bound to one UUID operation. The codec validates exact properties, all five ordered members, known states, UTF-8, an 8 KiB maximum and SHA-256 checksum. The checksum detects accidental corruption; it is not authentication.
+  2. Store the ledger in an operation-specific app-private file. Write same-directory temporary bytes, flush and fsync, atomically rename, then fsync the directory. Never delete the committed ledger or silently treat malformed state as absent.
+  3. On any ledger write exception, reread the committed ledger and continue only if it exactly equals the intended state. Otherwise fail closed.
+  4. The executor ordering is durable MOVE_INTENT → re-inspect source/destination → atomic member move → directory fsync → re-inspect → durable MOVED. If a move call throws, actual inventory is authoritative: source-only returns to PENDING; destination-only is fsynced and recorded MOVED; both/neither/unsafe fails closed.
+  5. On restart, reconcile all five members against inventory before further movement. A crash after rename but before directory fsync/MOVED causes the executor to fsync and then persist MOVED.
+  6. Tests use temporary directories and injected filesystem/persistence faults. The executor does not delete files, change Room state, close/reopen the DB, perform rollback cleanup, use SAF or expose UI.
+- **Required next step:** Validate the new code on API 26/API 35, inspect all JVM and instrumentation XML, then expand tests for restart at each member boundary, every ledger-write checkpoint, sidecar partial movement, no-space/permission failures, and process-level serialization. Do not wire production until recovery semantics and single-process assumptions are proven.
