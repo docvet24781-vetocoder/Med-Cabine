@@ -6,6 +6,7 @@
         android:required="false" />
 
     <application
+        android:name=".MedCabineApplication"
         android:allowBackup="false"
         android:label="Med-Cabine"
         android:supportsRtl="true"
