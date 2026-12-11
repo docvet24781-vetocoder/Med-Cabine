@@ -295,6 +295,7 @@ This file records decisions that should not be silently changed. Add new decisio
 
 - **Status:** Design accepted; journal durability fault-injection seam and tests implemented, cross-API validation pending.
 - **Context:** The restore journal record, durable journal store, deterministic recovery planner, non-destructive staging validator and application-level quiescence foundation exist. There is still no filesystem replacement executor. The planner is pure decision logic and must not be mistaken for proof that a real interrupted swap can recover safely.
+- **Implementation progress (inventory only):** `DatabaseFileSet` now describes the primary database plus `-wal`, `-shm`, `-journal` and `.lck` members. Its read-only inspection classifies absent, regular and invalid entries; symlinks, directories and unsafe paths fail closed. Eight JVM tests and an exact-count CI gate are added. Cross-API validation of this slice is pending. This is not yet a filesystem mover or restore executor.
 - **Decision:**
   1. Implement the recovery executor behind a narrow injectable filesystem interface. Production implementation may operate only on app-private, operation-ID-bound database paths; tests use a deterministic in-memory or temporary-directory implementation with explicit fault points.
   2. Keep planning separate from effects: every executor pass reads the committed journal and actual file inventory, asks RestoreJournalRecoveryPlanner for one action, rechecks preconditions immediately before each mutation, then persists the next durable phase.
