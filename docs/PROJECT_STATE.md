@@ -154,7 +154,7 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 
 ## Remaining work
 
-1. Backup/restore and recovery: define a versioned archive format, integrity validation, safe staged restore, interruption recovery and end-to-end Android tests. Dashboard is now verified on Run #48728562395: inspected XML shows 36 tests, 0 failures, 0 errors and 0 skipped; DashboardRepositoryTest 3/3. The first dashboard run #48635327059 timed out before instrumentation due emulator boot; CI recovery commit 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5 corrected the runner.
+1. Complete backup/restore and recovery. Initial `BackupArchiveCodec` now writes a versioned ZIP manifest and SHA-256 digest, and validates staged archives without touching the live database. Five JVM unit tests are pending on Android quality Run #48730506751. Still required: consistent Room snapshot, SAF export/import UI, SQLite integrity/schema validation, staged atomic restore/rollback and interrupted-swap recovery tests. Dashboard is now verified on Run #48728562395: inspected XML shows 36 tests, 0 failures, 0 errors and 0 skipped; DashboardRepositoryTest 3/3. The first dashboard run #48635327059 timed out before instrumentation due emulator boot; CI recovery commit 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5 corrected the runner.
 2. Backup/restore, recovery tests and data export/import workflows.
 3. Arabic/French localization, RTL, accessibility and usability.
 4. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
