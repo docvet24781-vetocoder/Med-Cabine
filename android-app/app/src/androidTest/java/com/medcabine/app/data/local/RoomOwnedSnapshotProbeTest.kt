@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.readString
 import com.medcabine.app.data.withWriterTransaction
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,8 +56,16 @@ class RoomOwnedSnapshotProbeTest {
             createdAt = 1_800_000_000_000L,
             updatedAt = 1_800_000_000_000L
         )
+        val laterWorkspace = workspace.copy(
+            id = "snapshot-later-workspace",
+            name = "Later workspace"
+        )
         val writerEntered = CompletableDeferred<Unit>()
         val releaseWriter = CompletableDeferred<Unit>()
+        val snapshotCreated = CompletableDeferred<Unit>()
+        val releaseSnapshot = CompletableDeferred<Unit>()
+        var snapshotTask: Deferred<Unit>? = null
+        var queuedWriteTask: Deferred<Unit>? = null
 
         val writer = launch {
             liveDatabase.withWriterTransaction {
@@ -69,7 +78,7 @@ class RoomOwnedSnapshotProbeTest {
         try {
             writerEntered.await()
 
-            val snapshot = async {
+            snapshotTask = async {
                 liveDatabase.useWriterConnection { connection ->
                     assertFalse(
                         "Snapshot must execute outside an existing SQL transaction",
@@ -79,24 +88,41 @@ class RoomOwnedSnapshotProbeTest {
                         statement.bindText(1, snapshotFile.absolutePath)
                         assertFalse("VACUUM INTO must not return result rows", statement.step())
                     }
+                    snapshotCreated.complete(Unit)
+                    releaseSnapshot.await()
                 }
             }
 
             delay(150)
             assertFalse(
                 "Snapshot must wait until Room's active writer transaction completes",
-                snapshot.isCompleted
+                snapshotTask!!.isCompleted
             )
 
             releaseWriter.complete(Unit)
             writer.join()
-            snapshot.await()
-
+            snapshotCreated.await()
             assertTrue("VACUUM INTO must create a non-empty snapshot", snapshotFile.isFile && snapshotFile.length() > 0L)
+
+            queuedWriteTask = async {
+                liveDatabase.withWriterTransaction {
+                    liveDatabase.workspaceDao().insert(laterWorkspace)
+                }
+            }
+            delay(150)
+            assertFalse(
+                "Room writes must wait while the snapshot owns the writer connection",
+                queuedWriteTask!!.isCompleted
+            )
+
+            releaseSnapshot.complete(Unit)
+            snapshotTask!!.await()
+            queuedWriteTask!!.await()
 
             val snapshotDatabase = MedCabineDatabaseFactory.create(context, snapshotName)
             try {
                 assertEquals(workspace, snapshotDatabase.workspaceDao().getById(workspace.id))
+                assertEquals(null, snapshotDatabase.workspaceDao().getById(laterWorkspace.id))
                 assertEquals("ok", snapshotDatabase.readString("PRAGMA integrity_check"))
                 assertEquals(1, snapshotDatabase.workspaceDao().countActive())
             } finally {
@@ -104,10 +130,14 @@ class RoomOwnedSnapshotProbeTest {
             }
 
             assertEquals(workspace, liveDatabase.workspaceDao().getById(workspace.id))
-            assertEquals(1, liveDatabase.workspaceDao().countActive())
+            assertEquals(laterWorkspace, liveDatabase.workspaceDao().getById(laterWorkspace.id))
+            assertEquals(2, liveDatabase.workspaceDao().countActive())
         } finally {
             if (!releaseWriter.isCompleted) releaseWriter.complete(Unit)
+            if (!releaseSnapshot.isCompleted) releaseSnapshot.complete(Unit)
             writer.join()
+            snapshotTask?.let { runCatching { it.await() } }
+            queuedWriteTask?.let { runCatching { it.await() } }
             liveDatabase.close()
         }
     }
