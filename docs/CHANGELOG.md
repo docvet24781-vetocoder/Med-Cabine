@@ -357,3 +357,11 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - The concurrent-writer snapshot test failed with SQLiteDiskIOException: disk I/O error (code 522 SQLITE_IOERR_SHORT_READ) when it queried the still-open Room database after the bundled-driver VACUUM INTO snapshot. The snapshot path and archive codec JVM tests were not enough to establish safe operation; API 26 job did not start because the API 35 job failed.
 - Recorded the observed failure and rejected the current mixed-driver concurrent snapshot candidate in ADR-021. The next design must coordinate Room quiescence/maintenance, WAL checkpoint, closure of all Room handles, staged snapshot validation and Room reopen. No SAF integration or production use until API 26/API 35 proof is green.
 - Evidence: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48734045826 (artifact 16496244471).
+
+
+## 2026-12-11 — Refined snapshot architecture after API compatibility review
+
+- Investigated the proposed maintenance-gate approach against the actual minSdk and SQLite engine requirements. A direct VACUUM INTO call on Android's platform SupportSQLiteDatabase cannot satisfy minSdk 26 because VACUUM INTO requires SQLite 3.27+, which API 26 platform SQLite does not provide.
+- Verified the supported Room 2.8.5 path in official Android documentation: configure Room with BundledSQLiteDriver, migrate SupportSQLiteDatabase callbacks to SQLiteConnection, and use Room's writer-connection APIs. setDriver disables legacy SupportSQLite access, so this must be a planned database-layer migration rather than a one-line builder change.
+- Updated ADR-021 and PROJECT_STATE to make the single-driver Room migration the prerequisite. The previous mixed-driver candidate remains rejected; no SAF/restore integration is started.
+- References: https://developer.android.com/training/data-storage/room/migration-2-to-3 ; https://developer.android.com/jetpack/androidx/releases/room.
