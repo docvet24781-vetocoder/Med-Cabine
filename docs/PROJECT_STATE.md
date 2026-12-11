@@ -1,20 +1,14 @@
 # Med-Cabine — Canonical Project State
 
-## Latest engineering status — 2026-12-11 16:08 UTC
+## Latest verified status — 2026-12-11
 
-- Verified snapshot/archive baseline on Run #48756366623: API 26 and API 35 each passed **40/40 Android instrumentation tests** and **33/33 JVM tests**, with zero failures, errors or skipped tests. Both XML artifacts were downloaded and parsed manually. The passing instrumentation cases include RoomOwnedSnapshotProbeTest, RoomOwnedSqliteSnapshotterTest and BackupArchiveServiceTest.
-- The earlier .lck cleanup defect is resolved in the tested snapshotter implementation. The run validates a Room-owned VACUUM INTO snapshot, SQLite integrity/foreign-key checks, archive round-trip and temporary snapshot cleanup on both API levels.
-- New next-stage work is committed on the feature branch but is **not yet verified**: BackupRestoreValidator copies an extracted archive database into an isolated preflight database, opens it through the production MedCabineDatabaseFactory (thereby exercising registered Room migrations), checks SQLite integrity, foreign keys and final schema version, and returns an owned temporary validated copy. It does not touch or replace the live database.
-- Restore preflight implementation commit: 523a08ead87393c2818a651952e5aa51e671a1af; instrumentation test commit: f89d7c6f1dced60cc988df7931ae7c637ca571a6; CI gate commit: 439498bde680e77528c353db79f17a38f3accc5f. Current matrix runs are in progress: [#48821412214](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48821412214) and [#48821394482](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48821394482). Do not mark restore preflight verified until the latest-head run completes and both XML artifacts are inspected.
-- **Still prohibited:** SAF import/export, closing/replacing the live Room database, atomic swap, rollback and crash recovery. These require a separately designed and tested replacement protocol. No user-facing backup/restore feature is enabled.
-- PR #1 remains Draft/open/unmerged; all work remains on feature/android-app-foundation; main is untouched.
+- Restore preflight is now verified on both supported CI endpoints. Run #48821412214 (latest head) completed successfully on API 26 and API 35. Both downloaded XML artifacts were inspected: each reports 41/41 Android instrumentation tests and 33/33 JVM tests, with 0 failures, 0 errors and 0 skipped tests. BackupRestoreValidatorTest executed and passed on both APIs.
+- Earlier snapshot/archive service baseline Run #48756366623 was also inspected on both APIs: 40/40 instrumentation and 33/33 JVM, no failures/errors/skips. This includes the Room-owned VACUUM INTO snapshot and archive round-trip/cleanup.
+- Previously observed defects and dispositions: separate-driver snapshot approach rejected after SQLITE_IOERR_SHORT_READ; snapshot creation moved to the live Room-owned writer connection. The .lck sidecar cleanup defect was fixed and passed both APIs. Earlier Gradle/version-catalog setup errors were corrected before the passing matrix. Strict XML report gates now require expected suites and named critical tests.
+- No live restore/swap is implemented. SAF integration, closing/reopening the application database, atomic replacement, rollback and process-death recovery remain blocked pending a separately reviewed protocol and fault-injection proof.
+- Feature branch only: feature/android-app-foundation. PR #1 remains Draft/open/unmerged. main untouched.
+- Latest verified Android run: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48821412214
 
-
-Last updated: 2026-12-11
-Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
-Active branch: `feature/android-app-foundation`
-PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest verified feature implementation: workspace financial dashboard (commit 3060a5d85974ea2d9d54eea2e32bcd49673ee059); transaction history verified on Run #48629135597 (33/33); dashboard verified on Run #48728562395 (36/36). Backup archive hardening verified on Run #48731882956: 8/8 JVM codec tests and 36/36 Room instrumentation tests, all with zero failures/errors/skips. The mixed-driver snapshot candidate was rejected and removed: current-head Run #48736439535 artifact 16496852524 contains 38 tests, 37 passed and 1 SQLITE_IOERR_SHORT_READ failure in the snapshot test; all 36 non-snapshot Room tests passed. API 26 snapshot proof did not run.
 
 ## Fixed product scope
 
