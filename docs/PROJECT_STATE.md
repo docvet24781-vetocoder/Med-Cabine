@@ -4,7 +4,7 @@ Last updated: 2026-12-11
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest feature implementation commit: 3060a5d85974ea2d9d54eea2e32bcd49673ee059 (workspace financial dashboard); CI recovery commit: 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5; transaction history verified on Run #48629135597 (33/33); dashboard verified on Run #48728562395 (36/36; 0 failures/errors/skips)
+Latest verified feature implementation: workspace financial dashboard (commit 3060a5d85974ea2d9d54eea2e32bcd49673ee059); transaction history verified on Run #48629135597 (33/33); dashboard verified on Run #48728562395 (36/36). Backup codec baseline Run #48730514682 passed JVM unit-test task, APK build, instrumentation compile and 36/36 Room instrumentation tests; archive hardening follow-up is awaiting fresh CI.
 
 ## Fixed product scope
 
@@ -154,7 +154,7 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 
 ## Remaining work
 
-1. Complete backup/restore and recovery. Initial `BackupArchiveCodec` now writes a versioned ZIP manifest and SHA-256 digest, and validates staged archives without touching the live database. Five JVM unit tests are pending on Android quality Run #48730506751. Still required: consistent Room snapshot, SAF export/import UI, SQLite integrity/schema validation, staged atomic restore/rollback and interrupted-swap recovery tests. Dashboard is now verified on Run #48728562395: inspected XML shows 36 tests, 0 failures, 0 errors and 0 skipped; DashboardRepositoryTest 3/3. The first dashboard run #48635327059 timed out before instrumentation due emulator boot; CI recovery commit 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5 corrected the runner.
+1. Complete backup/restore and recovery. `BackupArchiveCodec` creates a versioned ZIP with SHA-256 integrity metadata and stages extraction without touching the live database. Baseline Android quality Run #48730514682 passed the JVM unit-test task (the original five codec tests were present), debug APK assembly, instrumentation compilation and the inspected 36/36 Room instrumentation XML report (0 failures/errors/skips). Follow-up hardening added strict manifest key/duplicate validation, app-version character validation, caller-owned stream preservation and three regression tests; CI now explicitly gates the eight `BackupArchiveCodecTest` cases and uploads JVM XML reports alongside instrumentation reports. This follow-up awaits fresh CI. Still required: a proven consistent SQLite snapshot mechanism compatible with minSdk 26, SAF export/import, SQLite integrity and Room schema validation, staged atomic restore/rollback, and interrupted-swap recovery tests. Do not treat the archive codec as a complete backup feature.
 2. Backup/restore, recovery tests and data export/import workflows.
 3. Arabic/French localization, RTL, accessibility and usability.
 4. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
