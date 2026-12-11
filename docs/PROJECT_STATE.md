@@ -1,3 +1,14 @@
+## Scoped database filesystem boundary — implementation started (2026-12-12)
+
+- Closed the previous per-member ledger validation: push run [#48895362450](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48895362450) and PR run [#48895370570](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48895370570) both passed on API 26 and API 35.
+- Downloaded and inspected all four XML artifacts: push API35 16581255056, push API26 16580475472, PR API35 16580292704, PR API26 16579639764. Every artifact contained **60 instrumentation + 94 JVM tests = 154**, with zero failures, errors or skipped tests. DatabaseFileMoveLedgerTest passed 11/11 and DatabaseFileSetTest 8/8 in all four artifacts.
+- Added internal DatabaseFileOperations boundary and operation-scoped implementation. It permits only the live database name and this operation's UUID-bound staged/rollback names; rejects symlink/unsafe/non-regular members and occupied destinations; requires atomic move (no copy/delete or non-atomic fallback); exposes directory fsync separately; and injects faults before/after rename and directory fsync.
+- Added 8 JVM tests using isolated temporary directories: scope enforcement, one-member move without touching sidecars, destination collision preservation, missing source, symlink source, post-rename exception/reconciliation inventory, directory-fsync failure preservation, and fsync checkpoints. CI now requires exactly 8 DatabaseFileOperationsTest cases.
+- This new boundary is not yet validated. Push/PR CI must complete on API 26 and API 35, and all XML reports must be inspected before proceeding.
+- Important safety limits: the adapter is internal and not wired to Room or restore. Its move preflight is serialized only within this single process; no multiprocess lock is claimed. No live database, staging, rollback, SAF, Room close/reopen, restore UI or cleanup operation has been enabled.
+- Next after validation: add a durable serialized per-member ledger store and an executor that enforces intent → atomic move → directory fsync → inventory verification → moved-state persistence, with fault injection and restart recovery. Keep all tests in temporary directories.
+- PR #1 remains Draft/open/unmerged; main untouched.
+
 ## Move ledger compile failure — root cause and correction (2026-12-12)
 
 - Investigated failed push run [#48894783185](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48894783185) and PR run [#48894788540](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48894788540), including all four job logs.
