@@ -7,9 +7,10 @@
 - Chosen direction: migrate Room itself to one `BundledSQLiteDriver` instance. Do not open a second SQLite implementation against Room's live database. Keep SAF, export and restore blocked until this architecture is proven.
 - Incremental migration order:
   1. Completed: all six Room migrations now expose both Room 2.8 `SQLiteConnection` and legacy `SupportSQLiteDatabase` callbacks, delegating to identical SQL statements.
-  2. Implemented: repository writes now use a shared `useWriterConnection` + `immediateTransaction` helper. CI validation of this repository conversion is pending.
-  3. Next: replace test-only `openHelper`, `SupportSQLiteDatabase` and `runInTransaction` usage with driver-compatible connection APIs.
-  4. Prove fresh creation, the complete v1→v7 migration chain, repository atomicity, Flow invalidation and close/reopen with the bundled driver on API 26 and API 35.
+  2. Implemented and validated on compatibility mode: repository writes use a shared `useWriterConnection` + `immediateTransaction` helper; Android quality Run #48738388109 passed 36/36 instrumentation tests and 33/33 JVM tests. This did not yet enable the driver in production.
+  3. Implemented, CI pending: all seven repository instrumentation fixtures now configure `BundledSQLiteDriver`; direct Room `openHelper` queries were replaced with `useReaderConnection` + `usePrepared` helpers; both migration test suites now run their v1→v7 and v4→v7 paths through the bundled driver.
+  4. Added `BundledDriverLifecycleTest` to prove fresh database creation, Flow invalidation, close/reopen and persistence. Latest CI run is queued/in progress; the workflow now requires at least 37 instrumentation tests, this lifecycle test, and all three migration cases.
+  5. After the driver-backed test suite passes, prove API 26 and API 35 before configuring the production builder.
   5. Only then set the single driver in the production database builder and design a Room-owned snapshot operation.
 - Room 2.8 compatibility mode permits incremental adoption before `setDriver`; the legacy migration callback is used without a driver, while the SQLiteConnection callback is used when a driver is configured. Both overloads now delegate to the same SQL statements to avoid migration drift.
 - Acceptance rule: no SAF or restore implementation until the complete Room test suite and API 26/API 35 driver-backed migration tests pass with the single configured driver.
