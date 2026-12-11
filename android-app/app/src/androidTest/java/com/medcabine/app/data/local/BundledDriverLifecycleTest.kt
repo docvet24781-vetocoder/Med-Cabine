@@ -1,10 +1,8 @@
 package com.medcabine.app.data.local
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.take
@@ -77,17 +75,7 @@ class BundledDriverLifecycleTest {
     }
 
     private fun openDatabase(name: String): MedCabineDatabase =
-        Room.databaseBuilder(context, MedCabineDatabase::class.java, name)
-            .setDriver(BundledSQLiteDriver())
-            .addMigrations(
-                MedCabineDatabase.MIGRATION_1_2,
-                MedCabineDatabase.MIGRATION_2_3,
-                MedCabineDatabase.MIGRATION_3_4,
-                MedCabineDatabase.MIGRATION_4_5,
-                MedCabineDatabase.MIGRATION_5_6,
-                MedCabineDatabase.MIGRATION_6_7
-            )
-            .build()
+        MedCabineDatabaseFactory.create(context, name)
 
     private fun newDatabaseName(): String =
         "bundled-driver-\u0024{UUID.randomUUID()}.db".also(databaseNames::add)
