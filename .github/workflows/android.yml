@@ -140,7 +140,59 @@ jobs:
           disable-animations: true
           script: |
             adb wait-for-device
-            python3 -c 'import subprocess,time,sys; checks=(["adb","shell","cmd","package","list","packages"],["adb","shell","dumpsys","activity"],["adb","shell","dumpsys","mount"],["adb","shell","cmd","package","path","android"]); probe=lambda: subprocess.run(["adb","shell","getprop","sys.boot_completed"],capture_output=True,text=True).stdout.strip()=="1" and all(subprocess.run(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0 for cmd in checks); stable=lambda: all((probe() and (time.sleep(2) or True)) for _ in range(5)); ready=any(stable() or (time.sleep(2) and False) for _ in range(90)); print("Android framework stable:",ready); print("::error::Android emulator framework/package/storage services did not remain ready." if not ready else ""); sys.exit(0 if ready else 1)'
+            python3 - <<'PY'
+            import subprocess
+            import sys
+            import time
+
+            checks = [
+                ("package manager", ["pm", "list", "packages"]),
+                ("activity manager", ["dumpsys", "activity"]),
+                ("storage manager", ["dumpsys", "mount"]),
+                ("framework package path", ["pm", "path", "android"]),
+            ]
+
+            def run(command):
+                return subprocess.run(
+                    ["adb", "shell", *command],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+
+            def probe():
+                boot = run(["getprop", "sys.boot_completed"])
+                if boot.returncode != 0 or boot.stdout.strip() != "1":
+                    return False, [("boot_completed", boot.returncode, boot.stdout, boot.stderr)]
+                failures = []
+                for label, command in checks:
+                    result = run(command)
+                    output = (result.stdout + result.stderr).strip()
+                    if result.returncode != 0 or not output or "Can't find service" in output:
+                        failures.append((label, result.returncode, result.stdout, result.stderr))
+                return not failures, failures
+
+            stable_count = 0
+            last_failures = []
+            deadline = time.monotonic() + 240
+            while time.monotonic() < deadline and stable_count < 5:
+                ready, last_failures = probe()
+                stable_count = stable_count + 1 if ready else 0
+                if not ready:
+                    time.sleep(3)
+                else:
+                    time.sleep(2)
+
+            print(f"Android framework consecutive ready probes: {stable_count}/5")
+            if stable_count < 5:
+                for label, code, stdout, stderr in last_failures:
+                    print(f"FAILED CHECK: {label}; exit={code}")
+                    print("stdout:", stdout[-2000:])
+                    print("stderr:", stderr[-2000:])
+                print("::error::Android emulator framework/package/storage services did not remain ready.")
+                sys.exit(1)
+            print("Android framework/package/activity/storage services are stable.")
+            PY
             gradle -p android-app :app:connectedDebugAndroidTest
 
       - name: Verify Android instrumentation report
