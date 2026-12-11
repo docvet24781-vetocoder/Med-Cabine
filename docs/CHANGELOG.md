@@ -1,3 +1,20 @@
+## 2026-12-11 — Add isolated Room restore preflight (CI pending)
+
+- Added BackupRestoreValidator: copies the archive-extracted SQLite file to a unique app-database staging name, opens it through the production MedCabineDatabaseFactory, lets Room validate/apply supported migrations, then checks integrity_check, foreign_key_check and schema version 7.
+- The validator never opens, closes or replaces the live database. It returns an owned temporary validated file; close deletes the database and sidecars. Failure paths also attempt cleanup and preserve cleanup errors as suppressed exceptions.
+- Added BackupRestoreValidatorTest to exercise archive → extraction → production Room preflight → reopen/read/integrity → cleanup while confirming the live database remains readable.
+- Raised the strict Android instrumentation minimum to 41 and require the restore validator test class in the XML report.
+- Commits: validator 523a08ead87393c2818a651952e5aa51e671a1af; test f89d7c6f1dced60cc988df7931ae7c637ca571a6; CI gate 439498bde680e77528c353db79f17a38f3accc5f.
+- CI is pending on API 26/API 35: [Run #48821412214](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48821412214), [Run #48821394482](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48821394482). Do not call this stage verified until both reports are inspected.
+
+## 2026-12-11 — Verify Room-owned snapshot and archive service on API 26/35
+
+- Android quality Run #48756366623 completed successfully on API 26 and API 35.
+- Downloaded and manually parsed both XML artifacts: each API reported **40/40 Android instrumentation tests** and **33/33 JVM tests**, with zero failures/errors/skips.
+- Both Android reports include passing RoomOwnedSnapshotProbeTest, RoomOwnedSqliteSnapshotterTest and BackupArchiveServiceTest; the archive service round-trip, Room-owned snapshot integrity/foreign-key checks and temporary-file cleanup were exercised on both APIs.
+- The prior snapshot-service failure was a leftover SQLite .lck sidecar after close. Explicit sidecar cleanup is included in the passing implementation.
+- Evidence: [Run #48756366623](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48756366623); API 26 artifact 16508011784, API 35 artifact 16506187828.
+
 ## 2026-12-11 — Move Room instrumentation tests onto BundledSQLiteDriver
 
 - All seven in-memory repository instrumentation fixtures now explicitly use `BundledSQLiteDriver`.
