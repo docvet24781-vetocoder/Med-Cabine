@@ -10,7 +10,7 @@ class RestoreJournalRecoveryPlannerTest {
  @Test fun preparedStageMissing(){assertEquals(RestoreRecoveryAction.ABORT_PREPARED_RESTORE,a(l=true))}
  @Test fun preparedOriginalAlreadyMoved(){assertEquals(RestoreRecoveryAction.RESTORE_ORIGINAL_DATABASE,a(s=true,r=true))}
  @Test fun preparedNoOriginal(){assertEquals(RestoreRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,a(s=true))}
- @Test fun movedCanInstallStage(){assertEquals(RestoreRecoveryAction.INSTALL_STAGED_DATABASE,a(RestoreJournalPhase.ORIGINAL_MOVED,s=true,r=true))}
+ @Test fun movedStageMustBeRevalidatedBeforeInstall(){assertEquals(RestoreRecoveryAction.VALIDATE_STAGED_DATABASE,a(RestoreJournalPhase.ORIGINAL_MOVED,s=true,r=true))}
  @Test fun movedLiveNeedsValidation(){assertEquals(RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE,a(RestoreJournalPhase.ORIGINAL_MOVED,l=true,r=true))}
  @Test fun movedWithoutStageRestoresOriginal(){assertEquals(RestoreRecoveryAction.RESTORE_ORIGINAL_DATABASE,a(RestoreJournalPhase.ORIGINAL_MOVED,r=true))}
  @Test fun movedWithoutRollbackPreserves(){assertEquals(RestoreRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,a(RestoreJournalPhase.ORIGINAL_MOVED,s=true))}
