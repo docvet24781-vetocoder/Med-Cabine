@@ -210,3 +210,9 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - The diagnostic attempt itself exposed a workflow scripting issue: `android-emulator-runner` executes each configured `script` line as a separate `sh -c` command. The multi-line Python heredoc was therefore split; the shell tried to execute `import` as a command and exited 127 on both API 26 and API 35. No instrumentation tests ran on either API in Run #48746046917.
 - This was a CI script-format failure, not a database or application test failure. Rewrote the readiness diagnostic as one `python3 -c 'exec(...)'` command, preserving named package/activity/storage/framework checks, failure output and five consecutive successful probes.
 - Correction commit: `89f10631edfb316c8a6c00af79e13cea6a8723d0`. Fresh matrix run is pending/in progress. Production Room remains in compatibility mode; API 26 driver validation and backup snapshot/SAF/restore remain blocked.
+
+### Readiness probe quoting fix — Run #48746817006
+
+- The previous one-line `python3 -c 'exec(...)'` attempt still failed before instrumentation on both API levels: the workflow command contained double-escaped newline sequences, so Python received literal `\\n` characters and raised `SyntaxError: unexpected character after line continuation character`.
+- Corrected the escaping so the `exec` string receives actual newline escapes while retaining a single shell command. Fix commit: `44b9695313e6fb49bbd3a503a99f139a5d5e5d41`.
+- Run #48746817006 is not accepted: both API jobs stopped before tests. A fresh run on the corrected workflow is required. No application source or production database-driver configuration was changed.
