@@ -1,3 +1,13 @@
+## Move ledger compile failure — root cause and correction (2026-12-12)
+
+- Investigated failed push run [#48894783185](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48894783185) and PR run [#48894788540](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48894788540), including all four job logs.
+- Root cause on API 26 and API 35: Kotlin compiler rejected the backslash character escape in DatabaseFileMoveLedger.kt:148 (`Unsupported escape sequence`, followed by a parser error). The later missing instrumentation XML and test-verification step failures were downstream consequences because compilation stopped before tests and APK assembly.
+- API 35 additionally exhausted three retries while resolving the Kotlin Compose plugin marker from configured repositories. This was a repository/network resolution failure, not a confirmed plugin-version incompatibility; the same plugin had resolved in earlier successful runs.
+- Fixed the path separator validation using an unambiguous character-code comparison and added a regression test covering Windows-style separators for both source and destination names. The move-ledger CI gate now requires exactly 11 tests.
+- Increased the Gradle transient dependency-resolution retry ceiling from 3 to 5 attempts with bounded increasing waits. Only repository/network signatures are retried; deterministic compilation and test failures still stop immediately. Exhaustion remains a hard failure.
+- Fix commits: 491ad189b7181e3b5b785866267988e18978b5f5, 4054d019d1d0b0f0d10597ce3ec07bebd09c6916, 1ea94bbefeadd06362396d7fb50e864dcb1adad9, 6533be2647755c145f69dbd714bbb183b7c5bcb9.
+- New full API 26/API 35 push and PR runs are required. The failed runs are not counted as passing; inspect all XML reports after the new runs complete.
+- No filesystem mover or live database replacement has been enabled. PR #1 remains Draft/open/unmerged; main untouched.
 ## Database file-set inventory and per-member move ledger — 2026-12-12
 
 - DatabaseFileSet inventory implementation passed push run [#48893163122](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48893163122) and PR run [#48893172402](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48893172402).
