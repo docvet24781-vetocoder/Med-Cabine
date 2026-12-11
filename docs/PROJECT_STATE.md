@@ -1,5 +1,15 @@
 # Med-Cabine — Canonical Project State
 
+## Latest engineering status — 2026-12-11 16:08 UTC
+
+- Verified snapshot/archive baseline on Run #48756366623: API 26 and API 35 each passed **40/40 Android instrumentation tests** and **33/33 JVM tests**, with zero failures, errors or skipped tests. Both XML artifacts were downloaded and parsed manually. The passing instrumentation cases include RoomOwnedSnapshotProbeTest, RoomOwnedSqliteSnapshotterTest and BackupArchiveServiceTest.
+- The earlier .lck cleanup defect is resolved in the tested snapshotter implementation. The run validates a Room-owned VACUUM INTO snapshot, SQLite integrity/foreign-key checks, archive round-trip and temporary snapshot cleanup on both API levels.
+- New next-stage work is committed on the feature branch but is **not yet verified**: BackupRestoreValidator copies an extracted archive database into an isolated preflight database, opens it through the production MedCabineDatabaseFactory (thereby exercising registered Room migrations), checks SQLite integrity, foreign keys and final schema version, and returns an owned temporary validated copy. It does not touch or replace the live database.
+- Restore preflight implementation commit: 523a08ead87393c2818a651952e5aa51e671a1af; instrumentation test commit: f89d7c6f1dced60cc988df7931ae7c637ca571a6; CI gate commit: 439498bde680e77528c353db79f17a38f3accc5f. Current matrix runs are in progress: [#48821412214](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48821412214) and [#48821394482](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48821394482). Do not mark restore preflight verified until the latest-head run completes and both XML artifacts are inspected.
+- **Still prohibited:** SAF import/export, closing/replacing the live Room database, atomic swap, rollback and crash recovery. These require a separately designed and tested replacement protocol. No user-facing backup/restore feature is enabled.
+- PR #1 remains Draft/open/unmerged; all work remains on feature/android-app-foundation; main is untouched.
+
+
 Last updated: 2026-12-11
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
