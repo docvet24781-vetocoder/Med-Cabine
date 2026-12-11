@@ -1,10 +1,10 @@
 # Med-Cabine — Canonical Project State
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 Repository: https://github.com/docvet24781-vetocoder/Med-Cabine
 Active branch: `feature/android-app-foundation`
 PR #1: Draft, open, unmerged — https://github.com/docvet24781-vetocoder/Med-Cabine/pull/1
-Latest feature implementation commit: 3060a5d85974ea2d9d54eea2e32bcd49673ee059 (workspace financial dashboard); CI recovery commit: 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5; transaction history verified on Run #48629135597 (33/33); dashboard emulator validation pending on Run #48728562395
+Latest feature implementation commit: 3060a5d85974ea2d9d54eea2e32bcd49673ee059 (workspace financial dashboard); CI recovery commit: 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5; transaction history verified on Run #48629135597 (33/33); dashboard verified on Run #48728562395 (36/36; 0 failures/errors/skips)
 
 ## Fixed product scope
 
@@ -154,7 +154,7 @@ Feature implementation commit: `a7d675118b768a9687c534c13a5e4018dfcc4166`. Lates
 
 ## Remaining work
 
-1. Verify dashboard implementation on Android emulator; Run #48635327059 timed out before test execution because API 35 google_apis failed to boot under software CPU emulation. Workflow recovery commit 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5 enables KVM when available, switches to the lighter google_atd image and extends boot timeout to 900 seconds. Inspect Run #48728562395 and its XML artifact (36+ tests, zero failures/errors/skips).
+1. Backup/restore and recovery: define a versioned archive format, integrity validation, safe staged restore, interruption recovery and end-to-end Android tests. Dashboard is now verified on Run #48728562395: inspected XML shows 36 tests, 0 failures, 0 errors and 0 skipped; DashboardRepositoryTest 3/3. The first dashboard run #48635327059 timed out before instrumentation due emulator boot; CI recovery commit 83ce5915b5c4b79b2f952bfcd1f6e9e24ff72ae5 corrected the runner.
 2. Backup/restore, recovery tests and data export/import workflows.
 3. Arabic/French localization, RTL, accessibility and usability.
 4. Real-device acceptance: camera permission, barcode/QR focus, lifecycle, lighting, APK installation.
