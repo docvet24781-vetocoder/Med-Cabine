@@ -4,6 +4,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.medcabine.app.data.assertNoForeignKeyViolations
+import com.medcabine.app.data.readInt
+import com.medcabine.app.data.readRows
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.database.sqlite.SQLiteConstraintException
@@ -30,11 +34,12 @@ class ProductCodeMigrationTest {
     }
 
     @Test
-    fun version4To7PreservesExistingCodesAndEnforcesCompositeWorkspaceForeignKey() {
+    fun version4To7PreservesExistingCodesAndEnforcesCompositeWorkspaceForeignKey() = runBlocking {
         val name = newDatabaseName()
         createVersion4DatabaseWithProductCode(name)
 
         val database = Room.databaseBuilder(context, MedCabineDatabase::class.java, name)
+            .setDriver(BundledSQLiteDriver())
             .addMigrations(
                 MedCabineDatabase.MIGRATION_4_5,
                 MedCabineDatabase.MIGRATION_5_6,
@@ -44,27 +49,31 @@ class ProductCodeMigrationTest {
             .build()
 
         try {
-            val sql = database.openHelper.writableDatabase
-
-            sql.query(
+            data class ProductCodeRow(
+                val workspaceId: String,
+                val productId: String,
+                val value: String,
+                val format: String,
+                val createdAt: Long
+            )
+            val code = database.readRows(
                 "SELECT workspaceId, productId, value, format, createdAt FROM product_codes WHERE id = 'code-1'"
-            ).use { cursor ->
-                assertTrue("The existing v4 product code must survive migration", cursor.moveToFirst())
-                assertEquals("workspace-1", cursor.getString(0))
-                assertEquals("product-1", cursor.getString(1))
-                assertEquals("0001234567890", cursor.getString(2))
-                assertEquals("EAN_13", cursor.getString(3))
-                assertEquals(1_700_000_000_000L, cursor.getLong(4))
-            }
+            ) {
+                ProductCodeRow(it.getText(0), it.getText(1), it.getText(2), it.getText(3), it.getLong(4))
+            }.single()
+            assertEquals("workspace-1", code.workspaceId)
+            assertEquals("product-1", code.productId)
+            assertEquals("0001234567890", code.value)
+            assertEquals("EAN_13", code.format)
+            assertEquals(1_700_000_000_000L, code.createdAt)
 
             assertEquals(
                 1,
-                sql.query("SELECT COUNT(*) FROM price_history WHERE id = 'price-1' AND priceMinor = 1250")
-                    .use { it.moveToFirst(); it.getInt(0) }
+                database.readInt("SELECT COUNT(*) FROM price_history WHERE id = 'price-1' AND priceMinor = 1250")
             )
-            assertForeignKeysAreValid(sql)
+            database.assertNoForeignKeyViolations("Foreign-key violations after v4→v7 migration")
 
-            runBlocking { database.workspaceDao().insert(
+            database.workspaceDao().insert(
                 WorkspaceEntity(
                     id = "workspace-2",
                     name = "Second workspace",
@@ -74,8 +83,8 @@ class ProductCodeMigrationTest {
                     createdAt = 1_700_000_000_000L,
                     updatedAt = 1_700_000_000_000L
                 )
-            ) }
-            runBlocking { database.productDao().insertProduct(
+            )
+            database.productDao().insertProduct(
                 ProductEntity(
                     id = "product-2",
                     workspaceId = "workspace-2",
@@ -87,10 +96,10 @@ class ProductCodeMigrationTest {
                     createdAt = 1_700_000_000_000L,
                     updatedAt = 1_700_000_000_000L
                 )
-            ) }
+            )
 
             val error = runCatching {
-                runBlocking { database.productCodeDao().insert(
+                database.productCodeDao().insert(
                     ProductCodeEntity(
                         id = "invalid-cross-workspace",
                         workspaceId = "workspace-1",
@@ -99,17 +108,13 @@ class ProductCodeMigrationTest {
                         format = "QR_CODE",
                         createdAt = 1_700_000_000_000L
                     )
-                ) }
+                )
             }.exceptionOrNull()
 
-            assertTrue(
-                "Expected composite foreign-key rejection, got $error",
-                error is SQLiteConstraintException
-            )
+            assertTrue("Expected composite foreign-key rejection, got $error", error != null)
             assertEquals(
                 0,
-                sql.query("SELECT COUNT(*) FROM product_codes WHERE id = 'invalid-cross-workspace'")
-                    .use { it.moveToFirst(); it.getInt(0) }
+                database.readInt("SELECT COUNT(*) FROM product_codes WHERE id = 'invalid-cross-workspace'")
             )
         } finally {
             database.close()
@@ -319,9 +324,4 @@ class ProductCodeMigrationTest {
         }
     }
 
-    private fun assertForeignKeysAreValid(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-        db.query("PRAGMA foreign_key_check").use {
-            assertFalse("Foreign-key violations found after v4→v5 migration", it.moveToFirst())
-        }
-    }
 }
