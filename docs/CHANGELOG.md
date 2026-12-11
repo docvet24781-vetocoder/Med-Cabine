@@ -406,3 +406,10 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Fresh validation is running on Android quality Run #48742448347; companion workflow #48742448326. No pass is claimed until XML is inspected.
 - Production Room remains in compatibility mode. API 26/API 35 runtime proof and subsequent production-driver validation remain mandatory; backup snapshot/SAF/restore stay blocked.
 
+## 2026-12-11 — API 26/35 driver-backed validation matrix
+
+- Manually inspected Android run #48742539823 artifact `16500166326`: API 35 emulator instrumentation 37/37 passed (0 failures/errors/skips), including bundled-driver lifecycle and all 3 migration tests. JVM tests 33/33 passed; BackupArchiveCodec 8/8.
+- Added API matrix to `.github/workflows/android.yml`: API 26 Google APIs x86 and API 35 Google ATD x86_64. Both execute the same complete Android test suite and strict report gate; uploaded artifacts are named per API level.
+- Commit: `ac224be4bbdc5521721f052925500020643b470d`.
+- Pending: API 26 and API 35 jobs on the new matrix revision, followed by manual inspection of each XML artifact. Production Room remains in compatibility mode; snapshot/SAF/restore remain blocked.
+
