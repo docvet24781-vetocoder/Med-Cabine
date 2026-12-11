@@ -33,7 +33,7 @@ class RestoreJournalStore(directory: File) {
     fun write(record: RestoreJournalRecord) {
         val body = record.encode().toByteArray(StandardCharsets.UTF_8)
         val checksum = sha256(body)
-        val payload = body + "sha256=$checksum\\n".toByteArray(StandardCharsets.UTF_8)
+        val payload = body + "sha256=$checksum\n".toByteArray(StandardCharsets.UTF_8)
         check(payload.size <= MAX_JOURNAL_BYTES) { "Restore journal exceeds the supported size." }
 
         synchronized(PROCESS_LOCK) {
@@ -79,13 +79,13 @@ class RestoreJournalStore(directory: File) {
         } catch (failure: Exception) {
             throw IOException("Restore journal is not valid UTF-8.", failure)
         }
-        val checksumMarker = "\\nsha256="
+        val checksumMarker = "\nsha256="
         val markerIndex = decoded.lastIndexOf(checksumMarker)
-        if (markerIndex < 0 || !decoded.endsWith("\\n")) {
+        if (markerIndex < 0 || !decoded.endsWith("\n")) {
             throw IOException("Restore journal checksum is missing.")
         }
         val body = decoded.substring(0, markerIndex + 1)
-        val checksum = decoded.substring(markerIndex + checksumMarker.length).removeSuffix("\\n")
+        val checksum = decoded.substring(markerIndex + checksumMarker.length).removeSuffix("\n")
         if (!CHECKSUM_PATTERN.matches(checksum) ||
             !constantTimeEquals(checksum, sha256(body.toByteArray(StandardCharsets.UTF_8)))
         ) {
