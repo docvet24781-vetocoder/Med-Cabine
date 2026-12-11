@@ -1,3 +1,12 @@
+## 2026-12-11 — Implement durable restore journal storage
+
+- Added RestoreJournalStore with same-directory temporary writes, file fsync, atomic POSIX rename and parent-directory fsync.
+- Added SHA-256 integrity checksum and strict bounded UTF-8 decoding. Corrupt committed journals are rejected and preserved; incomplete temporary files are ignored.
+- Added safe-child/symlink checks and process-wide in-process serialization across store instances.
+- Added five Android instrumentation tests and a mandatory CI gate requiring all five.
+- Run #48835231799 is pending; no pass is claimed until both API 26/API 35 XML reports are inspected.
+- This stage still does not replace or move the live database, recover process death, coordinate Room consumers, or implement rollback/SAF.
+
 ## 2026-12-11 — Verify restore journal foundation and harden operation identity
 
 - Run #48827452276 passed on API 26 and API 35. Downloaded and manually parsed both artifacts: each has 41/41 instrumentation tests and 33/33 JVM tests, with zero failures/errors/skips. RestoreJournalRecordTest passed 10/10 on both APIs.
