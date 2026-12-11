@@ -396,3 +396,13 @@ Append newest entries at the top. Each entry should reference commit, PR and CI 
 - Verified the supported Room 2.8.5 path in official Android documentation: configure Room with BundledSQLiteDriver, migrate SupportSQLiteDatabase callbacks to SQLiteConnection, and use Room's writer-connection APIs. setDriver disables legacy SupportSQLite access, so this must be a planned database-layer migration rather than a one-line builder change.
 - Updated ADR-021 and PROJECT_STATE to make the single-driver Room migration the prerequisite. The previous mixed-driver candidate remains rejected; no SAF/restore integration is started.
 - References: https://developer.android.com/training/data-storage/room/migration-2-to-3 ; https://developer.android.com/jetpack/androidx/releases/room.
+
+## 2026-12-11 — Correct bundled-driver foreign-key assertion
+
+- Inspected Android quality run #48740686783 and downloaded artifact `16498658109`. Instrumentation XML contained 37 tests: 36 passed, 1 failed, 0 errors, 0 skipped. All unit tests, archive-codec tests, APK assembly and instrumentation compilation passed.
+- Diagnosed the only failure in `ProductCodeRepositoryTest.databaseRejectsCrossWorkspaceProductCodeEvenWhenDaoGuardIsBypassed`: the composite FK rejected the invalid cross-workspace row with SQLite result code 787, but the bundled driver surfaced `android.database.SQLException` instead of the platform-specific `SQLiteConstraintException` expected by the test. The database integrity guard was active; the assertion was too implementation-specific.
+- Updated the assertion to accept the platform exception or the bundled-driver wrapper only when both result code 787 and `FOREIGN KEY constraint failed` are present. The test still checks that the invalid row was not persisted.
+- Fix commit: `5905a9783c3a8fd2762114702c1ed000c08be91e`.
+- Fresh validation is running on Android quality Run #48742448347; companion workflow #48742448326. No pass is claimed until XML is inspected.
+- Production Room remains in compatibility mode. API 26/API 35 runtime proof and subsequent production-driver validation remain mandatory; backup snapshot/SAF/restore stay blocked.
+
