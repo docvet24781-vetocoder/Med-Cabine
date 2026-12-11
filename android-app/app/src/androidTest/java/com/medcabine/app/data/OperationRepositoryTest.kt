@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class OperationRepositoryTest {
+    private data class PurchaseLineRow(val productId: String, val quantityMilli: Long, val unitPriceMinor: Long, val lineTotalMinor: Long)
     private val database = Room.inMemoryDatabaseBuilder(
         ApplicationProvider.getApplicationContext(),
         MedCabineDatabase::class.java
@@ -58,23 +59,20 @@ class OperationRepositoryTest {
         assertEquals("Fournisseur Alpha", purchase.supplierName)
         assertEquals("Facture 2026-001", purchase.note)
 
-        val lines = database.openHelper.readableDatabase.query(
+        val lines = database.readRows(
             "SELECT productId, quantityMilli, unitPriceMinor, lineTotalMinor FROM purchase_lines WHERE operationId = ? ORDER BY productId",
-            arrayOf(purchase.id)
-        )
-        lines.use {
-            assertEquals(2, it.count)
-            assertTrue(it.moveToFirst())
-            assertEquals(first.id, it.getString(0))
-            assertEquals(1_500L, it.getLong(1))
-            assertEquals(1_250L, it.getLong(2))
-            assertEquals(1_875L, it.getLong(3))
-            assertTrue(it.moveToNext())
-            assertEquals(second.id, it.getString(0))
-            assertEquals(2_000L, it.getLong(1))
-            assertEquals(500L, it.getLong(2))
-            assertEquals(1_000L, it.getLong(3))
+            bind = { it.bindText(1, purchase.id) }
+        ) { statement ->
+            PurchaseLineRow(
+                productId = statement.getText(0),
+                quantityMilli = statement.getLong(1),
+                unitPriceMinor = statement.getLong(2),
+                lineTotalMinor = statement.getLong(3)
+            )
         }
+        assertEquals(2, lines.size)
+        assertEquals(PurchaseLineRow(first.id, 1_500L, 1_250L, 1_875L), lines[0])
+        assertEquals(PurchaseLineRow(second.id, 2_000L, 500L, 1_000L), lines[1])
 
         val firstUpdated = database.productDao().getProduct(WORKSPACE_ID, first.id)
         val secondUpdated = database.productDao().getProduct(WORKSPACE_ID, second.id)
@@ -83,10 +81,10 @@ class OperationRepositoryTest {
         assertEquals(500L, secondUpdated?.latestPurchasePriceMinor)
         assertEquals(PURCHASE_DATE, secondUpdated?.latestPurchaseAt)
 
-        assertEquals(2, database.openHelper.readableDatabase.query(
-            "SELECT id FROM price_history WHERE purchaseOperationId = ?",
-            arrayOf(purchase.id)
-        ).use { it.count })
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE purchaseOperationId = ?",
+            bind = { it.bindText(1, purchase.id) }
+        ))
     }
 
     @Test
@@ -125,14 +123,14 @@ class OperationRepositoryTest {
         }.exceptionOrNull()
         assertNotNull(archivedError)
 
-        assertEquals(0, database.openHelper.readableDatabase.query(
-            "SELECT id FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE'",
-            arrayOf(WORKSPACE_ID)
-        ).use { it.count })
-        assertEquals(0, database.openHelper.readableDatabase.query(
-            "SELECT id FROM price_history WHERE workspaceId = ?",
-            arrayOf(WORKSPACE_ID)
-        ).use { it.count })
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE'",
+            bind = { it.bindText(1, WORKSPACE_ID) }
+        ))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID) }
+        ))
         assertEquals(null, database.productDao().getProduct(WORKSPACE_ID, active.id)?.latestPurchasePriceMinor)
     }
 
@@ -151,14 +149,14 @@ class OperationRepositoryTest {
         }.exceptionOrNull()
 
         assertNotNull(error)
-        assertEquals(0, database.openHelper.readableDatabase.query(
-            "SELECT id FROM operations WHERE workspaceId = ?",
-            arrayOf(WORKSPACE_ID)
-        ).use { it.count })
-        assertEquals(0, database.openHelper.readableDatabase.query(
-            "SELECT id FROM price_history WHERE workspaceId = ?",
-            arrayOf(WORKSPACE_ID)
-        ).use { it.count })
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID) }
+        ))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID) }
+        ))
     }
 
     @Test
