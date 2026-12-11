@@ -1,15 +1,19 @@
-## Latest completed stage — application-owned database session
+## Current stage — database operation lease gate
 
-- The application-owned Room session refactor is verified on Android quality Run #48854652198: API 26 and API 35 both completed successfully.
-- Downloaded and manually parsed both XML artifacts. Each API reports **47/47 instrumentation tests + 63/63 JVM tests**, with **0 failures, 0 errors and 0 skipped tests**. The new DatabaseSessionControllerTest passed on both APIs and confirms that Activity recreation reuses the exact same session, Room database and repository instances.
-- Implementation: DatabaseSessionController creates one immutable repository graph from the production MedCabineDatabaseFactory; MedCabineApplication owns it; MainActivity obtains repositories from that application-owned session. The manifest registers the custom Application.
-- This is deliberately only the ownership foundation. It does **not** implement operation admission, Flow collector quiescence, close/reopen, generation rollover or live database replacement. No close/reset API exists.
-- Source commits: 2558da6032f2e425adfff58986f10072762418b0, 7fd0432f4e2d1bdca9f7ed4b017bc6fe7d778dc5, b8fe1d7b876fd9562d057474231440dd2549f3a7, 61ef9487521d3c3a9b2fd8b67fa29c6678b2bf19, 2e903ebb1ce255faa0401dbe94a60728c9c926d2.
-- Source audit identified that Room-backed Flows are collected by Compose and ViewModels, including WorkspaceViewModel.stateIn(WhileSubscribed(5_000)). A lease counter alone cannot prove safe close unless the application explicitly disposes all those collectors. Blindly cancelling arbitrary lifecycle Jobs from a repository is prohibited.
-- Added ADR-028 to define the next safe sequence: operation/observation leases bound to a session generation; stop new admissions; explicitly dispose UI collectors through an application-owned presentation/session host; drain all leases; only then may a future controller close Room. The gate primitive and integration are not yet implemented.
-- Next: implement the lease primitive with deterministic concurrency/cancellation tests, integrate every repository suspend operation and Room Flow, then add the application-owned collector shutdown boundary and API 26/API 35 lifecycle tests. No filesystem swap or SAF restore until all of these proofs pass.
-- [Android quality Run #48854652198](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48854652198).
-- PR #1 remains Draft/open/unmerged. Work remains on feature/android-app-foundation; main is untouched.
+- The application-owned Room session was verified on Android quality Run #48854652198. API 26 and API 35 each passed 47 instrumentation + 63 JVM tests; zero failures/errors/skips. Both XML artifacts were downloaded and manually inspected; DatabaseSessionControllerTest passed on each API.
+- Added the first standalone DatabaseOperationGate implementation:
+  - Session-generation-bound operation and observation leases with separate counters.
+  - Operation leases wrap the full suspend block and release in finally on success, exception or cancellation.
+  - Room-backed Flow leases are acquired when collected and released when collection completes or is cancelled; creating a Flow does not acquire a lease.
+  - Quiescence blocks new admissions and waits for all active leases. It does not cancel coroutine Jobs or close Room.
+  - Aborted quiescence can resume only after every lease drains; a gate can be marked closed only after quiescence.
+  - A concurrency review caught and fixed a potential completion-signal race: the exact drain deferred is now captured while holding the gate lock before completion outside the lock.
+- Added six JVM tests covering lease accounting/idempotent close, admission and drain, exception cleanup, cancellation cleanup, Flow collection lifetime, stale-generation rejection and safe resume.
+- Implementation commits: gate 26e9e95841730e00216dc86fa61a75de84950fbb; drain-signal race fix 9c0f0974ba4aeb8ee8c6fe8b5075aaf5f340deff; tests 5f81ca586387fa9390eeea421abbb2e9b270a5f1.
+- CI: [Android quality Run #48856933022](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48856933022) is queued. Do not accept the gate until both API jobs pass and the JVM XML confirms all six DatabaseOperationGateTest cases.
+- Repository integration is not yet done. All repository suspend operations and every Room-backed Flow must be wrapped before the gate can protect the live application. The application-owned presentation/session host must then explicitly dispose Compose/ViewModel collectors before quiescence can finish.
+- No database close/reopen API, filesystem swap, SAF restore or restore UI is implemented or authorized.
+- PR #1 remains Draft/open/unmerged. All work is on feature/android-app-foundation; main is untouched.
 
 ---
 
