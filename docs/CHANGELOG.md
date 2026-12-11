@@ -1,3 +1,11 @@
+## 2026-12-11 — Start backup archive codec foundation
+
+- Added `BackupArchiveCodec` on the feature branch. The versioned ZIP contains `manifest.properties` and `database.sqlite`; manifest records format/schema/app versions, creation timestamp and SHA-256 digest.
+- Added strict archive validation: only the two expected unique entries are accepted; rejects missing/empty database, unexpected/duplicate entries, oversized manifest/database, truncated ZIP, unsupported format/schema and digest mismatch. Database bytes are extracted only into a staging directory; codec does not touch the live Room database.
+- Added five JVM tests: valid round trip, tamper detection, future schema rejection, truncated archive and unexpected path entry.
+- Implementation commit: `38fc0f95b7d1f855089fbfa22ac14d4cba871172`; tests commit: `cd7342f1b03545d357d6341bcf9d2673b4245ec5`.
+- Android quality validation is running on Run #48730506751. Do not consider the codec verified until JVM tests pass; the full backup/restore phase remains incomplete pending Room-consistent snapshot, SAF, SQLite integrity checks, atomic restore/rollback and interrupted-swap recovery.
+
 ## 2026-12-11 — Verify workspace dashboard and monthly financial analytics
 
 - Android quality Run #48728562395 completed successfully after the emulator runner recovery. Downloaded artifact `16493108350` and inspected `TEST-test(AVD) - 15.xml` directly.
