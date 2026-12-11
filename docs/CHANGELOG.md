@@ -1,3 +1,12 @@
+## 2026-12-11 — Add deterministic restore recovery planner
+
+- Added a pure decision planner for restart recovery across PREPARED, ORIGINAL_MOVED, RESTORE_INSTALLED, COMMITTED and ROLLED_BACK journal phases.
+- Planner output is an explicit action plus rationale. It performs no filesystem or Room operations and fails closed when journal/file state is missing, contradictory or ambiguous.
+- Added 18 JVM tests and a mandatory CI report gate requiring exactly 18 passing planner cases.
+- RestoreJournalStore stage was verified on Run #48837127504: API 26 and API 35 each passed 46 instrumentation and 45 JVM tests, with zero failures/errors/skips; all five store tests passed on both APIs.
+- Planner validation is pending on API 26/API 35. No live database replacement, rollback executor, Room lifecycle refactor, SAF or restore UI is enabled.
+- Commits: planner d8c02f934b76bebde1cc81b8367a5cbaead21654; tests 7ec9a398744228827e87d2f499340f393aef85ed; CI gate cc8dc3218ad50a888875e6c2eab9ea0d23e0aeb5.
+
 ## 2026-12-11 — Implement durable restore journal storage
 
 - Added RestoreJournalStore with same-directory temporary writes, file fsync, atomic POSIX rename and parent-directory fsync.
