@@ -35,7 +35,7 @@ internal fun interface RestoreJournalFaultInjector {
     }
 }
 
-class RestoreJournalStore(
+class RestoreJournalStore internal constructor(
     directory: File,
     private val faultInjector: RestoreJournalFaultInjector = RestoreJournalFaultInjector.NONE
 ) {
