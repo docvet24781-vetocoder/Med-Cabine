@@ -1,5 +1,6 @@
 package com.medcabine.app.data
 
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MonthlyFinancialTotals
 import com.medcabine.app.data.local.OperationDao
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +27,8 @@ data class DashboardSnapshot(
 
 class DashboardRepository(
     private val operationDao: OperationDao,
-    private val zoneId: ZoneId = ZoneId.systemDefault()
+    private val zoneId: ZoneId = ZoneId.systemDefault(),
+    private val operationGate: DatabaseOperationGate = DatabaseOperationGate(1L)
 ) {
     fun observeDashboard(
         workspaceId: String,
@@ -41,7 +43,7 @@ class DashboardRepository(
         val fromInclusive = firstMonth.atDay(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val toExclusive = currentMonth.plusMonths(1).atDay(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
 
-        return combine(
+        return operationGate.observe(combine(
             operationDao.observeMonthlyFinancialTotals(workspaceId, fromInclusive, toExclusive),
             operationDao.observeOutstandingPurchaseBalance(workspaceId)
         ) { totals, outstanding ->
@@ -51,7 +53,7 @@ class DashboardRepository(
                 byMonth[month].toDashboardMonth(month)
             }
             DashboardSnapshot(months, outstanding)
-        }
+        })
     }
 
     private fun MonthlyFinancialTotals?.toDashboardMonth(month: YearMonth) = DashboardMonth(
