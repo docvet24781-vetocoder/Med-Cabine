@@ -332,3 +332,17 @@ This file records decisions that should not be silently changed. Add new decisio
 - The API 35 run also encountered repeated transient Gradle plugin-marker resolution failures for the already-used Kotlin Compose plugin. The retry helper now permits up to five attempts with increasing waits, but still exits non-zero after exhaustion and never retries deterministic compile/test failures.
 - Corrective commits: 491ad189b7181e3b5b785866267988e18978b5f5 (source), 4054d019d1d0b0f0d10597ce3ec07bebd09c6916 (regression test), 1ea94bbefeadd06362396d7fb50e864dcb1adad9 (CI gate), 6533be2647755c145f69dbd714bbb183b7c5bcb9 (transient repository retry).
 - The failed runs #48894783185 and #48894788540 are not accepted as validation. A fresh full push/PR matrix is required, followed by XML inspection on both API levels.
+
+## ADR-033 — Operation-scoped database filesystem boundary
+
+- **Status:** Initial boundary and temporary-directory tests implemented; API 26/API 35 CI validation pending. No production wiring or live database operation is authorized.
+- **Context:** The per-member move ledger now describes write-ahead intent and restart reconciliation, but it must not call arbitrary filesystem APIs or accept arbitrary paths. A narrow adapter is required before an executor can be tested.
+- **Decision:**
+  1. Expose only three operations to the future executor: inspect a known database file set, atomically move one member, and fsync the containing directory.
+  2. Scope the concrete adapter to one UUID operation and exactly three basenames: `med-cabine.db`, `med-cabine-restore-<operationId>.db`, and `med-cabine-rollback-<operationId>.db`. No caller-provided directory traversal or arbitrary file names.
+  3. Require an existing app-private directory; reject a symlink directory and any symlink/non-regular member. Destination must be absent and source must be a regular file immediately before a move.
+  4. Require `ATOMIC_MOVE`; never fall back to copy/delete or non-atomic rename. Serialize preflight+move within the single application process. This is not a multiprocess lock; production use remains prohibited until the app's single-process assumption is confirmed for the final manifest and session design.
+  5. Keep directory fsync explicit so the executor can order it between atomic rename and durable MOVED-ledger persistence. Any exception after rename is an uncertain outcome; caller must re-inspect and reconcile, never repeat blindly.
+  6. Add fault checkpoints before/after rename and before/after directory fsync. Tests operate only in isolated temporary directories and inject fsync; no app database path is passed by production code.
+- **Required next step:** Implement durable per-member ledger serialization/storage and the executor protocol: persist MOVE_INTENT → recheck inventory → atomic member move → directory fsync → re-inspect → persist MOVED. On any uncertain write/move/fsync result, reread the durable ledger and actual inventory before choosing the next action. Add restart, partial-set, collision, no-space/permission, and every-boundary fault tests.
+- **Explicit non-goals:** No Room close/reopen, live DB move, SAF, restore UI, cleanup, rollback deletion or application wiring. The adapter is currently internal and unused by production flows.
