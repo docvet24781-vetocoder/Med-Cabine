@@ -161,3 +161,9 @@ This file records decisions that should not be silently changed. Add new decisio
 ## ADR-008 — Branch and review discipline
 **Status:** Accepted  
 **Decision:** Develop on `feature/android-app-foundation` through PR #1. Do not push feature work directly to `main`, and do not merge without explicit user approval.
+
+## ADR-022 — Driver-specific SQLite constraint error assertions
+**Status:** Accepted for test compatibility; driver migration remains under validation  
+**Decision:** Tests that verify SQLite constraint enforcement must assert the semantic SQLite result (for foreign keys, result code 787 and `FOREIGN KEY constraint failed`) rather than require one Android platform exception class. Room's bundled driver may surface a different Android exception wrapper while preserving the SQLite error code/message.  
+**Consequences:** The cross-workspace product-code test accepts `SQLiteConstraintException` or the bundled-driver wrapper only when the exact foreign-key failure signature is present. It continues to verify that the rejected row was not persisted. This does not weaken database constraints or the test gate. The corrected suite is pending fresh CI and artifact inspection.
+
