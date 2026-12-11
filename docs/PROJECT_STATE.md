@@ -1,3 +1,14 @@
+## Durable per-member move ledger and executor — implementation started (2026-12-12)
+
+- Added strict versioned `DatabaseFileMoveLedgerCodec`: exact keys, ordered five-member list, known states, strict UTF-8, checksum, and 8 KiB bound.
+- Added `DatabaseFileMoveLedgerStore`: operation-UUID-bound file name, same-directory temp write, file fsync, atomic rename, directory fsync, checksum validation, symlink/path checks, no automatic deletion. Failed writes require reread.
+- Added `DatabaseFileMoveExecutor`: durable intent before each member move; rechecks inventory; performs atomic move; fsyncs directory; verifies source absent/destination present; persists MOVED. On exceptions it inspects actual inventory and reconciles without guessing. It never deletes a file.
+- Added 9 JVM executor tests, 4 JVM codec tests, and 5 Android instrumentation store tests. Workflow gates require exact test counts and zero failure/error/skipped cases.
+- Validation is pending. Do not claim this phase passed until both push and PR matrices complete on API 26/API 35 and all four XML artifact sets are inspected.
+- Previous phase was verified: push #48898358968 and PR #48898366427; all four reports had 163 tests, zero failures/errors/skips, including DatabaseFileOperationsTest 9/9.
+- Safety boundary remains unchanged: these classes are not wired into the app; no live database movement, Room close/reopen, SAF, restore UI, rollback deletion or cleanup is enabled. Tests operate on temporary directories.
+- ADR-034 records the accepted ordering and limitations. PR #1 remains Draft/open/unmerged; main untouched.
+
 ## Filesystem boundary CI correction — 2026-12-12
 
 - The first API 26 PR job failed during Kotlin compilation in DatabaseFileOperations.kt: a default constructor lambda referenced an instance method before initialization. This was not a runtime filesystem failure; Android instrumentation was skipped as a consequence.
