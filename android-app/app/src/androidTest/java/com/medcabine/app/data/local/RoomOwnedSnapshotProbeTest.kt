@@ -1,9 +1,7 @@
 package com.medcabine.app.data.local
 
 import android.content.Context
-import androidx.room.inTransaction
 import androidx.room.useWriterConnection
-import androidx.sqlite.SQLiteConnection
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.readString
