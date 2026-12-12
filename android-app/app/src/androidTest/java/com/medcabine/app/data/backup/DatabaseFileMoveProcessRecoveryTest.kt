@@ -77,11 +77,28 @@ class DatabaseFileMoveProcessRecoveryTest {
                     "crash probe must run outside the instrumentation process",
                     probePid != Process.myPid()
                 )
+                val activityManager = targetContext.getSystemService(ActivityManager::class.java)
                 assertTrue(
                     "probe process did not terminate after injected process death at $interruptedMember",
                     awaitCondition("probe process remained alive") {
-                        val manager = targetContext.getSystemService(ActivityManager::class.java)
-                        manager.runningAppProcesses.orEmpty().none { it.pid == probePid }
+                        activityManager.runningAppProcesses.orEmpty().none { it.pid == probePid }
+                    }
+                )
+
+                // A started Service killed before returning START_NOT_STICKY can be
+                // recreated by ActivityManager with its original intent. Wait beyond
+                // the platform's normal service-restart backoff and prove no replay
+                // rewrites the PID or recreates the helper process.
+                SystemClock.sleep(1_500)
+                assertEquals(
+                    "probe service was automatically replayed after process death at $interruptedMember",
+                    probePid,
+                    pidFile.readText().trim().toInt()
+                )
+                assertTrue(
+                    "probe helper process unexpectedly restarted at $interruptedMember",
+                    activityManager.runningAppProcesses.orEmpty().none {
+                        it.processName == "$packageName:move_recovery_probe"
                     }
                 )
 
