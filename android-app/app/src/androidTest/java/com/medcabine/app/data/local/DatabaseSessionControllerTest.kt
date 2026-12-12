@@ -168,6 +168,51 @@ class DatabaseSessionControllerTest {
     }
 
     @Test
+    fun cancelledConcurrentReopenWaiterDoesNotInterruptActiveHandoff() {
+        runBlocking {
+            val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+            val databaseName = "session-concurrent-reopen-${UUID.randomUUID()}.db"
+            val validationStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val allowValidation = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val controller = DatabaseSessionController(
+                application,
+                DatabaseSessionDependencies(
+                    openDatabase = { context ->
+                        MedCabineDatabaseFactory.create(context, databaseName)
+                    },
+                    validateDatabase = {
+                        validationStarted.complete(Unit)
+                        allowValidation.await()
+                    }
+                )
+            )
+            val original = controller.currentSession()
+            original.operationGate.awaitQuiescence()
+
+            val activeTransition = kotlinx.coroutines.async {
+                controller.reopenAfterQuiescence()
+            }
+            kotlinx.coroutines.withTimeout(5_000) {
+                validationStarted.await()
+            }
+
+            val cancelledWaiter = kotlinx.coroutines.async {
+                controller.reopenAfterQuiescence()
+            }
+            kotlinx.coroutines.yield()
+            cancelledWaiter.cancelAndJoin()
+
+            allowValidation.complete(Unit)
+            val replacement = activeTransition.await()
+
+            assertEquals(original.generation + 1L, replacement.generation)
+            assertSame(replacement, controller.currentSession())
+            assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+            assertEquals(DatabaseOperationGate.State.OPEN, replacement.operationGate.snapshot().state)
+        }
+    }
+
+    @Test
     fun closeFailureLeavesControllerFailClosedWithoutPublishingANewGeneration() {
         val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
         val databaseName = "session-close-failure-${UUID.randomUUID()}.db"
