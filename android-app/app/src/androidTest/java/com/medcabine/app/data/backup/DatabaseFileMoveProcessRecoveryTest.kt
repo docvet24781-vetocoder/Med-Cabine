@@ -19,8 +19,6 @@ import org.junit.runner.RunWith
 class DatabaseFileMoveProcessRecoveryTest {
     private val instrumentation
         get() = InstrumentationRegistry.getInstrumentation()
-    private val testContext
-        get() = instrumentation.context
     private val targetContext
         get() = instrumentation.targetContext
 
@@ -46,14 +44,14 @@ class DatabaseFileMoveProcessRecoveryTest {
     fun newAndroidProcessRecoversAfterRealProcessDeathBetweenRenameAndDurableMovedRecord(): Unit {
         val operationId = UUID.randomUUID().toString()
         val directory = File(
-            testContext.noBackupFilesDir,
+            targetContext.noBackupFilesDir,
             "move-recovery-probe-$operationId"
         )
-        val intent = Intent(testContext, MoveRecoveryProbeService::class.java)
+        val intent = Intent(targetContext, MoveRecoveryProbeService::class.java)
             .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
 
         try {
-            testContext.startService(
+            targetContext.startService(
                 Intent(intent).setAction(MoveRecoveryProbeService.ACTION_MOVE_AND_CRASH)
             )
             val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
@@ -62,7 +60,7 @@ class DatabaseFileMoveProcessRecoveryTest {
             assertTrue("probe PID must be distinct from instrumentation", probePid > 0)
             assertTrue("probe process did not terminate after injected process death",
                 awaitCondition("probe process remained alive") {
-                    val manager = testContext.getSystemService(ActivityManager::class.java)
+                    val manager = targetContext.getSystemService(ActivityManager::class.java)
                     manager.runningAppProcesses.orEmpty().none { it.pid == probePid }
                 }
             )
@@ -82,7 +80,7 @@ class DatabaseFileMoveProcessRecoveryTest {
                 }.status
             )
 
-            testContext.startService(
+            targetContext.startService(
                 Intent(intent).setAction(MoveRecoveryProbeService.ACTION_RECOVER)
             )
             val result = File(directory, MoveRecoveryProbeService.RESULT_FILE)
