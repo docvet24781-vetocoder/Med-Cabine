@@ -348,8 +348,8 @@ jobs:
           for report in reports:
               print("Report:", report)
 
-          if totals["tests"] < 57:
-              print(f"::error::Android instrumentation report is empty or incomplete: expected at least 57 tests, found {totals['tests']}.")
+          if totals["tests"] < 58:
+              print(f"::error::Android instrumentation report is empty or incomplete: expected at least 58 tests, found {totals['tests']}.")
               sys.exit(1)
           if len(database_file_move_ledger_store_cases) != 7:
               print(f"::error::Expected exactly 7 database file move ledger store tests; found {len(database_file_move_ledger_store_cases)}.")
@@ -402,8 +402,8 @@ jobs:
           if store_failures:
               print(f"::error::RestoreJournalStoreTest contains {store_failures} failed, errored, or skipped cases.")
               sys.exit(1)
-          if len(database_session_controller_cases) != 8:
-              print(f"::error::Expected exactly 8 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
+          if len(database_session_controller_cases) != 9:
+              print(f"::error::Expected exactly 9 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
               sys.exit(1)
           same_file_handoff_cases = [
               case for case in database_session_controller_cases
@@ -418,6 +418,13 @@ jobs:
           ]
           if len(concurrent_handoff_cases) != 1:
               print(f"::error::Expected exactly one cancelled concurrent Room handoff waiter test; found {len(concurrent_handoff_cases)}.")
+              sys.exit(1)
+          application_quiescence_cancel_cases = [
+              case for case in database_session_controller_cases
+              if case.attrib.get("name") == "cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted"
+          ]
+          if len(application_quiescence_cancel_cases) != 1:
+              print(f"::error::Expected exactly one cancelled application quiescence/abort test; found {len(application_quiescence_cancel_cases)}.")
               sys.exit(1)
           expected_session_failure_cases = {
               "closeFailureLeavesControllerFailClosedWithoutPublishingANewGeneration",
