@@ -48,7 +48,8 @@ class DatabaseSessionControllerTest {
     }
 
     @Test
-    fun sameFileReopenPublishesNewGenerationAndRejectsOldSession() = runBlocking {
+    fun sameFileReopenPublishesNewGenerationAndRejectsOldSession() {
+        runBlocking {
         val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
         val scenario = ActivityScenario.launch(MainActivity::class.java)
 
@@ -97,6 +98,7 @@ class DatabaseSessionControllerTest {
             }
         } finally {
             scenario.close()
+        }
         }
     }
 
