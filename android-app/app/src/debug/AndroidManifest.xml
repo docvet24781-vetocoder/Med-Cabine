@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name=".data.backup.MoveRecoveryProbeService"
+            android:exported="false"
+            android:process=":move-recovery-probe" />
+    </application>
+</manifest>
