@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest validation run for each PR or branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
     name: Android quality checks (API ${{ matrix.api-level }})
