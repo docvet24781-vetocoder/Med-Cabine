@@ -187,7 +187,7 @@ class DatabaseSessionControllerTest {
                         MedCabineDatabaseFactory.create(context, databaseName)
                     },
                     validateDatabase = {
-                        if (validationCalls.incrementAndGet() > 1) {
+                        if (validationCalls.incrementAndGet() == 1) {
                             validationStarted.complete(Unit)
                             allowValidation.await()
                         }
@@ -212,6 +212,7 @@ class DatabaseSessionControllerTest {
             allowValidation.complete(Unit)
             val replacement = activeTransition.await()
 
+            assertEquals(1, validationCalls.get())
             assertEquals(original.generation + 1L, replacement.generation)
             assertSame(replacement, controller.currentSession())
             assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
