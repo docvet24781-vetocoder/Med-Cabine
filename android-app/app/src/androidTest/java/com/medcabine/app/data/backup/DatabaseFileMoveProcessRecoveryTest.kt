@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -83,6 +84,12 @@ class DatabaseFileMoveProcessRecoveryTest {
                 File(directory, "med-cabine-rollback-$operationId.db").isFile
             )
             assertFalse(File(directory, "med-cabine.db").exists())
+            DatabaseFileSet.Member.entries.drop(1).forEach { member ->
+                assertTrue(File(directory, "med-cabine.db" + member.suffix).isFile)
+                assertFalse(
+                    File(directory, "med-cabine-rollback-$operationId.db" + member.suffix).exists()
+                )
+            }
             val store = DatabaseFileMoveLedgerStore(directory, operationId)
             val interrupted = store.read()
             assertNotNull("MOVE_INTENT must survive abrupt process death", interrupted)
@@ -112,10 +119,16 @@ class DatabaseFileMoveProcessRecoveryTest {
             val completed = store.read()
             assertNotNull(completed)
             assertTrue(completed!!.isComplete)
-            DatabaseFileSet.Member.entries.forEach { member ->
+            DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
                 assertFalse(File(directory, "med-cabine.db" + member.suffix).exists())
-                assertTrue(
-                    File(directory, "med-cabine-rollback-$operationId.db" + member.suffix).isFile
+                val movedFile = File(
+                    directory,
+                    "med-cabine-rollback-$operationId.db" + member.suffix
+                )
+                assertTrue(movedFile.isFile)
+                assertArrayEquals(
+                    byteArrayOf(index.toByte(), 41, 73, 109),
+                    movedFile.readBytes()
                 )
                 assertEquals(
                     DatabaseFileMoveLedger.Status.MOVED,
