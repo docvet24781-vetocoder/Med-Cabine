@@ -348,8 +348,8 @@ jobs:
           for report in reports:
               print("Report:", report)
 
-          if totals["tests"] < 56:
-              print(f"::error::Android instrumentation report is empty or incomplete: expected at least 56 tests, found {totals['tests']}.")
+          if totals["tests"] < 57:
+              print(f"::error::Android instrumentation report is empty or incomplete: expected at least 57 tests, found {totals['tests']}.")
               sys.exit(1)
           if len(database_file_move_ledger_store_cases) != 7:
               print(f"::error::Expected exactly 7 database file move ledger store tests; found {len(database_file_move_ledger_store_cases)}.")
@@ -371,8 +371,8 @@ jobs:
           if move_process_failures:
               print(f"::error::Database file move process recovery tests contain {move_process_failures} failed, errored, or skipped cases.")
               sys.exit(1)
-          if totals["tests"] < 56:
-              print(f"::error::Expected at least 56 instrumentation tests including restore, move ledger store, process recovery and session failure coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+          if totals["tests"] < 57:
+              print(f"::error::Expected at least 57 instrumentation tests including restore, move ledger store, process recovery and session failure coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
               sys.exit(1)
           if len(lifecycle_cases) < 1:
               print("::error::BundledDriverLifecycleTest did not execute.")
@@ -402,8 +402,8 @@ jobs:
           if store_failures:
               print(f"::error::RestoreJournalStoreTest contains {store_failures} failed, errored, or skipped cases.")
               sys.exit(1)
-          if len(database_session_controller_cases) != 7:
-              print(f"::error::Expected exactly 7 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
+          if len(database_session_controller_cases) != 8:
+              print(f"::error::Expected exactly 8 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
               sys.exit(1)
           same_file_handoff_cases = [
               case for case in database_session_controller_cases
@@ -411,6 +411,13 @@ jobs:
           ]
           if len(same_file_handoff_cases) != 1:
               print(f"::error::Expected exactly one same-file Room handoff test; found {len(same_file_handoff_cases)}.")
+              sys.exit(1)
+          concurrent_handoff_cases = [
+              case for case in database_session_controller_cases
+              if case.attrib.get("name") == "cancelledConcurrentReopenWaiterDoesNotInterruptActiveHandoff"
+          ]
+          if len(concurrent_handoff_cases) != 1:
+              print(f"::error::Expected exactly one cancelled concurrent Room handoff waiter test; found {len(concurrent_handoff_cases)}.")
               sys.exit(1)
           expected_session_failure_cases = {
               "closeFailureLeavesControllerFailClosedWithoutPublishingANewGeneration",
