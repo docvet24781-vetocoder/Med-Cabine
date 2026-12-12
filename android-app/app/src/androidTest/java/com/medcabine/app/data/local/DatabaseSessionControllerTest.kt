@@ -14,6 +14,7 @@ import org.junit.Assert.assertThrows
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.withTimeoutOrNull
@@ -166,6 +167,45 @@ class DatabaseSessionControllerTest {
             assertEquals(0, resumed.activeOperations)
             // UI observation leases are expected to be reacquired after lifecycle resume.
             assertEquals(resumed.activeObservations, resumed.activeLeases)
+            assertTrue(host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        try {
+            val session = application.databaseSessionController.currentSession()
+            val host = application.sessionPresentationLifecycleHost
+            val blocker = session.operationGate.acquireOperation()
+
+            val transition = async(start = CoroutineStart.UNDISPATCHED) {
+                application.reopenDatabaseSession()
+            }
+            withTimeout(5_000) {
+                while (
+                    session.operationGate.snapshot().state != DatabaseOperationGate.State.QUIESCING ||
+                    host.lifecycle.currentState != Lifecycle.State.CREATED
+                ) {
+                    delay(10)
+                }
+            }
+
+            transition.cancelAndJoin()
+
+            assertSame(session, application.databaseSessionController.currentSession())
+            assertEquals(DatabaseOperationGate.State.QUIESCING, session.operationGate.snapshot().state)
+            assertEquals(1, session.operationGate.snapshot().activeOperations)
+            assertEquals(Lifecycle.State.CREATED, host.lifecycle.currentState)
+
+            blocker.close()
+            application.abortDatabaseQuiescence()
+
+            assertEquals(DatabaseOperationGate.State.OPEN, session.operationGate.snapshot().state)
             assertTrue(host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         } finally {
             scenario.close()
