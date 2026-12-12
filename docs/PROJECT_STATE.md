@@ -491,9 +491,9 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - PR #1 remains Draft/open/unmerged; `main` is untouched.
 
 
-## Application-level Room quiescence cancellation — implementation pending validation (2026-12-12)
+## Application-level Room quiescence cancellation — verified (2026-12-12)
 
-- Added instrumentation coverage for cancellation of `MedCabineApplication.reopenDatabaseSession()` while it is still waiting for an outstanding operation lease, before Room close begins.
-- The test asserts that cancellation leaves the existing session published, presentation paused, and gate QUIESCING; after the blocker lease is released, an explicit `abortDatabaseQuiescence()` safely resumes the gate and UI.
-- CI requires exactly nine `DatabaseSessionControllerTest` cases, the exact new test name, and at least 58 Android instrumentation tests.
-- **Pending:** API 26/API 35 matrix and manual XML inspection. This tests only the pre-close cancellation boundary; it does not authorize live DB replacement, rollback cleanup, SAF or restore UI.
+- Verified on commit `c3dea22f8a2149af32af49735bbaf0b34494e564`: PR Android quality run [#48983320010](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48983320010) and push run [#48983317346](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48983317346) both passed on API 26 and API 35.
+- All four push/PR API artifacts were downloaded and manually inspected. Each has **75 Android instrumentation + 120 JVM = 195 tests**, with **0 failures, 0 errors and 0 skipped**. `DatabaseSessionControllerTest` is exactly **9/9** on both APIs; `cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted` passed exactly once in each report.
+- Proven behavior: cancellation before Room close leaves the existing session published, presentation paused and gate QUIESCING while the outstanding operation lease remains active. After lease release, explicit `abortDatabaseQuiescence()` resumes the same gate and UI.
+- This is not proof of cancellation after Room close, live DB replacement, rollback cleanup, SAF, restore UI or power-loss durability. PR #1 remains Draft/open/unmerged; `main` is untouched.
