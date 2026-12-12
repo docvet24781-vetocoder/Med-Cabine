@@ -170,6 +170,7 @@ class RoomOwnedSqliteSnapshotterTest {
         val liveDatabase = MedCabineDatabaseFactory.create(context, liveName)
         val snapshotFileReady = CompletableDeferred<java.io.File>()
         val neverRelease = CompletableDeferred<Unit>()
+        var snapshotTask: Deferred<com.medcabine.app.data.backup.TemporaryDatabaseSnapshot>? = null
         try {
             val snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context).apply {
                 afterVacuumIntoForTest = { file ->
@@ -177,14 +178,25 @@ class RoomOwnedSqliteSnapshotterTest {
                     neverRelease.await()
                 }
             }
-            val snapshotTask = async(start = CoroutineStart.UNDISPATCHED) { snapshotter.createSnapshot() }
-            val snapshotFile = snapshotFileReady.await()
+            snapshotTask = async(start = CoroutineStart.UNDISPATCHED) { snapshotter.createSnapshot() }
+            // Surface a failure that happens before VACUUM INTO reaches the cancellation
+            // barrier instead of leaving this test suspended forever on snapshotFileReady.
+            snapshotTask!!.invokeOnCompletion { cause ->
+                if (!snapshotFileReady.isCompleted) {
+                    snapshotFileReady.completeExceptionally(
+                        cause ?: AssertionError("Snapshot completed before reaching the VACUUM INTO cancellation barrier.")
+                    )
+                }
+            }
+            val snapshotFile = kotlinx.coroutines.withTimeout(30_000) {
+                snapshotFileReady.await()
+            }
             databaseNames += snapshotFile.name
 
-            snapshotTask.cancel()
+            snapshotTask!!.cancel()
             var cancellationObserved = false
             try {
-                snapshotTask.await()
+                snapshotTask!!.await()
             } catch (_: CancellationException) {
                 cancellationObserved = true
             }
@@ -198,6 +210,8 @@ class RoomOwnedSqliteSnapshotterTest {
             }
         } finally {
             neverRelease.cancel()
+            snapshotTask?.cancel()
+            snapshotTask?.let { withTimeoutOrNull(5_000) { it.join() } }
             liveDatabase.close()
         }
     }
