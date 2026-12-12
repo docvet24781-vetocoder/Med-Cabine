@@ -407,3 +407,16 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Application orchestration pauses presentation on Dispatchers.Main.immediate before awaiting the shared database operation gate. Abort waits for all leases to drain, reopens admission, then resumes presentation.
 - Added lifecycle host tests for pause/resume and Activity recreation ownership. These tests do not yet prove real Compose collector cancellation or lease drain; full Compose integration/fault tests and API 26/API 35 XML inspection remain mandatory.
 - No database close/reopen, filesystem replacement, SAF or restore UI was added. PR #1 remains Draft/open/unmerged; main untouched.
+
+
+## Durable database-file move executor — expanded recovery matrix (2026-12-12)
+
+- Added `DatabaseFileMoveExecutorFaultMatrixTest` with three deterministic JVM tests:
+  - Inject directory-fsync interruption after each of the five file-set members (main DB, WAL, SHM, rollback journal and lock marker), then instantiate a fresh executor and prove recovery completes without losing a file.
+  - Inject a pre-rename filesystem I/O failure at each member, verify the source remains present and earlier moves remain recoverable, then retry successfully. This simulates the executor's permission/storage error boundary; it does not claim to reproduce actual ENOSPC or OS permission enforcement.
+  - Add an unexpected SHM sidecar after initial inventory and verify the executor fails closed while preserving both the moved main database candidate and unexpected source sidecar.
+- Strict JVM CI gate now requires exactly 3 fault-matrix cases, all passing with no failures/errors/skips.
+- Test commit: `f257f5653ffc31865c702d0bc2b80cdfe6a2ea07`; workflow gate commit: `a7981b9b489f50e56edb9411443f0ad69b91b906`; ADR-034 documentation commit: `95a613e9cf0d9e19a30b4fad8d25efdbdd381d5b`.
+- Baseline move-ledger/executor API matrix artifacts from Run #48900401205 (push) and Run #48900408114 (PR API 35) were manually inspected: each contained 184 tests, 0 failures, 0 errors and 0 skipped; the new executor 10/10, codec 4/4 and ledger-store instrumentation 7/7 all passed. PR API 26 required a retry because Gradle could not resolve the Kotlin Compose plugin marker after five attempts; that failure occurred before test execution and produced no XML. The failed API 26 job was rerun; acceptance of the baseline PR run remains pending until its retry completes.
+- Expanded fault-matrix API 26/API 35 validation is running on Android quality Run #48902389522: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48902389522. Do not accept this phase until both API jobs pass and the artifacts are downloaded and manually inspected.
+- No live database file movement, rollback cleanup, Room close/reopen, SAF or restore UI is enabled. The executor remains an isolated recovery primitive. PR #1 remains Draft/open/unmerged; `main` is untouched.
