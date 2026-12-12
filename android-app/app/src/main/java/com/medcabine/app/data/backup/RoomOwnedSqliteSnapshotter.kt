@@ -26,6 +26,9 @@ class RoomOwnedSqliteSnapshotter(
 ) {
     private val appContext = context.applicationContext
 
+    /** Test-only suspension point while the snapshot still owns Room's writer connection. */
+    internal var afterVacuumIntoForTest: suspend (File) -> Unit = {}
+
     suspend fun createSnapshot(): TemporaryDatabaseSnapshot = withContext(Dispatchers.IO) {
         val databaseName = "med-cabine-snapshot-${UUID.randomUUID()}.db"
         val destination = appContext.getDatabasePath(databaseName)
@@ -47,6 +50,9 @@ class RoomOwnedSqliteSnapshotter(
                         "VACUUM INTO unexpectedly returned a result row."
                     }
                 }
+                // Keep the writer lease held through this hook so tests can deterministically
+                // prove that concurrent Room writes cannot pass the snapshot boundary.
+                afterVacuumIntoForTest(destination)
             }
 
             check(destination.isFile && destination.length() > 0L) {
