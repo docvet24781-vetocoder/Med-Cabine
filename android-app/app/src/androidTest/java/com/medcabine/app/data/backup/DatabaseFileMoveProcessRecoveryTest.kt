@@ -52,6 +52,7 @@ class DatabaseFileMoveProcessRecoveryTest {
 
     @Test
     fun freshProcessRecoversAfterDeathAtEveryDatabaseMemberBoundary(): Unit {
+        val packageName = targetContext.packageName
         DatabaseFileSet.Member.entries.forEachIndexed { crashAt, interruptedMember ->
             val operationId = UUID.randomUUID().toString()
             val directory = File(
