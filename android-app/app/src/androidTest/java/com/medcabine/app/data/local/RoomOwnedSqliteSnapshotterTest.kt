@@ -6,10 +6,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.backup.RoomOwnedSqliteSnapshotter
 import com.medcabine.app.data.readString
 import com.medcabine.app.data.withWriterTransaction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -73,7 +74,7 @@ class RoomOwnedSqliteSnapshotterTest {
 
     @Test
     fun productionSnapshotterWaitsForWriterAndBlocksLaterWritesUntilSnapshotIsReleased() = runBlocking {
-        val liveName = "snapshotter-concurrent-" + UUID.randomUUID() + ".db".also(databaseNames::add)
+        val liveName = ("snapshotter-concurrent-" + UUID.randomUUID() + ".db").also(databaseNames::add)
         val liveDatabase = MedCabineDatabaseFactory.create(context, liveName)
         val firstWorkspace = WorkspaceEntity(
             id = "snapshotter-before",
@@ -110,9 +111,8 @@ class RoomOwnedSqliteSnapshotterTest {
                     releaseSnapshotWriter.await()
                 }
             }
-            snapshotTask = async { snapshotter.createSnapshot() }
+            snapshotTask = async(start = CoroutineStart.UNDISPATCHED) { snapshotter.createSnapshot() }
 
-            delay(150)
             assertFalse(
                 "Production snapshotter must wait for the active Room writer transaction",
                 snapshotWriterHeld.isCompleted
@@ -123,12 +123,11 @@ class RoomOwnedSqliteSnapshotterTest {
             val snapshotFile = snapshotWriterHeld.await()
             databaseNames += snapshotFile.name
 
-            laterWriteTask = async {
+            laterWriteTask = async(start = CoroutineStart.UNDISPATCHED) {
                 liveDatabase.withWriterTransaction {
                     liveDatabase.workspaceDao().insert(laterWorkspace)
                 }
             }
-            delay(150)
             assertFalse(
                 "A later Room write must wait while the production snapshot owns the writer connection",
                 laterWriteTask!!.isCompleted
@@ -162,7 +161,7 @@ class RoomOwnedSqliteSnapshotterTest {
 
     @Test
     fun cancellationAfterVacuumIntoRemovesUnpublishedSnapshotAndSidecars() = runBlocking {
-        val liveName = "snapshotter-cancel-" + UUID.randomUUID() + ".db".also(databaseNames::add)
+        val liveName = ("snapshotter-cancel-" + UUID.randomUUID() + ".db").also(databaseNames::add)
         val liveDatabase = MedCabineDatabaseFactory.create(context, liveName)
         val snapshotFileReady = CompletableDeferred<java.io.File>()
         val neverRelease = CompletableDeferred<Unit>()
@@ -173,12 +172,18 @@ class RoomOwnedSqliteSnapshotterTest {
                     neverRelease.await()
                 }
             }
-            val snapshotTask = async { snapshotter.createSnapshot() }
+            val snapshotTask = async(start = CoroutineStart.UNDISPATCHED) { snapshotter.createSnapshot() }
             val snapshotFile = snapshotFileReady.await()
             databaseNames += snapshotFile.name
 
             snapshotTask.cancel()
-            runCatching { snapshotTask.await() }
+            var cancellationObserved = false
+            try {
+                snapshotTask.await()
+            } catch (_: CancellationException) {
+                cancellationObserved = true
+            }
+            assertTrue("Snapshot cancellation must propagate to the caller", cancellationObserved)
             assertFalse("Cancelled snapshot database must be removed", snapshotFile.exists())
             for (suffix in listOf("-wal", "-shm", "-journal", ".lck")) {
                 assertFalse(
