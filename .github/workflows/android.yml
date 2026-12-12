@@ -405,6 +405,13 @@ jobs:
           if len(database_session_controller_cases) != 4:
               print(f"::error::Expected exactly 4 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
               sys.exit(1)
+          same_file_handoff_cases = [
+              case for case in database_session_controller_cases
+              if case.attrib.get("name") == "sameFileReopenPublishesNewGenerationAndRejectsOldSession"
+          ]
+          if len(same_file_handoff_cases) != 1:
+              print(f"::error::Expected exactly one same-file Room handoff test; found {len(same_file_handoff_cases)}.")
+              sys.exit(1)
           session_controller_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
               for case in database_session_controller_cases
