@@ -374,7 +374,7 @@ This file records decisions that should not be silently changed. Add new decisio
 
 ## ADR-035 — Process-death recovery proof and single-process production boundary
 
-- **Status:** Test implementation added; API 26/API 35 validation pending. No production restore wiring is authorized.
+- **Status:** Verified on API 26 and API 35 (2026-12-12); no production restore wiring is authorized.
 - **Context:** Constructing a fresh executor/store in one process does not prove behavior after Android actually terminates the process. The production manifest currently has no explicit secondary process, but the merged runtime component topology must be checked.
 - **Decision:**
   1. Add an instrumentation-only scenario that runs a helper Service in a separate **debug-only** app process. The release manifest does not contain this helper.
@@ -383,3 +383,22 @@ This file records decisions that should not be silently changed. Add new decisio
   4. A separate instrumentation assertion enumerates the installed production application's merged activities/services/receivers/providers and requires all production components to remain in the default app process. The debug-only probe service is explicitly excluded and separately asserted to be the only secondary process in the debug test variant.
   5. This is a process-death test, not a power-loss or storage-controller durability test. It does not authorize Room closure, live DB replacement, rollback cleanup, SAF, or restore UI.
 - **Required next step:** Run on API 26 and API 35, inspect the process-recovery XML and logs, and fix any platform-specific issue before accepting the proof. Then add real Room session close/reopen/recovery coordination only under a separately reviewed ADR and fault matrix.
+
+
+## ADR-036 — Controlled Room session close/reopen without file replacement
+
+- **Status:** Accepted as the next isolated engineering phase. Implementation and API 26/API 35 validation are pending.
+- **Context:** ADR-035 now proves that the isolated per-member file-move executor recovers after actual Android process death at all five rename boundaries, and confirms that production app components run in the default process. This still does not prove that the live Room object graph can be quiesced, closed, reconstructed and safely republished. The current `DatabaseSessionController` opens one generation (currently hard-coded to generation 1) and intentionally has no close/reopen API.
+- **Scope:** Implement and test a session handoff against the **same unchanged database path**. Do not invoke `DatabaseFileMoveExecutor`, rename/copy/delete database files, perform rollback cleanup, add SAF, or expose restore UI.
+- **Required lifecycle:**
+  1. Serialize session transitions with a coroutine-safe controller mutex; never hold a JVM monitor across suspension.
+  2. Pause the Application-owned presentation lifecycle on the main dispatcher before stopping database admission.
+  3. Stop new leases on the current generation and await all finite operation and Flow observation leases. A timeout/cancellation before confirmed drain leaves the existing Room instance and every database file untouched and the gate closed to new admission until an explicit safe abort drains and resumes.
+  4. Close Room only after the gate reports zero operations and zero observations. If close throws or its outcome is uncertain, fail closed: do not publish a new session and do not resume the old gate or presentation automatically.
+  5. Reopen through the single production `MedCabineDatabaseFactory`, validate the same existing database (Room schema validation plus `PRAGMA integrity_check` and `foreign_key_check` using the production driver), construct a complete repository graph, and publish it atomically only after every validation succeeds.
+  6. Increment the session generation monotonically. A repository/lease from an older generation must be rejected after the new session is published; generation values must never reset to 1 on a replacement.
+  7. If reopen or validation fails, retain the last known database files, publish no partially initialized graph, and keep the application unavailable/fail-closed until an explicit recovery path is invoked. Do not delete, overwrite or “repair” the existing database automatically.
+  8. Resume presentation only after the new generation is fully published. On an aborted pre-close attempt, reopen admission only after all old leases drain; on an uncertain close outcome, do not use the abort path.
+- **Required tests:** successful same-file close/reopen and data persistence; all repository types rebound to the new generation; old-generation operation and observation acquisition rejected; concurrent transition serialization; repeated/idempotent requests; active operation and active Flow drain; timeout and cancellation before close; close exception; Room factory/open exception; schema/integrity/FK validation failure; no partial publication; presentation remains paused on uncertain close/reopen; no database-file inventory or byte changes during every scenario.
+- **Validation:** run the full Android quality matrix on API 26 and API 35, inspect all instrumentation and JVM XML reports manually, and verify exact case counts with zero failures/errors/skips. Add focused fault-injection tests for each transition boundary. A green Gradle result or empty XML is not acceptance.
+- **Explicit non-goals:** No live restore swap, file-move executor wiring, rollback deletion, backup/restore UI, SAF, cloud sync, or power-loss guarantee. Those require a later ADR and a separate end-to-end fault matrix.
