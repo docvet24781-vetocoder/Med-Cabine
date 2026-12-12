@@ -41,7 +41,7 @@ class DatabaseFileMoveProcessRecoveryTest {
             .filterNot { it.name == MoveRecoveryProbeService::class.java.name }
             .forEach { assertEquals(packageName, it.processName) }
         assertEquals(
-            "$packageName:move-recovery-probe",
+            "$packageName:move_recovery_probe",
             info.services.orEmpty().single {
                 it.name == MoveRecoveryProbeService::class.java.name
             }.processName
