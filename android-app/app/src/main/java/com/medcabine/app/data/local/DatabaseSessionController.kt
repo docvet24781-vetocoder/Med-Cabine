@@ -7,7 +7,6 @@ import com.medcabine.app.data.DashboardRepository
 import com.medcabine.app.data.OperationRepository
 import com.medcabine.app.data.WorkspaceRepository
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Owns the single production Room instance and the repositories bound to it.
@@ -45,7 +44,9 @@ class DatabaseSessionController(context: Context) {
      * Closes and reopens the same database name after the caller has paused presentation
      * and drained the old gate. No database file is copied, renamed or deleted.
      */
-    suspend fun reopenAfterQuiescence(): MedCabineDatabaseSession = transitionMutex.withLock {
+    suspend fun reopenAfterQuiescence(): MedCabineDatabaseSession {
+    transitionMutex.lock()
+    try {
         val previous = synchronized(lock) {
             check(controllerState == ControllerState.ACTIVE) {
                 "Database session controller is not in the active state."
@@ -82,6 +83,9 @@ class DatabaseSessionController(context: Context) {
             }
             throw failure
         }
+    } finally {
+        transitionMutex.unlock()
+    }
     }
 
     private fun openSession(generation: Long): MedCabineDatabaseSession {

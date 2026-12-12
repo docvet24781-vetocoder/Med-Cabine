@@ -5,8 +5,8 @@ import com.medcabine.app.data.local.DatabaseSessionController
 import com.medcabine.app.data.local.MedCabineDatabaseSession
 import com.medcabine.app.ui.SessionPresentationLifecycleHost
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class MedCabineApplication : Application() {
@@ -31,23 +31,34 @@ class MedCabineApplication : Application() {
      * after schema, integrity and foreign-key validation; the old Activity ViewModels
      * are cleared before the Activity is recreated against the new generation.
      */
-    suspend fun reopenDatabaseSession(): MedCabineDatabaseSession =
-        databaseSessionTransitionMutex.withLock {
+    suspend fun reopenDatabaseSession(): MedCabineDatabaseSession {
+        databaseSessionTransitionMutex.lock()
+        try {
             beginDatabaseQuiescence()
             val next = databaseSessionController.reopenAfterQuiescence()
-            withContext(Dispatchers.Main.immediate) {
+            // Once the new graph is published, UI rebinding must complete even if
+            // the initiating caller is cancelled.
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
                 sessionPresentationLifecycleHost.recreateForDatabaseSessionReplacement()
             }
-            next
+            return next
+        } finally {
+            databaseSessionTransitionMutex.unlock()
         }
+    }
 
     /** Resume only after every lease from the aborted pre-close attempt has drained. */
-    suspend fun abortDatabaseQuiescence() = databaseSessionTransitionMutex.withLock {
-        val gate = databaseSessionController.currentSession().operationGate
-        gate.awaitQuiescence()
-        gate.resumeAfterAbortedQuiescence()
-        withContext(Dispatchers.Main.immediate) {
-            sessionPresentationLifecycleHost.resumeAfterAbortedQuiescence()
+    suspend fun abortDatabaseQuiescence() {
+        databaseSessionTransitionMutex.lock()
+        try {
+            val gate = databaseSessionController.currentSession().operationGate
+            gate.awaitQuiescence()
+            gate.resumeAfterAbortedQuiescence()
+            withContext(Dispatchers.Main.immediate) {
+                sessionPresentationLifecycleHost.resumeAfterAbortedQuiescence()
+            }
+        } finally {
+            databaseSessionTransitionMutex.unlock()
         }
     }
 }
