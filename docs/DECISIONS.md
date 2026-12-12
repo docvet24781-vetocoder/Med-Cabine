@@ -445,8 +445,17 @@ This file records decisions that should not be silently changed. Add new decisio
 
 ## ADR-039 — Cancellation during application-level Room quiescence (2026-12-12)
 
-- Status: **Implementation added; API 26/API 35 validation pending.** This is a focused application-orchestration test; no new live database operation is enabled.
+- Status: **Implemented and verified on API 26/API 35 (2026-12-12).** PR Android quality run [#48983320010](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48983320010); push run [#48983317346](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48983317346). Both APIs: 75 instrumentation + 120 JVM = 195 tests, zero failures/errors/skips; `DatabaseSessionControllerTest` 9/9, including the new cancellation case. See validation addendum below.
 - Added `cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted`: hold an operation lease, start the Application-owned reopen, wait until presentation is paused and admission is QUIESCING, cancel the caller, and verify the old session remains published and the active lease is still held. After releasing the lease, explicit abort must reopen the same gate and resume presentation.
 - CI now requires exactly nine `DatabaseSessionControllerTest` cases, exactly one named application-quiescence cancellation case, and at least 58 Android instrumentation tests, with zero failures/errors/skips.
 - The intended contract is explicit: cancellation before Room close leaves the application paused/quiescing and requires an explicit safe abort after leases drain. It must never silently resume while a database consumer is still active.
 - **Validation pending:** full API 26/API 35 PR matrix and manual inspection of Android/JVM XML reports. Live file movement, rollback cleanup, SAF and restore UI remain blocked.
+
+
+### ADR-039 validation — verified (2026-12-12)
+
+- Verified on commit `c3dea22f8a2149af32af49735bbaf0b34494e564`, PR Android quality run [#48983320010](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48983320010); push run [#48983317346](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48983317346) also passed.
+- Both API 26 and API 35 PR jobs completed successfully. All four push/PR API-specific artifacts were downloaded and inspected. Each artifact contains **75 Android instrumentation tests + 120 JVM tests = 195 tests**, with **0 failures, 0 errors and 0 skipped**.
+- `DatabaseSessionControllerTest` is exactly **9/9** on API 26 and API 35. The new `cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted` test is present exactly once and passes on both APIs.
+- This verifies cancellation while application quiescence is waiting for a live operation lease, before Room close. The session remains published, gate stays QUIESCING and presentation stays paused until the lease drains and explicit abort resumes the old session.
+- It does not authorize cancellation after Room close, live database file replacement, rollback cleanup, SAF, restore UI or a power-loss durability claim. PR #1 remains Draft/open/unmerged; `main` is untouched.
