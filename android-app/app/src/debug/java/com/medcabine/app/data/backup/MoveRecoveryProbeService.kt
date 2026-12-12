@@ -21,6 +21,8 @@ class MoveRecoveryProbeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         val operationId = intent?.getStringExtra(EXTRA_OPERATION_ID)
+        val crashAfterMember = intent?.getIntExtra(EXTRA_CRASH_AFTER_MEMBER, 0) ?: 0
+        val instrumentationPid = intent?.getIntExtra(EXTRA_INSTRUMENTATION_PID, -1) ?: -1
         if (operationId == null || runCatching { UUID.fromString(operationId) }.isFailure) {
             stopSelf(startId)
             return START_NOT_STICKY
@@ -36,8 +38,8 @@ class MoveRecoveryProbeService : Service() {
                 ACTION_MOVE_AND_CRASH -> moveAndCrash(
                     directory,
                     operationId,
-                    intent.getIntExtra(EXTRA_CRASH_AFTER_MEMBER, 0),
-                    intent.getIntExtra(EXTRA_INSTRUMENTATION_PID, -1)
+                    crashAfterMember,
+                    instrumentationPid
                 )
                 ACTION_RECOVER -> recover(directory, operationId, startId)
                 else -> stopSelf(startId)
