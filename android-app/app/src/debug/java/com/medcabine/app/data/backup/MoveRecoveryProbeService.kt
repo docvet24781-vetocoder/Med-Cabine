@@ -27,7 +27,8 @@ class MoveRecoveryProbeService : Service() {
             ACTION_MOVE_AND_CRASH -> moveAndCrash(
                 directory,
                 operationId,
-                intent.getIntExtra(EXTRA_CRASH_AFTER_MEMBER, 0)
+                intent.getIntExtra(EXTRA_CRASH_AFTER_MEMBER, 0),
+                intent.getIntExtra(EXTRA_INSTRUMENTATION_PID, -1)
             )
             ACTION_RECOVER -> recover(directory, operationId, startId)
             else -> stopSelf(startId)
@@ -38,13 +39,21 @@ class MoveRecoveryProbeService : Service() {
     private fun moveAndCrash(
         directory: File,
         operationId: String,
-        crashAfterMemberOrdinal: Int
+        crashAfterMemberOrdinal: Int,
+        instrumentationPid: Int
     ) {
         try {
             if (!directory.mkdirs() && !directory.isDirectory) {
                 throw IOException("Could not create process-recovery test directory.")
             }
-            File(directory, PID_FILE).writeText(Process.myPid().toString())
+            val probePid = Process.myPid()
+            File(directory, PID_FILE).writeText(probePid.toString())
+            if (instrumentationPid <= 0 || probePid == instrumentationPid) {
+                throw IOException(
+                    "Refusing destructive process-death probe: service PID $probePid " +
+                        "does not differ from instrumentation PID $instrumentationPid."
+                )
+            }
             val sourceName = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
             DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
                 File(directory, sourceName + member.suffix)
@@ -65,7 +74,13 @@ class MoveRecoveryProbeService : Service() {
                 faultInjector = DatabaseFileOperationFaultInjector { checkpoint ->
                     if (checkpoint == DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE) {
                         if (completedMemberMoves == crashAfterMemberOrdinal) {
-                            Process.killProcess(Process.myPid())
+                            val currentPid = Process.myPid()
+                            if (currentPid == instrumentationPid) {
+                                throw IOException(
+                                    "Refusing to kill instrumentation process $instrumentationPid."
+                                )
+                            }
+                            Process.killProcess(currentPid)
                         }
                         completedMemberMoves += 1
                     }
@@ -104,6 +119,7 @@ class MoveRecoveryProbeService : Service() {
         const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"
         const val EXTRA_OPERATION_ID = "operation_id"
         const val EXTRA_CRASH_AFTER_MEMBER = "crash_after_member"
+        const val EXTRA_INSTRUMENTATION_PID = "instrumentation_pid"
         const val PID_FILE = "probe.pid"
         const val RESULT_FILE = "recovery-result.txt"
         const val ERROR_FILE = "recovery-error.txt"
