@@ -414,7 +414,7 @@ This file records decisions that should not be silently changed. Add new decisio
 
 ## ADR-037 — Fault-injected Room session handoff boundaries (2026-12-12)
 
-- Status: **Implementation added; API 26/API 35 validation pending.** This extends ADR-036; it does not authorize live database replacement or restore.
+- Status: **Implemented and verified on API 26/API 35 (2026-12-12).** PR Android quality run [#48963771974](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48963771974), commit `e3d4eb735822c02268fa7646f7876142a4e42c3f`: both API reports contain 73 instrumentation tests, zero failures/errors/skips; `DatabaseSessionControllerTest` is 7/7 on each API. JVM XML suites in both artifacts also report zero failures/errors/skips. This extends ADR-036; it does not authorize live database replacement or restore.
 - Added an internal dependency boundary to `DatabaseSessionController` for the Room database opener, closer and validator. Production defaults remain the existing `MedCabineDatabaseFactory`, `RoomDatabase.close()` and the production integrity / foreign-key / schema-version checks. The seam is package-internal and exists to inject deterministic failures in instrumentation tests.
 - Added three real-Android instrumentation failure cases:
   1. Close throws after the underlying Room instance closes: the old gate remains QUIESCING (not falsely marked CLOSED) and the controller becomes permanently FAILED for this process.
