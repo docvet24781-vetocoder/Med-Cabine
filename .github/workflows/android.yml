@@ -20,6 +20,8 @@ jobs:
   android:
     name: Android quality checks (API ${{ matrix.api-level }})
     runs-on: ubuntu-24.04
+    # Prevent a stalled emulator/instrumentation runner from waiting indefinitely.
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -248,6 +250,7 @@ jobs:
           fi
 
       - name: Run Room and operation-history instrumentation tests
+        timeout-minutes: 40
         uses: ReactiveCircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
