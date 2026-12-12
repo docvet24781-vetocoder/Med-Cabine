@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - feature/android-app-foundation
     paths-ignore:
       - 'docs/**'
   pull_request:
