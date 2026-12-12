@@ -84,6 +84,7 @@ jobs:
           database_file_move_ledger_cases = []
           database_file_operations_cases = []
           database_file_move_executor_cases = []
+          database_file_move_fault_matrix_cases = []
           database_file_move_ledger_codec_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
@@ -119,6 +120,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseFileMoveExecutorTest")
                   )
+                  database_file_move_fault_matrix_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveExecutorFaultMatrixTest")
+                  )
                   database_file_move_ledger_codec_cases.extend(
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerCodecTest")
@@ -136,6 +141,7 @@ jobs:
           print("DatabaseFileMoveLedgerTest cases:", len(database_file_move_ledger_cases))
           print("DatabaseFileOperationsTest cases:", len(database_file_operations_cases))
           print("DatabaseFileMoveExecutorTest cases:", len(database_file_move_executor_cases))
+          print("DatabaseFileMoveExecutorFaultMatrixTest cases:", len(database_file_move_fault_matrix_cases))
           print("DatabaseFileMoveLedgerCodecTest cases:", len(database_file_move_ledger_codec_cases))
           if len(codec_cases) < 8:
               print(f"::error::Expected all 8 backup codec tests; found {len(codec_cases)}.")
@@ -186,6 +192,16 @@ jobs:
           )
           if database_file_move_executor_failures:
               print(f"::error::Database file move executor tests contain {database_file_move_executor_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_move_fault_matrix_cases) != 3:
+              print(f"::error::Expected exactly 3 database file move fault matrix tests; found {len(database_file_move_fault_matrix_cases)}.")
+              sys.exit(1)
+          database_file_move_fault_matrix_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_fault_matrix_cases
+          )
+          if database_file_move_fault_matrix_failures:
+              print(f"::error::Database file move fault matrix tests contain {database_file_move_fault_matrix_failures} failed, errored, or skipped cases.")
               sys.exit(1)
           if len(database_file_move_ledger_codec_cases) != 4:
               print(f"::error::Expected exactly 4 move ledger codec tests; found {len(database_file_move_ledger_codec_cases)}.")
