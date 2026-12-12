@@ -410,3 +410,16 @@ This file records decisions that should not be silently changed. Add new decisio
 - Application orchestration pauses/drains the presentation lifecycle, clears old Activity ViewModels, recreates the Activity, and uses generation-qualified ViewModel keys so the new Activity cannot reuse repositories from the previous session.
 - An instrumentation test verifies same-file persistence and old-generation rejection.
 - This is a candidate, not an accepted proof. API 26/API 35 tests and XML reports must pass; close/open/validation fault injection remains mandatory before any restore integration.
+
+
+## ADR-037 — Fault-injected Room session handoff boundaries (2026-12-12)
+
+- Status: **Implementation added; API 26/API 35 validation pending.** This extends ADR-036; it does not authorize live database replacement or restore.
+- Added an internal dependency boundary to `DatabaseSessionController` for the Room database opener, closer and validator. Production defaults remain the existing `MedCabineDatabaseFactory`, `RoomDatabase.close()` and the production integrity / foreign-key / schema-version checks. The seam is package-internal and exists to inject deterministic failures in instrumentation tests.
+- Added three real-Android instrumentation failure cases:
+  1. Close throws after the underlying Room instance closes: the old gate remains QUIESCING (not falsely marked CLOSED) and the controller becomes permanently FAILED for this process.
+  2. Opening the next Room instance fails after the old instance was closed: the old generation remains CLOSED and no new generation is published.
+  3. Validation fails on the unpublished candidate: the candidate is closed, the previous generation remains CLOSED, and the controller stays FAILED.
+- The CI report gate requires exactly seven `DatabaseSessionControllerTest` cases, including the existing same-file handoff and all three named failure-injection cases; instrumentation minimum raised accordingly.
+- The tests deliberately use unique database filenames and isolated controller instances so they cannot interfere with the Application-owned session used by the UI tests.
+- No live file move, copy, deletion, rollback cleanup, SAF or restore integration is introduced. Passing this phase would establish only same-file Room lifecycle failure behavior; a separate recovery protocol is still required before any restore integration.
