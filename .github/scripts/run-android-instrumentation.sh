@@ -2,10 +2,10 @@
 set -uo pipefail
 
 adb wait-for-device
-adb logcat -c
+adb logcat -c || echo "::warning::Could not clear emulator log buffer; continuing with timestamped diagnostics."
 
 echo "=== Preflight: install the exact debug APK before Gradle instrumentation ==="
-adb install -r --bypass-low-target-sdk-block -t android-app/app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t android-app/app/build/outputs/apk/debug/app-debug.apk
 install_status=$?
 if [ "$install_status" -ne 0 ]; then
   echo "::error::Debug APK installation failed before instrumentation (exit $install_status)."
