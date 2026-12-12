@@ -3,6 +3,7 @@ package com.medcabine.app.data.backup
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Process
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -65,7 +66,11 @@ class DatabaseFileMoveProcessRecoveryTest {
             val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
             awaitCondition("probe process did not publish its PID") { pidFile.isFile }
             val probePid = pidFile.readText().trim().toInt()
-            assertTrue("probe PID must be distinct from instrumentation", probePid > 0)
+            assertTrue("probe PID must be valid", probePid > 0)
+            assertTrue(
+                "crash probe must run outside the instrumentation process",
+                probePid != Process.myPid()
+            )
             assertTrue("probe process did not terminate after injected process death",
                 awaitCondition("probe process remained alive") {
                     val manager = targetContext.getSystemService(ActivityManager::class.java)
