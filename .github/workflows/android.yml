@@ -263,7 +263,17 @@ jobs:
           script: |
             adb wait-for-device
             python3 -c 'exec("import subprocess\nimport sys\nimport time\nchecks = [(\"package manager\", [\"pm\", \"list\", \"packages\"]), (\"activity manager\", [\"dumpsys\", \"activity\"]), (\"storage manager\", [\"dumpsys\", \"mount\"]), (\"framework package path\", [\"pm\", \"path\", \"android\"])]\ndef run(command):\n    return subprocess.run([\"adb\", \"shell\", *command], capture_output=True, text=True, timeout=30)\ndef probe():\n    boot = run([\"getprop\", \"sys.boot_completed\"])\n    if boot.returncode != 0 or boot.stdout.strip() != \"1\":\n        return False, [(\"boot_completed\", boot.returncode, boot.stdout, boot.stderr)]\n    failures = []\n    for label, command in checks:\n        result = run(command)\n        output = (result.stdout + result.stderr).strip()\n        if result.returncode != 0 or not output or \"find service\" in output.lower():\n            failures.append((label, result.returncode, result.stdout, result.stderr))\n    return not failures, failures\nstable_count = 0\nlast_failures = []\ndeadline = time.monotonic() + 240\nwhile time.monotonic() < deadline and stable_count < 5:\n    ready, last_failures = probe()\n    stable_count = stable_count + 1 if ready else 0\n    time.sleep(2 if ready else 3)\nprint(\"Android framework consecutive ready probes: %s/5\" % stable_count)\nif stable_count < 5:\n    for label, code, stdout, stderr in last_failures:\n        print(\"FAILED CHECK: %s; exit=%s\" % (label, code))\n        print(\"stdout:\", stdout[-2000:])\n        print(\"stderr:\", stderr[-2000:])\n    print(\"::error::Android emulator framework/package/storage services did not remain ready.\")\n    sys.exit(1)\nprint(\"Android framework/package/activity/storage services are stable.\")")'
-            bash .github/scripts/gradle-retry.sh -p android-app :app:connectedDebugAndroidTest
+            adb logcat -c
+            set +e
+            bash .github/scripts/gradle-retry.sh -p android-app :app:connectedDebugAndroidTest --info
+            instrumentation_status=$?
+            echo "=== Installed instrumentation components ==="
+            adb shell pm list instrumentation -f || true
+            echo "=== Installed Med-Cabine packages ==="
+            adb shell pm list packages | grep -E 'medcabine|androidx.test' || true
+            echo "=== Instrumentation and process diagnostics ==="
+            adb logcat -d -t 12000 | grep -Ei 'AndroidJUnitRunner|Instrumentation|medcabine|FATAL EXCEPTION|am_crash|Force finishing|Process.*died|Killing' | tail -n 500 || true
+            exit "$instrumentation_status"
 
       - name: Verify Android instrumentation report
         if: always()
