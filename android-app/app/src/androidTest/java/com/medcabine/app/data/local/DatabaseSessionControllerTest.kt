@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -40,7 +41,7 @@ class DatabaseSessionControllerTest {
             assertSame(firstCatalogueRepository, afterRecreation.catalogueRepository)
             assertSame(firstOperationRepository, afterRecreation.operationRepository)
             assertSame(firstDashboardRepository, afterRecreation.dashboardRepository)
-            assertEquals(1L, afterRecreation.generation)
+            assertEquals(first.generation, afterRecreation.generation)
         } finally {
             scenario.close()
         }
@@ -56,7 +57,7 @@ class DatabaseSessionControllerTest {
             val databasePath = application.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME)
                 .canonicalPath
             val workspace = WorkspaceEntity(
-                id = "session-handoff-workspace",
+                id = "session-handoff-" + UUID.randomUUID().toString(),
                 name = "Session handoff",
                 iconKey = "wallet",
                 colorKey = "green",
@@ -86,7 +87,13 @@ class DatabaseSessionControllerTest {
                 first.operationGate.acquireOperation()
             }
             assertThrows(IllegalStateException::class.java) {
+                first.operationGate.acquireObservation()
+            }
+            assertThrows(IllegalStateException::class.java) {
                 second.operationGate.acquireOperation(expectedGeneration = first.generation)
+            }
+            assertThrows(IllegalStateException::class.java) {
+                second.operationGate.acquireObservation(expectedGeneration = first.generation)
             }
         } finally {
             scenario.close()
