@@ -432,3 +432,12 @@ This file records decisions that should not be silently changed. Add new decisio
 - The test verifies the old gate reaches CLOSED, the replacement gate is OPEN, and the controller exposes the one successfully published replacement. This protects against cancellation of a queued transition corrupting the active handoff or causing duplicate generation publication.
 - CI now requires exactly eight DatabaseSessionControllerTest cases and at least 57 Android instrumentation tests, including the new named concurrency/cancellation case.
 - **Validation pending:** full API 26/API 35 matrix and manual inspection of Android/JVM XML reports. No live file movement, rollback cleanup, SAF or restore UI is included.
+
+
+## ADR-038 — Concurrent Room handoff waiter cancellation (2026-12-12)
+
+- Status: **Implemented and verified on API 26/API 35.** PR Android quality run [#48979196912](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48979196912), commit `731c877de6374cdf845d4934acc2df9dd6aab14c`.
+- Both API jobs completed successfully. Downloaded and manually inspected both XML artifacts: API 26 and API 35 each report **194 tests, 0 failures, 0 errors, 0 skipped**. `DatabaseSessionControllerTest` is exactly **8/8** on each API, and `cancelledConcurrentReopenWaiterDoesNotInterruptActiveHandoff` passed on both.
+- The test holds the first reopen during candidate validation, queues a second caller on the transition mutex, cancels the waiting caller, then proves the active handoff publishes exactly one replacement generation; the previous gate is CLOSED and the replacement gate is OPEN.
+- This validates cancellation isolation for a queued same-file Room handoff only. It does **not** authorize live database file replacement, rollback cleanup, SAF, restore UI, or claim power-loss durability.
+- PR #1 remains Draft/open/unmerged; `main` is untouched.
