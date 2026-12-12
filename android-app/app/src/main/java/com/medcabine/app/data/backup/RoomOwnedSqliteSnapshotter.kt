@@ -27,6 +27,7 @@ class RoomOwnedSqliteSnapshotter(
     private val appContext = context.applicationContext
 
     /** Test-only suspension point while the snapshot still owns Room's writer connection. */
+    internal var beforeWriterConnectionForTest: suspend () -> Unit = {}
     internal var afterVacuumIntoForTest: suspend (File) -> Unit = {}
 
     suspend fun createSnapshot(): TemporaryDatabaseSnapshot = withContext(Dispatchers.IO) {
@@ -40,6 +41,7 @@ class RoomOwnedSqliteSnapshotter(
         check(!destination.exists()) { "Snapshot destination already exists." }
 
         try {
+            beforeWriterConnectionForTest()
             database.useWriterConnection { writer ->
                 check(!writer.inTransaction()) {
                     "A snapshot cannot start inside an existing Room transaction."
