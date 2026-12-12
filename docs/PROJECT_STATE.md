@@ -420,3 +420,14 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Baseline move-ledger/executor API matrix artifacts from Run #48900401205 (push) and Run #48900408114 (PR API 35) were manually inspected: each contained 184 tests, 0 failures, 0 errors and 0 skipped; the new executor 10/10, codec 4/4 and ledger-store instrumentation 7/7 all passed. PR API 26 required a retry because Gradle could not resolve the Kotlin Compose plugin marker after five attempts; that failure occurred before test execution and produced no XML. The failed API 26 job was rerun; acceptance of the baseline PR run remains pending until its retry completes.
 - Expanded fault-matrix API 26/API 35 validation is running on Android quality Run #48902389522: https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48902389522. Do not accept this phase until both API jobs pass and the artifacts are downloaded and manually inspected.
 - No live database file movement, rollback cleanup, Room close/reopen, SAF or restore UI is enabled. The executor remains an isolated recovery primitive. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## Real Android process-death recovery proof — implementation pending CI (2026-12-12)
+
+- Added debug-only helper Service in process `:move-recovery-probe`; the component is declared only in `src/debug/AndroidManifest.xml`, not the production main manifest or release variant.
+- Instrumentation scenario persists a real checksummed move ledger and five-member file set in app-private no-backup storage, then the helper process terminates itself immediately after the first atomic rename, before directory fsync/MOVED commit.
+- The instrumentation process waits for the helper PID to disappear, verifies durable MOVE_INTENT plus the actual source/destination inventory, launches a fresh helper process, and verifies that recovery completes all five members.
+- Added runtime PackageManager topology test: all production activities/services/receivers/providers must use the default app process. The debug-only crash probe is explicitly excluded and asserted to use its dedicated process.
+- New instrumentation gate requires exactly 2 process-recovery tests, with no failures/errors/skips; minimum instrumentation count raised from 51 to 53.
+- Implementation commits: test manifest/service and process test are recorded in the feature branch history; strict CI gate commit `063276e612328ed76f7a4f3e96d147a8926857b1`; ADR-035 added immediately after.
+- **Validation pending:** API 26/API 35 must both execute the real process-death test successfully and produce XML. This test is intentionally isolated to debug/test builds and does not enable live database replacement or production restore.
