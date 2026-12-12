@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import java.io.IOException
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,7 +178,8 @@ class DatabaseSessionControllerTest {
             val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
             val databaseName = "session-concurrent-reopen-${UUID.randomUUID()}.db"
             val validationStarted = CompletableDeferred<Unit>()
-            val allowValidation = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val allowValidation = CompletableDeferred<Unit>()
+            val validationCalls = AtomicInteger(0)
             val controller = DatabaseSessionController(
                 application,
                 DatabaseSessionDependencies(
@@ -185,15 +187,17 @@ class DatabaseSessionControllerTest {
                         MedCabineDatabaseFactory.create(context, databaseName)
                     },
                     validateDatabase = {
-                        validationStarted.complete(Unit)
-                        allowValidation.await()
+                        if (validationCalls.incrementAndGet() > 1) {
+                            validationStarted.complete(Unit)
+                            allowValidation.await()
+                        }
                     }
                 )
             )
             val original = controller.currentSession()
             original.operationGate.awaitQuiescence()
 
-            val activeTransition = async {
+            val activeTransition = async(start = CoroutineStart.UNDISPATCHED) {
                 controller.reopenAfterQuiescence()
             }
             kotlinx.coroutines.withTimeout(5_000) {
