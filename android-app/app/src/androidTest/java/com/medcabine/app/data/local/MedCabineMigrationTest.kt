@@ -1,0 +1,222 @@
+package com.medcabine.app.data.local
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import com.medcabine.app.data.assertIndexExists
+import com.medcabine.app.data.assertNoForeignKeyViolations
+import com.medcabine.app.data.hasRow
+import com.medcabine.app.data.readInt
+import com.medcabine.app.data.readRows
+import com.medcabine.app.data.readString
+import kotlinx.coroutines.runBlocking
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class MedCabineMigrationTest {
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    private val databaseNames = mutableListOf<String>()
+
+    @After
+    fun cleanUp() {
+        databaseNames.forEach(context::deleteDatabase)
+    }
+
+    @Test
+    fun migratesVersion1ThroughVersion7AndPreservesWorkspace() = runBlocking {
+        val name = newDatabaseName()
+        createVersion1Database(name)
+
+        val database = openCurrentDatabase(name)
+        try {
+            assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspaces"))
+            assertEquals("workspace-1", database.readString("SELECT id FROM workspaces"))
+            assertEquals(0, database.readInt("SELECT COUNT(*) FROM products"))
+            assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
+            database.assertNoForeignKeyViolations("Foreign-key violations after v1→v7 migration")
+            database.assertIndexExists("index_product_codes_workspaceId_value")
+            database.assertIndexExists("index_product_codes_workspaceId_productId")
+            database.assertIndexExists("index_products_workspaceId_id")
+            database.assertIndexExists("index_workspace_transfers_sourceOperationId")
+            database.assertIndexExists("index_workspace_transfers_destinationOperationId")
+            assertTrue(database.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace_transfers'"))
+            assertTrue(database.readRows("PRAGMA table_info(operations)") { it.getText(1) }.contains("supplierName"))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun migratesVersion2PriceHistoryAndCreatesExplicitLegacyPurchase() = runBlocking {
+        val name = newDatabaseName()
+        createVersion2DatabaseWithLegacyPrice(name)
+
+        val database = openCurrentDatabase(name)
+        try {
+            assertEquals(1, database.readInt("SELECT COUNT(*) FROM products WHERE id = 'product-1'"))
+            assertEquals(1, database.readInt("SELECT COUNT(*) FROM price_history WHERE id = 'price-1' AND priceMinor = 1250"))
+
+            data class LegacyPurchase(val type: String, val amount: Long, val note: String, val supplierIsNull: Boolean)
+            val legacyPurchase = database.readRows(
+                "SELECT operationType, amountMinor, note, supplierName FROM operations WHERE id = 'legacy-purchase-1'"
+            ) { LegacyPurchase(it.getText(0), it.getLong(1), it.getText(2), it.isNull(3)) }.single()
+            assertEquals("PURCHASE", legacyPurchase.type)
+            assertEquals(0L, legacyPurchase.amount)
+            assertTrue(legacyPurchase.note.contains("original purchase total unavailable"))
+            assertTrue(legacyPurchase.supplierIsNull)
+
+            assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
+            assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
+            database.assertNoForeignKeyViolations("Foreign-key violations after v2→v7 migration")
+            database.assertIndexExists("index_price_history_purchaseOperationId_productId")
+            database.assertIndexExists("index_product_codes_workspaceId_value")
+            database.assertIndexExists("index_products_workspaceId_id")
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun newDatabaseName(): String =
+        "migration-${UUID.randomUUID()}.db".also(databaseNames::add)
+
+    private fun openCurrentDatabase(name: String): MedCabineDatabase =
+        MedCabineDatabaseFactory.create(context, name)
+
+    private fun createVersion1Database(name: String) {
+        val db = createRawDatabase(name)
+        try {
+            createWorkspaceTable(db)
+            insertWorkspace(db)
+            db.version = 1
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun createVersion2DatabaseWithLegacyPrice(name: String) {
+        val db = createRawDatabase(name)
+        try {
+            createWorkspaceTable(db)
+            insertWorkspace(db)
+            db.execSQL(
+                """
+                CREATE TABLE products (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    workspaceId TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    internalCode TEXT,
+                    unit TEXT NOT NULL,
+                    latestPurchasePriceMinor INTEGER,
+                    latestPurchaseAt INTEGER,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL,
+                    isArchived INTEGER NOT NULL,
+                    FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX index_products_workspaceId_isArchived_name ON products(workspaceId, isArchived, name)")
+            db.execSQL("CREATE UNIQUE INDEX index_products_workspaceId_internalCode ON products(workspaceId, internalCode)")
+            db.execSQL(
+                """
+                CREATE TABLE price_history (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    workspaceId TEXT NOT NULL,
+                    productId TEXT NOT NULL,
+                    purchaseOperationId TEXT NOT NULL,
+                    priceMinor INTEGER NOT NULL,
+                    purchaseAt INTEGER NOT NULL,
+                    recordedAt INTEGER NOT NULL,
+                    FOREIGN KEY(productId) REFERENCES products(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX index_price_history_workspaceId_productId_purchaseAt ON price_history(workspaceId, productId, purchaseAt)")
+            db.execSQL("CREATE INDEX index_price_history_productId ON price_history(productId)")
+            db.execSQL("CREATE UNIQUE INDEX index_price_history_purchaseOperationId_productId ON price_history(purchaseOperationId, productId)")
+
+            val product = ContentValues().apply {
+                put("id", "product-1")
+                put("workspaceId", "workspace-1")
+                put("name", "Legacy product")
+                putNull("internalCode")
+                put("unit", "piece")
+                put("latestPurchasePriceMinor", 1250L)
+                put("latestPurchaseAt", 1_700_000_000_000L)
+                put("createdAt", 1_699_000_000_000L)
+                put("updatedAt", 1_699_000_000_000L)
+                put("isArchived", 0)
+            }
+            assertEquals(1L, db.insertOrThrow("products", null, product))
+
+            val price = ContentValues().apply {
+                put("id", "price-1")
+                put("workspaceId", "workspace-1")
+                put("productId", "product-1")
+                put("purchaseOperationId", "legacy-purchase-1")
+                put("priceMinor", 1250L)
+                put("purchaseAt", 1_700_000_000_000L)
+                put("recordedAt", 1_700_000_000_100L)
+            }
+            assertEquals(1L, db.insertOrThrow("price_history", null, price))
+            db.version = 2
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun createRawDatabase(name: String): SQLiteDatabase {
+        val file: File = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        context.deleteDatabase(name)
+        return SQLiteDatabase.openOrCreateDatabase(file, null)
+    }
+
+    private fun createWorkspaceTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE workspaces (
+                id TEXT NOT NULL PRIMARY KEY,
+                name TEXT NOT NULL,
+                iconKey TEXT NOT NULL,
+                colorKey TEXT NOT NULL,
+                currencyCode TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                isArchived INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX index_workspaces_isArchived_updatedAt ON workspaces(isArchived, updatedAt)")
+    }
+
+    private fun insertWorkspace(db: SQLiteDatabase) {
+        val workspace = ContentValues().apply {
+            put("id", "workspace-1")
+            put("name", "Legacy workspace")
+            put("iconKey", "wallet")
+            put("colorKey", "green")
+            put("currencyCode", "DZD")
+            put("createdAt", 1_699_000_000_000L)
+            put("updatedAt", 1_700_000_000_000L)
+            put("isArchived", 0)
+        }
+        assertEquals(1L, db.insertOrThrow("workspaces", null, workspace))
+    }
+
+}

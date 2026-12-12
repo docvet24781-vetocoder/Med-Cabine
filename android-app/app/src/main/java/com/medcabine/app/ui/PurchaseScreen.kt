@@ -1,0 +1,398 @@
+package com.medcabine.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.medcabine.app.data.MoneyAmount
+import com.medcabine.app.data.PurchaseLineDraft
+import com.medcabine.app.data.PurchaseMath
+import com.medcabine.app.data.QuantityAmount
+import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.WorkspaceEntity
+import com.medcabine.app.ui.scanner.OfflineBarcodeScanner
+import com.medcabine.app.ui.scanner.ScannedProductCode
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private data class PurchaseLineUi(
+    val product: ProductEntity,
+    val quantity: String,
+    val unitPrice: String
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PurchaseScreen(
+    workspace: WorkspaceEntity,
+    viewModel: PurchaseViewModel,
+    onBack: () -> Unit
+) {
+    var productQuery by rememberSaveable(workspace.id) { mutableStateOf("") }
+    var showProductResults by rememberSaveable(workspace.id) { mutableStateOf(false) }
+    var showScanner by rememberSaveable { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var purchaseDateMillis by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
+    var supplierName by rememberSaveable(workspace.id) { mutableStateOf("") }
+    var note by rememberSaveable(workspace.id) { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<String?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+    val lines = remember(workspace.id) { mutableStateListOf<PurchaseLineUi>() }
+
+    val productFlow = remember(workspace.id, productQuery) {
+        viewModel.searchProducts(workspace.id, productQuery)
+    }
+    val products by productFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = purchaseDateMillis)
+
+    fun addProduct(product: ProductEntity) {
+        if (lines.any { it.product.id == product.id }) {
+            feedback = "Ce produit est déjà dans l'achat. Modifiez sa quantité dans sa ligne."
+        } else {
+            lines.add(
+                PurchaseLineUi(
+                    product = product,
+                    quantity = "1",
+                    unitPrice = product.latestPurchasePriceMinor?.let { MoneyAmount.formatMinorUnits(it) } ?: ""
+                )
+            )
+            feedback = null
+        }
+        productQuery = ""
+        showProductResults = false
+    }
+
+    fun updateLine(index: Int, quantity: String? = null, unitPrice: String? = null) {
+        val current = lines[index]
+        lines[index] = current.copy(
+            quantity = quantity ?: current.quantity,
+            unitPrice = unitPrice ?: current.unitPrice
+        )
+    }
+
+    fun parseLine(line: PurchaseLineUi): PurchaseLineDraft? = runCatching {
+        PurchaseLineDraft(
+            productId = line.product.id,
+            quantityMilli = QuantityAmount.parseMilliUnits(line.quantity),
+            unitPriceMinor = MoneyAmount.parseMinorUnits(line.unitPrice)
+        )
+    }.getOrNull()
+
+    val drafts = lines.map { line -> parseLine(line) }
+    val validDrafts = drafts.filterNotNull()
+    val totalMinor = runCatching {
+        validDrafts.fold(0L) { total, draft ->
+            Math.addExact(total, PurchaseMath.calculateLineTotal(draft.quantityMilli, draft.unitPriceMinor))
+        }
+    }.getOrNull()
+    val isFormValid = lines.isNotEmpty() && validDrafts.size == lines.size && totalMinor != null
+
+    Scaffold(
+        topBar = {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(onClick = onBack, enabled = !isSaving) { Text("← Retour") }
+                Text("Nouvel achat", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(workspace.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Date de l'achat", fontWeight = FontWeight.SemiBold)
+                        OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(formatPurchaseDate(purchaseDateMillis))
+                        }
+                        OutlinedTextField(
+                            value = supplierName,
+                            onValueChange = { supplierName = it.take(120) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Fournisseur (facultatif)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+                        )
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { showProductResults = !showProductResults },
+                        modifier = Modifier.weight(1f),
+                        enabled = !isSaving
+                    ) { Text(if (showProductResults) "Masquer produits" else "Ajouter une ligne") }
+                    OutlinedButton(
+                        onClick = { showScanner = true },
+                        modifier = Modifier.weight(1f),
+                        enabled = !isSaving
+                    ) { Text("Scanner code") }
+                }
+            }
+            if (showProductResults) {
+                item {
+                    OutlinedTextField(
+                        value = productQuery,
+                        onValueChange = { productQuery = it.take(100) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Rechercher un produit ou un code") },
+                        singleLine = true
+                    )
+                }
+                if (products.isEmpty()) {
+                    item {
+                        Text(
+                            if (productQuery.isBlank()) "Aucun produit actif dans ce catalogue."
+                            else "Aucun produit correspondant.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    items(products, key = { "product-${it.id}" }) { product ->
+                        Card(shape = RoundedCornerShape(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(product.name, fontWeight = FontWeight.SemiBold)
+                                    Text("Unité : ${product.unit}", style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        product.latestPurchasePriceMinor?.let {
+                                            "Dernier prix : ${MoneyAmount.formatMinorUnits(it)} ${workspace.currencyCode}"
+                                        } ?: "Aucun prix d'achat antérieur",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { addProduct(product) }) { Text("Ajouter") }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Produits achetés", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("${lines.size} ligne(s)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (lines.isEmpty()) {
+                item {
+                    Card(shape = RoundedCornerShape(16.dp)) {
+                        Text(
+                            "Ajoutez les produits de cette facture. Vous pouvez rechercher par nom/code ou scanner un code déjà enregistré dans ce catalogue.",
+                            modifier = Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(lines, key = { _, line -> line.product.id }) { index, line ->
+                    val lineTotal = parseLine(line)?.let {
+                        runCatching { PurchaseMath.calculateLineTotal(it.quantityMilli, it.unitPriceMinor) }.getOrNull()
+                    }
+                    Card(shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(line.product.name, fontWeight = FontWeight.SemiBold)
+                                    Text("Unité : ${line.product.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { lines.removeAt(index) }, enabled = !isSaving) { Text("Supprimer") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = line.quantity,
+                                    onValueChange = { updateLine(index, quantity = it.take(20)) },
+                                    modifier = Modifier.weight(1f),
+                                    label = { Text("Quantité") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                )
+                                OutlinedTextField(
+                                    value = line.unitPrice,
+                                    onValueChange = { updateLine(index, unitPrice = it.take(24)) },
+                                    modifier = Modifier.weight(1f),
+                                    label = { Text("Prix unitaire") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                )
+                            }
+                            Text(
+                                lineTotal?.let { "Total ligne : ${MoneyAmount.formatMinorUnits(it)} ${workspace.currencyCode}" }
+                                    ?: "Vérifiez la quantité (3 décimales max.) et le prix.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (lineTotal == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                            line.product.latestPurchasePriceMinor?.let { suggested ->
+                                Text(
+                                    "Dernier prix enregistré : ${MoneyAmount.formatMinorUnits(suggested)} ${workspace.currencyCode} — modifiable.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(2_000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Note (facultative)") },
+                    minLines = 2,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                )
+            }
+            item {
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Total de l'achat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            totalMinor?.let { "${MoneyAmount.formatMinorUnits(it)} ${workspace.currencyCode}" } ?: "—",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (lines.isNotEmpty() && !isFormValid) {
+                            Text("Corrigez les lignes invalides avant l'enregistrement.", color = MaterialTheme.colorScheme.error)
+                        }
+                        Button(
+                            onClick = {
+                                val submitted = drafts.filterNotNull()
+                                isSaving = true
+                                viewModel.recordPurchase(
+                                    workspaceId = workspace.id,
+                                    lines = submitted,
+                                    occurredAt = purchaseDateMillis,
+                                    supplierName = supplierName,
+                                    note = note
+                                ) { result ->
+                                    isSaving = false
+                                    result.onSuccess { purchase ->
+                                        feedback = "Achat enregistré : ${MoneyAmount.formatMinorUnits(purchase.amountMinor)} ${workspace.currencyCode}."
+                                        lines.clear()
+                                        supplierName = ""
+                                        note = ""
+                                        productQuery = ""
+                                        showProductResults = false
+                                    }.onFailure { error ->
+                                        feedback = error.message ?: "Impossible d'enregistrer l'achat."
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = isFormValid && !isSaving
+                        ) { Text(if (isSaving) "Enregistrement…" else "Enregistrer l'achat") }
+                    }
+                }
+            }
+            feedback?.let { message ->
+                item {
+                    Text(message, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(4.dp))
+                }
+            }
+        }
+    }
+
+    if (showScanner) {
+        Dialog(onDismissRequest = { showScanner = false }) {
+            Surface(shape = RoundedCornerShape(22.dp), tonalElevation = 4.dp) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Scanner un produit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    OfflineBarcodeScanner(
+                        onCodeDetected = { code: ScannedProductCode ->
+                            showScanner = false
+                            viewModel.lookupProductByCode(workspace.id, code.value) { result ->
+                                result.onSuccess { product ->
+                                    if (product == null) {
+                                        feedback = "Code inconnu dans ce catalogue. Ajoutez d'abord le produit au catalogue."
+                                    } else {
+                                        addProduct(product)
+                                    }
+                                }.onFailure { error ->
+                                    feedback = error.message ?: "La recherche du code a échoué."
+                                }
+                            }
+                        },
+                        onManualEntryRequested = {
+                            showScanner = false
+                            showProductResults = true
+                            productQuery = ""
+                            feedback = "Saisissez le code dans la recherche du catalogue."
+                        }
+                    )
+                    TextButton(onClick = { showScanner = false }) { Text("Fermer") }
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    purchaseDateMillis = datePickerState.selectedDateMillis ?: purchaseDateMillis
+                    showDatePicker = false
+                }) { Text("Confirmer") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Annuler") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+private fun formatPurchaseDate(millis: Long): String =
+    Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
+        .toLocalDate()
+        .format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.getDefault()))

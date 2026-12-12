@@ -1,0 +1,129 @@
+package com.medcabine.app.data.backup
+
+import android.content.Context
+import androidx.room.useReaderConnection
+import com.medcabine.app.data.local.MedCabineDatabaseFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * Performs a non-destructive restore preflight on a private copy of an extracted backup.
+ *
+ * Room opens the copy with the production BundledSQLiteDriver and registered migrations.
+ * The live application database is never opened, closed, or modified by this component.
+ * The returned file is suitable for a later, separately implemented replacement protocol.
+ */
+class BackupRestoreValidator(
+    context: Context,
+    private val supportedSchemaVersion: Int = CURRENT_SCHEMA_VERSION
+) {
+    private val appContext = context.applicationContext
+
+    init {
+        require(supportedSchemaVersion == CURRENT_SCHEMA_VERSION) {
+            "The validator must target the application's current Room schema."
+        }
+    }
+
+    suspend fun validate(backup: ValidatedBackup): ValidatedRestoreDatabase =
+        withContext(Dispatchers.IO) {
+            require(backup.databaseFile.isFile && backup.databaseFile.length() > 0L) {
+                "The extracted backup database is missing or empty."
+            }
+            require(backup.metadata.schemaVersion in 1..supportedSchemaVersion) {
+                "The backup schema version is not supported."
+            }
+
+            val databaseName = "med-cabine-restore-preflight-${UUID.randomUUID()}.db"
+            val stagedFile = appContext.getDatabasePath(databaseName)
+            val parent = stagedFile.parentFile
+                ?: throw IOException("Restore staging database directory is unavailable.")
+            if (!parent.exists() && !parent.mkdirs()) {
+                throw IOException("Could not create the restore staging database directory.")
+            }
+
+            try {
+                backup.databaseFile.copyTo(stagedFile, overwrite = false)
+                val stagedDatabase = MedCabineDatabaseFactory.create(appContext, databaseName)
+                try {
+                    stagedDatabase.useReaderConnection { reader ->
+                        reader.usePrepared("PRAGMA integrity_check") { statement ->
+                            check(statement.step()) {
+                                "Restore staging integrity check returned no result."
+                            }
+                            val result = statement.getText(0)
+                            check(result == "ok") {
+                                "Restore staging database failed integrity_check: $result"
+                            }
+                        }
+                        reader.usePrepared("PRAGMA foreign_key_check") { statement ->
+                            check(!statement.step()) {
+                                "Restore staging database contains a foreign-key violation."
+                            }
+                        }
+                        reader.usePrepared("PRAGMA user_version") { statement ->
+                            check(statement.step()) {
+                                "Restore staging database has no schema version."
+                            }
+                            val actualVersion = statement.getLong(0).toInt()
+                            check(actualVersion == CURRENT_SCHEMA_VERSION) {
+                                "Restore staging database did not reach the current schema."
+                            }
+                        }
+                    }
+                } finally {
+                    stagedDatabase.close()
+                }
+
+                ValidatedRestoreDatabase(
+                    file = stagedFile,
+                    metadata = backup.metadata,
+                    context = appContext,
+                    databaseName = databaseName
+                )
+            } catch (failure: Throwable) {
+                try {
+                    deleteRestoreDatabase(appContext, stagedFile, databaseName)
+                } catch (cleanupFailure: Throwable) {
+                    failure.addSuppressed(cleanupFailure)
+                }
+                throw failure
+            }
+        }
+
+    companion object {
+        const val CURRENT_SCHEMA_VERSION = 7
+    }
+}
+
+/**
+ * Owns the migrated and validated staging copy. Closing it deletes the database and
+ * SQLite sidecars. It does not affect the extracted archive or the live database.
+ */
+class ValidatedRestoreDatabase internal constructor(
+    val file: File,
+    val metadata: BackupMetadata,
+    private val context: Context,
+    private val databaseName: String
+) : Closeable {
+    override fun close() {
+        deleteRestoreDatabase(context, file, databaseName)
+    }
+}
+
+private fun deleteRestoreDatabase(context: Context, file: File, databaseName: String) {
+    context.deleteDatabase(databaseName)
+    for (suffix in listOf("-wal", "-shm", "-journal", ".lck")) {
+        val sidecar = File(file.absolutePath + suffix)
+        if (sidecar.exists() && !sidecar.delete()) {
+            throw IOException("Could not delete restore staging sidecar: ${sidecar.name}")
+        }
+    }
+    if (file.exists() && !file.delete()) {
+        throw IOException("Could not delete restore staging database: ${file.name}")
+    }
+}

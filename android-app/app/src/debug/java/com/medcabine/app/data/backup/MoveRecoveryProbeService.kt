@@ -1,0 +1,139 @@
+package com.medcabine.app.data.backup
+
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * Debug-only helper process. It dies after an atomic rename and before directory
+ * fsync/MOVED persistence so instrumentation can verify recovery across real process death.
+ * This component is absent from the release manifest.
+ */
+class MoveRecoveryProbeService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        val operationId = intent?.getStringExtra(EXTRA_OPERATION_ID)
+        val crashAfterMember = intent?.getIntExtra(EXTRA_CRASH_AFTER_MEMBER, 0) ?: 0
+        val instrumentationPid = intent?.getIntExtra(EXTRA_INSTRUMENTATION_PID, -1) ?: -1
+        if (operationId == null || runCatching { UUID.fromString(operationId) }.isFailure) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        // Return START_NOT_STICKY to ActivityManager before running the destructive
+        // checkpoint. If we kill this process inside onStartCommand, Android has not
+        // yet observed the return value and may recreate the started service with the
+        // same MOVE_AND_CRASH intent, replaying setup over a partially moved file set.
+        Handler(Looper.getMainLooper()).post {
+            val directory = File(noBackupFilesDir, "move-recovery-probe-$operationId")
+            when (action) {
+                ACTION_MOVE_AND_CRASH -> moveAndCrash(
+                    directory,
+                    operationId,
+                    crashAfterMember,
+                    instrumentationPid
+                )
+                ACTION_RECOVER -> recover(directory, operationId, startId)
+                else -> stopSelf(startId)
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun moveAndCrash(
+        directory: File,
+        operationId: String,
+        crashAfterMemberOrdinal: Int,
+        instrumentationPid: Int
+    ) {
+        try {
+            if (!directory.mkdirs() && !directory.isDirectory) {
+                throw IOException("Could not create process-recovery test directory.")
+            }
+            val probePid = Process.myPid()
+            File(directory, PID_FILE).writeText(probePid.toString())
+            if (instrumentationPid <= 0 || probePid == instrumentationPid) {
+                throw IOException(
+                    "Refusing destructive process-death probe: service PID $probePid " +
+                        "does not differ from instrumentation PID $instrumentationPid."
+                )
+            }
+            val sourceName = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
+            DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
+                File(directory, sourceName + member.suffix)
+                    .writeBytes(byteArrayOf(index.toByte(), 41, 73, 109))
+            }
+            val snapshot = DatabaseFileSet.inDirectory(directory, sourceName).inspect()
+            val initial = DatabaseFileMoveLedger.fromSnapshot(
+                operationId,
+                sourceName,
+                "med-cabine-rollback-$operationId.db",
+                snapshot
+            )
+            val store = DatabaseFileMoveLedgerStore(directory, operationId)
+            var completedMemberMoves = 0
+            val operations = ScopedDatabaseFileOperations(
+                directory = directory,
+                operationId = operationId,
+                faultInjector = DatabaseFileOperationFaultInjector { checkpoint ->
+                    if (checkpoint == DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE) {
+                        if (completedMemberMoves == crashAfterMemberOrdinal) {
+                            val currentPid = Process.myPid()
+                            if (currentPid == instrumentationPid) {
+                                throw IOException(
+                                    "Refusing to kill instrumentation process $instrumentationPid."
+                                )
+                            }
+                            Process.killProcess(currentPid)
+                        }
+                        completedMemberMoves += 1
+                    }
+                }
+            )
+            DatabaseFileMoveExecutor(operations, store).execute(initial)
+            File(directory, ERROR_FILE).writeText("Crash checkpoint was not reached.")
+        } catch (failure: Exception) {
+            File(directory, ERROR_FILE).writeText(failure.stackTraceToString())
+            stopSelf()
+        }
+    }
+
+    private fun recover(directory: File, operationId: String, startId: Int) {
+        try {
+            val store = DatabaseFileMoveLedgerStore(directory, operationId)
+            val persisted = store.read()
+                ?: throw IOException("No durable move ledger survived process death.")
+            val recovered = DatabaseFileMoveExecutor(
+                ScopedDatabaseFileOperations(directory, operationId),
+                store
+            ).execute(persisted)
+            if (!recovered.isComplete) {
+                throw IOException("Recovery returned an incomplete move ledger.")
+            }
+            File(directory, RESULT_FILE).writeText("COMPLETE")
+        } catch (failure: Exception) {
+            File(directory, ERROR_FILE).writeText(failure.stackTraceToString())
+        } finally {
+            stopSelf(startId)
+        }
+    }
+
+    companion object {
+        const val ACTION_MOVE_AND_CRASH = "com.medcabine.app.test.MOVE_AND_CRASH"
+        const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"
+        const val EXTRA_OPERATION_ID = "operation_id"
+        const val EXTRA_CRASH_AFTER_MEMBER = "crash_after_member"
+        const val EXTRA_INSTRUMENTATION_PID = "instrumentation_pid"
+        const val PID_FILE = "probe.pid"
+        const val RESULT_FILE = "recovery-result.txt"
+        const val ERROR_FILE = "recovery-error.txt"
+    }
+}

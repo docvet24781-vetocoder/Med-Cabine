@@ -1,0 +1,262 @@
+package com.medcabine.app.data
+
+import com.medcabine.app.data.local.DatabaseOperationGate
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.OperationDao
+import com.medcabine.app.data.local.OperationHistoryRow
+import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.PriceHistoryEntity
+import com.medcabine.app.data.local.PaymentAllocationEntity
+import com.medcabine.app.data.local.TransferEntity
+import com.medcabine.app.data.local.ProductDao
+import com.medcabine.app.data.local.PurchaseLineEntity
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+data class PurchaseLineDraft(
+    val productId: String,
+    val quantityMilli: Long,
+    val unitPriceMinor: Long
+)
+
+class OperationRepository(
+    private val database: MedCabineDatabase,
+    private val operationDao: OperationDao,
+    private val productDao: ProductDao,
+    private val operationGate: DatabaseOperationGate = DatabaseOperationGate(1L),
+    private val now: () -> Long = System::currentTimeMillis
+) {
+    fun observeOperations(
+        workspaceId: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): Flow<List<OperationEntity>> {
+        require(workspaceId.isNotBlank())
+        require(limit in 1..200)
+        require(offset >= 0)
+        return operationGate.observe(operationDao.observePage(workspaceId, limit, offset))
+    }
+
+
+    fun observeHistory(workspaceId: String, filter: OperationHistoryFilter): Flow<List<OperationHistoryRow>> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(filter.limit in 1..100) { "History page size must be between 1 and 100." }
+        require(filter.offset >= 0) { "History offset cannot be negative." }
+        require(filter.search.length <= 100) { "History search cannot exceed 100 characters." }
+        require(filter.fromInclusive == null || filter.toExclusive == null || filter.toExclusive >= filter.fromInclusive) {
+            "The end date must not be earlier than the start date."
+        }
+        return operationGate.observe(operationDao.observeHistoryPage(
+            workspaceId = workspaceId,
+            operationType = filter.operationType?.name,
+            search = filter.search.trim(),
+            fromInclusive = filter.fromInclusive,
+            toExclusive = filter.toExclusive,
+            sortOrder = filter.sortOrder.name,
+            limit = filter.limit,
+            offset = filter.offset
+        ))
+    }
+
+    fun observeTotal(
+        workspaceId: String,
+        type: OperationType,
+        fromInclusive: Long,
+        toExclusive: Long
+    ): Flow<Long> {
+        require(workspaceId.isNotBlank())
+        require(toExclusive >= fromInclusive)
+        return operationGate.observe(operationDao.observeTotal(
+            workspaceId,
+            type.name,
+            fromInclusive,
+            toExclusive
+        ))
+    }
+
+    suspend fun recordPurchase(
+        workspaceId: String,
+        lines: List<PurchaseLineDraft>,
+        occurredAt: Long = now(),
+        note: String? = null,
+        supplierName: String? = null
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(lines.isNotEmpty()) { "A purchase must contain at least one product." }
+        require(supplierName.isNullOrBlank() || supplierName.trim().length <= 120) {
+            "Supplier name must not exceed 120 characters."
+        }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) {
+            "Purchase note must not exceed 2,000 characters."
+        }
+        require(lines.map { it.productId }.distinct().size == lines.size) {
+            "A product can appear only once in a purchase. Combine its quantity instead."
+        }
+        lines.forEach {
+            require(it.productId.isNotBlank()) { "Product is required." }
+            require(it.quantityMilli > 0) { "Quantity must be greater than zero." }
+            require(it.unitPriceMinor >= 0) { "Unit price cannot be negative." }
+        }
+
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+            val timestamp = now()
+            val preparedLines = lines.map { draft ->
+                val product = productDao.getProduct(workspaceId, draft.productId)
+                    ?: throw IllegalArgumentException("A selected product does not belong to this workspace.")
+                require(!product.isArchived) { "Archived products cannot be used in new purchases." }
+                val lineTotal = PurchaseMath.calculateLineTotal(draft.quantityMilli, draft.unitPriceMinor)
+                PurchaseLineEntity(
+                    id = UUID.randomUUID().toString(),
+                    operationId = "",
+                    productId = product.id,
+                    quantityMilli = draft.quantityMilli,
+                    unitPriceMinor = draft.unitPriceMinor,
+                    lineTotalMinor = lineTotal
+                )
+            }
+            val total = preparedLines.fold(0L) { sum, line -> Math.addExact(sum, line.lineTotalMinor) }
+            val operationId = UUID.randomUUID().toString()
+            val operation = OperationEntity(
+                id = operationId,
+                workspaceId = workspaceId,
+                operationType = OperationType.PURCHASE.name,
+                amountMinor = total,
+                occurredAt = occurredAt,
+                createdAt = timestamp,
+                note = note?.trim()?.takeIf { it.isNotEmpty() },
+                supplierName = supplierName?.trim()?.takeIf { it.isNotEmpty() }
+            )
+            operationDao.insert(operation)
+            operationDao.insertPurchaseLines(
+                preparedLines.map { it.copy(operationId = operationId) }
+            )
+            preparedLines.forEach { line ->
+                productDao.recordPurchasePrice(
+                    PriceHistoryEntity(
+                        id = UUID.randomUUID().toString(),
+                        workspaceId = workspaceId,
+                        productId = line.productId,
+                        purchaseOperationId = operationId,
+                        priceMinor = line.unitPriceMinor,
+                        purchaseAt = occurredAt,
+                        recordedAt = timestamp
+                    )
+                )
+            }
+            operation
+            }
+        }
+    }
+
+    suspend fun recordExpense(
+        workspaceId: String,
+        amountMinor: Long,
+        occurredAt: Long = now(),
+        note: String? = null
+    ): OperationEntity = recordSimple(
+        workspaceId, OperationType.EXPENSE, amountMinor, occurredAt, note
+    )
+
+    suspend fun recordIncome(
+        workspaceId: String,
+        amountMinor: Long,
+        occurredAt: Long = now(),
+        note: String? = null
+    ): OperationEntity = recordSimple(
+        workspaceId, OperationType.INCOME, amountMinor, occurredAt, note
+    )
+
+    fun observeOpenPurchaseBalances(workspaceId: String, limit: Int = 100, offset: Int = 0): Flow<List<com.medcabine.app.data.local.PurchaseBalanceRow>> {
+        require(workspaceId.isNotBlank())
+        require(limit in 1..200)
+        require(offset >= 0)
+        return operationGate.observe(operationDao.observeOpenPurchaseBalances(workspaceId, limit, offset))
+    }
+
+    suspend fun recordPayment(
+        workspaceId: String,
+        purchaseOperationId: String,
+        amountMinor: Long,
+        occurredAt: Long = now(),
+        note: String? = null
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(amountMinor > 0) { "Payment must be greater than zero." }
+        require(purchaseOperationId.isNotBlank()) { "Purchase is required." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Payment note must not exceed 2,000 characters." }
+
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+            val purchase = operationDao.getById(workspaceId, purchaseOperationId)
+                ?: throw IllegalArgumentException("Purchase was not found in this workspace.")
+            require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
+                "Payments can only be allocated to a valid purchase."
+            }
+            val alreadyPaid = operationDao.allocatedAmount(purchaseOperationId)
+            require(purchase.amountMinor > 0 && alreadyPaid in 0..purchase.amountMinor) { "Invalid purchase balance; payment is blocked." }
+            val outstanding = Math.subtractExact(purchase.amountMinor, alreadyPaid)
+            require(outstanding > 0) { "This purchase is already fully paid." }
+            require(amountMinor <= outstanding) { "Payment exceeds the outstanding purchase balance." }
+
+            val timestamp = now()
+            val payment = OperationEntity(
+                id = UUID.randomUUID().toString(),
+                workspaceId = workspaceId,
+                operationType = OperationType.PAYMENT.name,
+                amountMinor = amountMinor,
+                occurredAt = occurredAt,
+                createdAt = timestamp,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }
+            )
+            operationDao.insert(payment)
+            operationDao.insertAllocation(
+                PaymentAllocationEntity(
+                    id = UUID.randomUUID().toString(),
+                    paymentOperationId = payment.id,
+                    purchaseOperationId = purchaseOperationId,
+                    amountMinor = amountMinor
+                )
+            )
+            payment
+            }
+        }
+    }
+
+    suspend fun recordTransfer(sourceWorkspaceId: String, destinationWorkspaceId: String, amountMinor: Long, occurredAt: Long = now(), note: String? = null): TransferEntity {
+        require(sourceWorkspaceId.isNotBlank() && destinationWorkspaceId.isNotBlank()) { "Both workspaces are required." }
+        require(sourceWorkspaceId != destinationWorkspaceId) { "Source and destination workspaces must be different." }
+        require(amountMinor > 0) { "Transfer amount must be greater than zero." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Transfer note must not exceed 2,000 characters." }
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+            val workspaces = database.workspaceDao()
+            val source = workspaces.getById(sourceWorkspaceId) ?: throw IllegalArgumentException("Source workspace was not found.")
+            val destination = workspaces.getById(destinationWorkspaceId) ?: throw IllegalArgumentException("Destination workspace was not found.")
+            require(!source.isArchived && !destination.isArchived) { "Transfers are only allowed between active workspaces." }
+            require(source.currencyCode == destination.currencyCode) { "Transfers require the same currency in both workspaces." }
+            val timestamp = now()
+            val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+            val sourceOp = OperationEntity(UUID.randomUUID().toString(), sourceWorkspaceId, OperationType.TRANSFER.name, amountMinor, occurredAt, timestamp, cleanNote?.let { "Transfert sortant — $it" } ?: "Transfert sortant vers ${destination.name}")
+            val destinationOp = OperationEntity(UUID.randomUUID().toString(), destinationWorkspaceId, OperationType.TRANSFER.name, amountMinor, occurredAt, timestamp, cleanNote?.let { "Transfert entrant — $it" } ?: "Transfert reçu de ${source.name}")
+            operationDao.insert(sourceOp)
+            operationDao.insert(destinationOp)
+            val transfer = TransferEntity(UUID.randomUUID().toString(), sourceWorkspaceId, destinationWorkspaceId, sourceOp.id, destinationOp.id, amountMinor, occurredAt, timestamp, cleanNote)
+            operationDao.insertTransfer(transfer)
+            transfer
+            }
+        }
+    }
+
+    private suspend fun recordSimple(workspaceId: String, type: OperationType, amountMinor: Long, occurredAt: Long, note: String?): OperationEntity =
+        operationGate.withOperation {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(type == OperationType.EXPENSE || type == OperationType.INCOME) { "Only expense and income operations can use this entry path." }
+        require(amountMinor > 0) { "Amount must be greater than zero." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Operation note must not exceed 2,000 characters." }
+        val operation = OperationEntity(UUID.randomUUID().toString(), workspaceId, type.name, amountMinor, occurredAt, now(), note?.trim()?.takeIf { it.isNotEmpty() })
+        operationDao.insert(operation)
+        operation
+        }
+
+}

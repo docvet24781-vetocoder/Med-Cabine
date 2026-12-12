@@ -1,0 +1,109 @@
+package com.medcabine.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.medcabine.app.data.MoneyAmount
+import com.medcabine.app.data.local.PurchaseBalanceRow
+import com.medcabine.app.data.local.WorkspaceEntity
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBack: () -> Unit) {
+    val purchases by viewModel.observeOpenPurchases(workspace.id).collectAsStateWithLifecycle(initialValue = emptyList())
+    var selected by remember { mutableStateOf<PurchaseBalanceRow?>(null) }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    Scaffold(topBar = {
+        Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Versements", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onBack) { Text("Retour") }
+        }
+    }) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Text("Chaque versement réduit uniquement le solde de l'achat sélectionné.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (purchases.isEmpty()) item {
+                Card { Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Text("Aucun achat impayé", fontWeight = FontWeight.SemiBold)
+                    Text("Tous les achats sont réglés, ou aucun achat n'a encore été saisi.")
+                } }
+            }
+            items(purchases, key = { it.purchaseOperationId }) { p ->
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(p.supplierName?.takeIf(String::isNotBlank) ?: "Achat sans fournisseur", fontWeight = FontWeight.SemiBold)
+                        Text(paymentDate(p.occurredAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!p.note.isNullOrBlank()) Text(p.note, style = MaterialTheme.typography.bodySmall)
+                        BalanceLine("Total achat", p.purchaseAmountMinor, workspace.currencyCode)
+                        BalanceLine("Déjà versé", p.paidAmountMinor, workspace.currencyCode)
+                        BalanceLine("Reste à payer", p.outstandingAmountMinor, workspace.currencyCode, true)
+                        Button(onClick = {
+                            selected = p
+                            amount = MoneyAmount.formatMinorUnits(p.outstandingAmountMinor)
+                            note = ""
+                            feedback = null
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Ajouter un versement") }
+                    }
+                }
+            }
+            feedback?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+        }
+    }
+    selected?.let { p ->
+        val parsed = runCatching { MoneyAmount.parseMinorUnits(amount) }.getOrNull()
+        val valid = parsed != null && parsed > 0 && parsed <= p.outstandingAmountMinor
+        AlertDialog(
+            onDismissRequest = { if (!saving) selected = null },
+            title = { Text("Enregistrer un versement") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Solde : " + MoneyAmount.formatMinorUnits(p.outstandingAmountMinor) + " " + workspace.currencyCode)
+                    OutlinedTextField(amount, { amount = it.take(24) }, label = { Text("Montant versé") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(note, { note = it.take(2_000) }, label = { Text("Note (facultative)") }, minLines = 2)
+                    if (parsed != null && parsed > p.outstandingAmountMinor) Text("Le montant dépasse le solde restant.", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                Button(enabled = valid && !saving, onClick = {
+                    val submitted = parsed ?: return@Button
+                    saving = true
+                    viewModel.recordPayment(workspace.id, p.purchaseOperationId, submitted, System.currentTimeMillis(), note) { result ->
+                        saving = false
+                        result.onSuccess {
+                            selected = null
+                            feedback = "Versement enregistré : " + MoneyAmount.formatMinorUnits(it.amountMinor) + " " + workspace.currencyCode
+                        }.onFailure { feedback = it.message ?: "Impossible d'enregistrer le versement." }
+                    }
+                }) { Text(if (saving) "Enregistrement…" else "Confirmer") }
+            },
+            dismissButton = { TextButton(enabled = !saving, onClick = { selected = null }) { Text("Annuler") } }
+        )
+    }
+}
+
+@Composable
+private fun BalanceLine(label: String, value: Long, currency: String, emphasis: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontWeight = if (emphasis) FontWeight.Bold else FontWeight.Normal)
+        Text(MoneyAmount.formatMinorUnits(value) + " " + currency, fontWeight = if (emphasis) FontWeight.Bold else FontWeight.Normal)
+    }
+}
+
+private fun paymentDate(value: Long): String =
+    Instant.ofEpochMilli(value).atZone(ZoneId.systemDefault()).toLocalDate()
+        .format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.getDefault()))

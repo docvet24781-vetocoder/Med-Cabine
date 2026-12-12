@@ -1,0 +1,472 @@
+name: Android quality checks
+
+on:
+  push:
+    branches:
+      - main
+      - feature/android-app-foundation
+    paths-ignore:
+      - 'docs/**'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - 'docs/**'
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android quality checks (API ${{ matrix.api-level }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 26
+            target: google_apis
+            arch: x86
+          - api-level: 35
+            target: google_atd
+            arch: x86_64
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Accept Android SDK licenses
+        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses
+
+      - name: Install Android SDK packages
+        run: |
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-37.1" \
+            "platform-tools" \
+            "build-tools;36.0.0"
+
+      - name: Run unit tests
+        run: bash .github/scripts/gradle-retry.sh -p android-app :app:testDebugUnitTest
+
+      - name: Verify backup codec unit tests
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path("android-app/app/build/test-results/testDebugUnitTest")
+          reports = sorted(root.glob("TEST-*.xml")) if root.exists() else []
+          if not reports:
+              print("::error::No JVM unit-test XML report was produced.")
+              sys.exit(1)
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          codec_cases = []
+          restore_journal_cases = []
+          recovery_planner_cases = []
+          database_file_set_cases = []
+          database_file_move_ledger_cases = []
+          database_file_operations_cases = []
+          database_file_move_executor_cases = []
+          database_file_move_fault_matrix_cases = []
+          database_file_move_ledger_codec_cases = []
+          for report in reports:
+              suite_root = ET.parse(report).getroot()
+              suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, "0"))
+                  codec_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("BackupArchiveCodecTest")
+                  )
+                  restore_journal_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RestoreJournalRecordTest")
+                  )
+                  recovery_planner_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RestoreJournalRecoveryPlannerTest")
+                  )
+                  database_file_set_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileSetTest")
+                  )
+                  database_file_move_ledger_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerTest")
+                  )
+                  database_file_operations_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileOperationsTest")
+                  )
+                  database_file_move_executor_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveExecutorTest")
+                  )
+                  database_file_move_fault_matrix_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveExecutorFaultMatrixTest")
+                  )
+                  database_file_move_ledger_codec_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerCodecTest")
+                  )
+
+          codec_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in codec_cases
+          )
+          print("JVM unit-test totals:", totals)
+          print("BackupArchiveCodecTest cases:", len(codec_cases))
+          print("RestoreJournalRecordTest cases:", len(restore_journal_cases))
+          print("RestoreJournalRecoveryPlannerTest cases:", len(recovery_planner_cases))
+          print("DatabaseFileSetTest cases:", len(database_file_set_cases))
+          print("DatabaseFileMoveLedgerTest cases:", len(database_file_move_ledger_cases))
+          print("DatabaseFileOperationsTest cases:", len(database_file_operations_cases))
+          print("DatabaseFileMoveExecutorTest cases:", len(database_file_move_executor_cases))
+          print("DatabaseFileMoveExecutorFaultMatrixTest cases:", len(database_file_move_fault_matrix_cases))
+          print("DatabaseFileMoveLedgerCodecTest cases:", len(database_file_move_ledger_codec_cases))
+          if len(codec_cases) < 8:
+              print(f"::error::Expected all 8 backup codec tests; found {len(codec_cases)}.")
+              sys.exit(1)
+          if len(restore_journal_cases) < 12:
+              print(f"::error::Expected all 12 restore journal record tests; found {len(restore_journal_cases)}.")
+              sys.exit(1)
+          if len(recovery_planner_cases) != 18:
+              print(f"::error::Expected exactly 18 recovery planner tests; found {len(recovery_planner_cases)}.")
+              sys.exit(1)
+          if len(database_file_set_cases) != 8:
+              print(f"::error::Expected exactly 8 database file-set tests; found {len(database_file_set_cases)}.")
+              sys.exit(1)
+          database_file_set_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_set_cases
+          )
+          if database_file_set_failures:
+              print(f"::error::Database file-set tests contain {database_file_set_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_move_ledger_cases) != 11:
+              print(f"::error::Expected exactly 11 database file move ledger tests; found {len(database_file_move_ledger_cases)}.")
+              sys.exit(1)
+          database_file_move_ledger_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_ledger_cases
+          )
+          if database_file_move_ledger_failures:
+              print(f"::error::Database file move ledger tests contain {database_file_move_ledger_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          # Keep this exact-count gate aligned with DatabaseFileOperationsTest.
+          if len(database_file_operations_cases) != 9:
+              print(f"::error::Expected exactly 9 database file operations tests; found {len(database_file_operations_cases)}.")
+              sys.exit(1)
+          database_file_operations_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_operations_cases
+          )
+          if database_file_operations_failures:
+              print(f"::error::Database file operations tests contain {database_file_operations_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_move_executor_cases) != 10:
+              print(f"::error::Expected exactly 10 database file move executor tests; found {len(database_file_move_executor_cases)}.")
+              sys.exit(1)
+          database_file_move_executor_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_executor_cases
+          )
+          if database_file_move_executor_failures:
+              print(f"::error::Database file move executor tests contain {database_file_move_executor_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_move_fault_matrix_cases) != 3:
+              print(f"::error::Expected exactly 3 database file move fault matrix tests; found {len(database_file_move_fault_matrix_cases)}.")
+              sys.exit(1)
+          database_file_move_fault_matrix_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_fault_matrix_cases
+          )
+          if database_file_move_fault_matrix_failures:
+              print(f"::error::Database file move fault matrix tests contain {database_file_move_fault_matrix_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_move_ledger_codec_cases) != 4:
+              print(f"::error::Expected exactly 4 move ledger codec tests; found {len(database_file_move_ledger_codec_cases)}.")
+              sys.exit(1)
+          database_file_move_ledger_codec_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_ledger_codec_cases
+          )
+          if database_file_move_ledger_codec_failures:
+              print(f"::error::Move ledger codec tests contain {database_file_move_ledger_codec_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          planner_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in recovery_planner_cases
+          )
+          if planner_failures:
+              print(f"::error::Recovery planner tests contain {planner_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if codec_failures or totals["failures"] or totals["errors"] or totals["skipped"]:
+              print("::error::JVM unit-test report contains failures, errors, or skipped tests.")
+              sys.exit(1)
+          PY
+
+      - name: Assemble debug APK
+        run: bash .github/scripts/gradle-retry.sh -p android-app :app:assembleDebug
+
+      - name: Compile Android instrumentation tests
+        run: bash .github/scripts/gradle-retry.sh -p android-app :app:compileDebugAndroidTestKotlin
+
+      - name: Enable KVM acceleration when available
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo chmod 0666 /dev/kvm
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+              echo "KVM device is accessible; hardware acceleration can be used."
+            else
+              echo "KVM device exists but is not accessible; software-emulation fallback remains enabled."
+            fi
+          else
+            echo "KVM device is unavailable; software-emulation fallback remains enabled."
+          fi
+
+      - name: Run Room and operation-history instrumentation tests
+        uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: pixel_2
+          ram-size: 2048M
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -no-metrics
+          disable-animations: true
+          script: bash .github/scripts/run-android-instrumentation.sh
+      - name: Verify Android instrumentation report
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path("android-app/app/build/outputs/androidTest-results/connected")
+          reports = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
+          if not reports:
+              print("::error::No Android instrumentation XML report was produced.")
+              sys.exit(1)
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          lifecycle_cases = []
+          migration_cases = []
+          snapshot_cases = []
+          snapshotter_cases = []
+          archive_service_cases = []
+          restore_validator_cases = []
+          restore_journal_store_cases = []
+          database_file_move_ledger_store_cases = []
+          database_file_move_process_recovery_cases = []
+          database_session_controller_cases = []
+          for report in reports:
+              suite_root = ET.parse(report).getroot()
+              suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, "0"))
+                  lifecycle_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("BundledDriverLifecycleTest")
+                  )
+                  migration_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith(("MedCabineMigrationTest", "ProductCodeMigrationTest"))
+                  )
+                  snapshot_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RoomOwnedSnapshotProbeTest")
+                  )
+                  snapshotter_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RoomOwnedSqliteSnapshotterTest")
+                  )
+                  archive_service_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("BackupArchiveServiceTest")
+                  )
+                  restore_validator_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("BackupRestoreValidatorTest")
+                  )
+                  restore_journal_store_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RestoreJournalStoreTest")
+                  )
+                  database_file_move_ledger_store_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerStoreTest")
+                  )
+                  database_file_move_process_recovery_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveProcessRecoveryTest")
+                  )
+                  database_session_controller_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseSessionControllerTest")
+                  )
+
+          print("Android instrumentation totals:", totals)
+          print("Bundled driver lifecycle cases:", len(lifecycle_cases))
+          print("Driver-backed migration cases:", len(migration_cases))
+          print("Room-owned snapshot probe cases:", len(snapshot_cases))
+          print("Production snapshotter cases:", len(snapshotter_cases))
+          print("Backup archive service cases:", len(archive_service_cases))
+          print("Backup restore validator cases:", len(restore_validator_cases))
+          print("Restore journal store cases:", len(restore_journal_store_cases))
+          print("Database file move ledger store cases:", len(database_file_move_ledger_store_cases))
+          print("Database file move process recovery cases:", len(database_file_move_process_recovery_cases))
+          print("Database session controller cases:", len(database_session_controller_cases))
+          for report in reports:
+              print("Report:", report)
+
+          if totals["tests"] < 60:
+              print(f"::error::Android instrumentation report is empty or incomplete: expected at least 58 tests, found {totals['tests']}.")
+              sys.exit(1)
+          if len(database_file_move_ledger_store_cases) != 7:
+              print(f"::error::Expected exactly 7 database file move ledger store tests; found {len(database_file_move_ledger_store_cases)}.")
+              sys.exit(1)
+          move_store_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_ledger_store_cases
+          )
+          if move_store_failures:
+              print(f"::error::Database file move ledger store tests contain {move_store_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_file_move_process_recovery_cases) != 2:
+              print(f"::error::Expected exactly 2 database file move process recovery tests; found {len(database_file_move_process_recovery_cases)}.")
+              sys.exit(1)
+          move_process_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_process_recovery_cases
+          )
+          if move_process_failures:
+              print(f"::error::Database file move process recovery tests contain {move_process_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if totals["tests"] < 60:
+              print(f"::error::Expected at least 60 instrumentation tests including restore, move ledger store, process recovery, session cancellation and snapshot concurrency coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+              sys.exit(1)
+          if len(lifecycle_cases) < 1:
+              print("::error::BundledDriverLifecycleTest did not execute.")
+              sys.exit(1)
+          if len(migration_cases) < 3:
+              print(f"::error::Expected all 3 driver-backed migration cases; found {len(migration_cases)}.")
+              sys.exit(1)
+          if len(snapshot_cases) < 1:
+              print("::error::RoomOwnedSnapshotProbeTest did not execute.")
+              sys.exit(1)
+          if len(snapshotter_cases) != 3:
+              print(f"::error::Expected exactly 3 production snapshotter tests; found {len(snapshotter_cases)}.")
+              sys.exit(1)
+          snapshotter_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in snapshotter_cases
+          )
+          if snapshotter_failures:
+              print(f"::error::Production snapshotter tests contain {snapshotter_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(archive_service_cases) < 1:
+              print("::error::BackupArchiveServiceTest did not execute.")
+              sys.exit(1)
+          if len(restore_validator_cases) < 1:
+              print("::error::BackupRestoreValidatorTest did not execute.")
+              sys.exit(1)
+          if len(restore_journal_store_cases) != 8:
+              print(f"::error::Expected exactly 8 restore journal store tests; found {len(restore_journal_store_cases)}.")
+              sys.exit(1)
+          store_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in restore_journal_store_cases
+          )
+          if store_failures:
+              print(f"::error::RestoreJournalStoreTest contains {store_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_session_controller_cases) != 9:
+              print(f"::error::Expected exactly 9 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
+              sys.exit(1)
+          same_file_handoff_cases = [
+              case for case in database_session_controller_cases
+              if case.attrib.get("name") == "sameFileReopenPublishesNewGenerationAndRejectsOldSession"
+          ]
+          if len(same_file_handoff_cases) != 1:
+              print(f"::error::Expected exactly one same-file Room handoff test; found {len(same_file_handoff_cases)}.")
+              sys.exit(1)
+          concurrent_handoff_cases = [
+              case for case in database_session_controller_cases
+              if case.attrib.get("name") == "cancelledConcurrentReopenWaiterDoesNotInterruptActiveHandoff"
+          ]
+          if len(concurrent_handoff_cases) != 1:
+              print(f"::error::Expected exactly one cancelled concurrent Room handoff waiter test; found {len(concurrent_handoff_cases)}.")
+              sys.exit(1)
+          application_quiescence_cancel_cases = [
+              case for case in database_session_controller_cases
+              if case.attrib.get("name") == "cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted"
+          ]
+          if len(application_quiescence_cancel_cases) != 1:
+              print(f"::error::Expected exactly one cancelled application quiescence/abort test; found {len(application_quiescence_cancel_cases)}.")
+              sys.exit(1)
+          expected_session_failure_cases = {
+              "closeFailureLeavesControllerFailClosedWithoutPublishingANewGeneration",
+              "openFailureAfterClosingOldRoomLeavesControllerFailClosed",
+              "validationFailureClosesUnpublishedCandidateAndLeavesControllerFailClosed",
+          }
+          actual_session_failure_cases = {
+              case.attrib.get("name")
+              for case in database_session_controller_cases
+              if case.attrib.get("name") in expected_session_failure_cases
+          }
+          if actual_session_failure_cases != expected_session_failure_cases:
+              print(f"::error::Room session failure-injection coverage mismatch: {sorted(actual_session_failure_cases)}.")
+              sys.exit(1)
+          session_controller_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_session_controller_cases
+          )
+          if session_controller_failures:
+              print(f"::error::DatabaseSessionControllerTest contains {session_controller_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if totals["failures"] or totals["errors"] or totals["skipped"]:
+              print("::error::Instrumentation report contains failures, errors, or skipped tests.")
+              sys.exit(1)
+          PY
+
+      - name: Upload Android and JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-instrumentation-reports-api-${{ matrix.api-level }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            android-app/app/build/reports/androidTests/connected/**
+            android-app/app/build/outputs/androidTest-results/connected/**
+            android-app/app/build/reports/tests/testDebugUnitTest/**
+            android-app/app/build/test-results/testDebugUnitTest/**
