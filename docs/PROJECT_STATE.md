@@ -489,3 +489,11 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - The new `cancelledConcurrentReopenWaiterDoesNotInterruptActiveHandoff` case passed on both APIs. It proves cancellation of a queued second caller does not interrupt the first active same-file Room handoff or cause duplicate generation publication.
 - This is limited to the isolated Room session transition. It does not prove safe live database replacement, rollback cleanup, power-loss durability, SAF or restore readiness.
 - PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## Application-level Room quiescence cancellation — implementation pending validation (2026-12-12)
+
+- Added instrumentation coverage for cancellation of `MedCabineApplication.reopenDatabaseSession()` while it is still waiting for an outstanding operation lease, before Room close begins.
+- The test asserts that cancellation leaves the existing session published, presentation paused, and gate QUIESCING; after the blocker lease is released, an explicit `abortDatabaseQuiescence()` safely resumes the gate and UI.
+- CI requires exactly nine `DatabaseSessionControllerTest` cases, the exact new test name, and at least 58 Android instrumentation tests.
+- **Pending:** API 26/API 35 matrix and manual XML inspection. This tests only the pre-close cancellation boundary; it does not authorize live DB replacement, rollback cleanup, SAF or restore UI.
