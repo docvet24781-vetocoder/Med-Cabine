@@ -425,8 +425,8 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 ## Real Android process-death recovery proof — implementation pending CI (2026-12-12)
 
 - Added debug-only helper Service in process `:move-recovery-probe`; the component is declared only in `src/debug/AndroidManifest.xml`, not the production main manifest or release variant.
-- Instrumentation scenario persists a real checksummed move ledger and five-member file set in app-private no-backup storage, then the helper process terminates itself immediately after the first atomic rename, before directory fsync/MOVED commit.
-- The instrumentation process waits for the helper PID to disappear, verifies durable MOVE_INTENT plus the actual source/destination inventory, launches a fresh helper process, and verifies that recovery completes all five members.
+- Instrumentation scenario persists a real checksummed move ledger and five-member file set in app-private no-backup storage, then runs five independent crash/restart iterations. In each iteration the helper process terminates itself immediately after the atomic rename of a different member, before directory fsync/MOVED commit.
+- The instrumentation process waits for the helper PID to disappear, verifies the exact inventory and ledger state at each boundary (prior members MOVED, interrupted member MOVE_INTENT, later members PENDING), launches a fresh helper process, and verifies recovery completes all five members with original bytes intact.
 - Added runtime PackageManager topology test: all production activities/services/receivers/providers must use the default app process. The debug-only crash probe is explicitly excluded and asserted to use its dedicated process.
 - New instrumentation gate requires exactly 2 process-recovery tests, with no failures/errors/skips; minimum instrumentation count raised from 51 to 53.
 - Implementation commits: test manifest/service and process test are recorded in the feature branch history; strict CI gate commit `063276e612328ed76f7a4f3e96d147a8926857b1`; ADR-035 added immediately after.
