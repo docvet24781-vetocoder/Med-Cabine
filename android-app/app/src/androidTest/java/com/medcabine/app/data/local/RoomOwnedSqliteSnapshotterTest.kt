@@ -173,7 +173,7 @@ class RoomOwnedSqliteSnapshotterTest {
         var snapshotTask: Deferred<com.medcabine.app.data.backup.TemporaryDatabaseSnapshot>? = null
         try {
             val snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context).apply {
-                afterVacuumIntoForTest = { file ->
+                afterWriterConnectionForTest = { file ->
                     snapshotFileReady.complete(file)
                     neverRelease.await()
                 }
