@@ -3,6 +3,8 @@ package com.medcabine.app.data.backup
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import java.io.File
 import java.io.IOException
@@ -17,21 +19,29 @@ class MoveRecoveryProbeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
         val operationId = intent?.getStringExtra(EXTRA_OPERATION_ID)
         if (operationId == null || runCatching { UUID.fromString(operationId) }.isFailure) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        val directory = File(noBackupFilesDir, "move-recovery-probe-$operationId")
-        when (intent.action) {
-            ACTION_MOVE_AND_CRASH -> moveAndCrash(
-                directory,
-                operationId,
-                intent.getIntExtra(EXTRA_CRASH_AFTER_MEMBER, 0),
-                intent.getIntExtra(EXTRA_INSTRUMENTATION_PID, -1)
-            )
-            ACTION_RECOVER -> recover(directory, operationId, startId)
-            else -> stopSelf(startId)
+
+        // Return START_NOT_STICKY to ActivityManager before running the destructive
+        // checkpoint. If we kill this process inside onStartCommand, Android has not
+        // yet observed the return value and may recreate the started service with the
+        // same MOVE_AND_CRASH intent, replaying setup over a partially moved file set.
+        Handler(Looper.getMainLooper()).post {
+            val directory = File(noBackupFilesDir, "move-recovery-probe-$operationId")
+            when (action) {
+                ACTION_MOVE_AND_CRASH -> moveAndCrash(
+                    directory,
+                    operationId,
+                    intent.getIntExtra(EXTRA_CRASH_AFTER_MEMBER, 0),
+                    intent.getIntExtra(EXTRA_INSTRUMENTATION_PID, -1)
+                )
+                ACTION_RECOVER -> recover(directory, operationId, startId)
+                else -> stopSelf(startId)
+            }
         }
         return START_NOT_STICKY
     }
