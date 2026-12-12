@@ -431,3 +431,24 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - New instrumentation gate requires exactly 2 process-recovery tests, with no failures/errors/skips; minimum instrumentation count raised from 51 to 53.
 - Implementation commits: test manifest/service and process test are recorded in the feature branch history; strict CI gate commit `063276e612328ed76f7a4f3e96d147a8926857b1`; ADR-035 added immediately after.
 - **Validation pending:** API 26/API 35 must both execute the real process-death test successfully and produce XML. This test is intentionally isolated to debug/test builds and does not enable live database replacement or production restore.
+
+
+## Real Android process-death recovery — verified (2026-12-12)
+
+- Verified on commit `e993149f6041e40a87d3ce7724dfc9d2819dc7d0`.
+- Push Android quality run [#48953782319](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48953782319) and PR Android quality run [#48953786237](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48953786237) both completed successfully on API 26 and API 35.
+- Downloaded and manually inspected all four API-specific XML artifacts (push + PR):
+  - Each Android instrumentation report: **69 tests, 0 failures, 0 errors, 0 skipped**.
+  - Each JVM report: **120 tests, 0 failures, 0 errors, 0 skipped**.
+  - Both `DatabaseFileMoveProcessRecoveryTest` cases passed on every API/run.
+- The process-recovery test performed five independent helper-process deaths, one immediately after each member's atomic rename, then recovered from the durable ledger in a fresh process and verified all five destination file contents and MOVED states.
+- The installed production component topology test passed: production components remain in the default app process; the secondary process exists only for the debug-only probe.
+- This proves Android process-death recovery for the isolated file-move executor. It does **not** prove power-loss/device-reboot durability, actual ENOSPC/permission enforcement, or safe replacement of the live Room database.
+- PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+### Next controlled phase — Room session handoff (not yet implemented)
+
+- Add a separately reviewed Room session lifecycle protocol for quiesce → drain → close → reopen/validate → publish a strictly newer generation.
+- First prove close/reopen against the same unchanged database file using the production Room factory, without invoking the file mover or changing any live database path.
+- Exercise repository reads/writes, Flow collector disposal, stale-generation rejection, close failure, reopen failure, repeated calls and process/activity lifecycle boundaries on API 26/API 35.
+- Only after this isolated handoff passes may a later ADR consider connecting it to the restore executor. No live file swap, rollback cleanup, SAF or restore UI is authorized in this phase.
