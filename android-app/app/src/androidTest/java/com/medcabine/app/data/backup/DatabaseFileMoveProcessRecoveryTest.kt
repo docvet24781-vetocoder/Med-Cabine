@@ -61,6 +61,7 @@ class DatabaseFileMoveProcessRecoveryTest {
             val intent = Intent(targetContext, MoveRecoveryProbeService::class.java)
                 .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
                 .putExtra(MoveRecoveryProbeService.EXTRA_CRASH_AFTER_MEMBER, crashAt)
+                .putExtra(MoveRecoveryProbeService.EXTRA_INSTRUMENTATION_PID, Process.myPid())
 
             try {
                 targetContext.startService(
