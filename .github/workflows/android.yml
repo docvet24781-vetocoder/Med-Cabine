@@ -346,6 +346,9 @@ jobs:
           for report in reports:
               print("Report:", report)
 
+          if totals["tests"] < 53:
+              print(f"::error::Android instrumentation report is empty or incomplete: expected at least 53 tests, found {totals['tests']}.")
+              sys.exit(1)
           if len(database_file_move_ledger_store_cases) != 7:
               print(f"::error::Expected exactly 7 database file move ledger store tests; found {len(database_file_move_ledger_store_cases)}.")
               sys.exit(1)
