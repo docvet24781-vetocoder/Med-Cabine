@@ -79,7 +79,7 @@ data class DatabaseFileMoveLedger(
             Status.MOVE_INTENT -> when {
                 sourceExists && !destinationExists -> Status.PENDING
                 !sourceExists && destinationExists -> Status.MOVED
-                else -> throw IOException("Move-intent inventory is ambiguous; preserve both candidates.")
+                else -> throw IOException("Move-intent inventory is ambiguous for $member (sourceExists=$sourceExists, destinationExists=$destinationExists); preserve both candidates.")
             }
             Status.MOVED -> {
                 if (!sourceExists && destinationExists) Status.MOVED
