@@ -14,8 +14,8 @@ import org.junit.Assert.assertThrows
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.yield
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.io.IOException
