@@ -462,3 +462,13 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Application orchestration pauses presentation, serializes replacement/abort, clears the old Activity ViewModelStore, recreates the Activity, and keys every new ViewModel by session generation.
 - Added an API instrumentation test for same-file persistence, new repository graph/generation, old gate closure and stale-generation rejection.
 - **Not yet verified.** Full API 26/API 35 CI and XML inspection are required. Failure injection for close/open/validation boundaries remains a follow-up gate; this candidate does not authorize live restore.
+
+
+## Room session handoff failure-injection phase — implementation pending validation (2026-12-12)
+
+- Added an internal-only dependency seam for the Room opener, closer and validator. Production behavior still defaults to `MedCabineDatabaseFactory`, the real Room close operation and the existing SQLite integrity, foreign-key and schema-version checks.
+- Added three isolated instrumentation tests for uncertain close, failed reopen and failed candidate validation. Each uses a unique database name and a separate controller; no live Application session or database file set is modified.
+- Expected safety behavior is fail-closed: no stale repository graph is republished, no new generation is published on failure, and a validation-failed candidate is closed. A close exception does not falsely mark the previous gate CLOSED.
+- CI now requires exactly seven `DatabaseSessionControllerTest` cases and at least 56 instrumentation tests, including all three named failure cases.
+- **Validation pending:** run both API 26 and API 35, inspect instrumentation and JVM XML artifacts manually, and fix any compile/runtime/test failure before accepting this stage.
+- Live database file movement, rollback deletion, SAF and restore UI remain blocked.
