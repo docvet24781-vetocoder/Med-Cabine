@@ -4,20 +4,12 @@ set -uo pipefail
 adb wait-for-device
 adb logcat -c || echo "::warning::Could not clear emulator log buffer; continuing with timestamped diagnostics."
 
-echo "=== Preflight: install the exact debug APK before Gradle instrumentation ==="
-adb install -r -t android-app/app/build/outputs/apk/debug/app-debug.apk
-install_status=$?
-if [ "$install_status" -ne 0 ]; then
-  echo "::error::Debug APK installation failed before instrumentation (exit $install_status)."
-  echo "=== APK manifest: service declarations ==="
-  "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree android-app/app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep -A18 -B4 -E "E: service|A: android:(name|process|exported)" || true
-  echo "=== Package-manager and parser diagnostics ==="
-  adb logcat -d -t 12000 | grep -Ei "PackageManager|PackageParser|ParsedService|INSTALL_PARSE_FAILED|FATAL EXCEPTION|medcabine" | tail -n 500 || true
-  exit "$install_status"
-fi
+echo "=== Preflight: inspect the exact debug APK manifest without installing it ==="
+"$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree android-app/app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep -A18 -B4 -E "E: service|A: android:(name|process|exported)" || true
 
-echo "=== Installed app package ==="
-adb shell pm path com.medcabine.app || exit 1
+# Do not install the application APK here. Gradle's connected test runner owns
+# installation, test-APK pairing, and cleanup. A manual pre-install leaves API 26
+# PackageManager with a stale app/test package pair and causes INSTALL_FAILED_ALREADY_EXISTS.
 
 set +e
 bash .github/scripts/gradle-retry.sh -p android-app :app:connectedDebugAndroidTest --info
