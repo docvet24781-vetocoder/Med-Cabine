@@ -51,92 +51,107 @@ class DatabaseFileMoveProcessRecoveryTest {
     }
 
     @Test
-    fun newAndroidProcessRecoversAfterRealProcessDeathBetweenRenameAndDurableMovedRecord(): Unit {
-        val operationId = UUID.randomUUID().toString()
-        val directory = File(
-            targetContext.noBackupFilesDir,
-            "move-recovery-probe-$operationId"
-        )
-        val intent = Intent(targetContext, MoveRecoveryProbeService::class.java)
-            .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
+    fun freshProcessRecoversAfterDeathAtEveryDatabaseMemberBoundary(): Unit {
+        DatabaseFileSet.Member.entries.forEachIndexed { crashAt, interruptedMember ->
+            val operationId = UUID.randomUUID().toString()
+            val directory = File(
+                targetContext.noBackupFilesDir,
+                "move-recovery-probe-$operationId"
+            )
+            val intent = Intent(targetContext, MoveRecoveryProbeService::class.java)
+                .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
+                .putExtra(MoveRecoveryProbeService.EXTRA_CRASH_AFTER_MEMBER, crashAt)
 
-        try {
-            targetContext.startService(
-                Intent(intent).setAction(MoveRecoveryProbeService.ACTION_MOVE_AND_CRASH)
-            )
-            val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
-            awaitCondition("probe process did not publish its PID") { pidFile.isFile }
-            val probePid = pidFile.readText().trim().toInt()
-            assertTrue("probe PID must be valid", probePid > 0)
-            assertTrue(
-                "crash probe must run outside the instrumentation process",
-                probePid != Process.myPid()
-            )
-            assertTrue("probe process did not terminate after injected process death",
-                awaitCondition("probe process remained alive") {
-                    val manager = targetContext.getSystemService(ActivityManager::class.java)
-                    manager.runningAppProcesses.orEmpty().none { it.pid == probePid }
+            try {
+                targetContext.startService(
+                    Intent(intent).setAction(MoveRecoveryProbeService.ACTION_MOVE_AND_CRASH)
+                )
+                val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
+                awaitCondition("probe process did not publish its PID at $interruptedMember") {
+                    pidFile.isFile
                 }
-            )
-
-            assertTrue(
-                "the database rename must have happened before the process died",
-                File(directory, "med-cabine-rollback-$operationId.db").isFile
-            )
-            assertFalse(File(directory, "med-cabine.db").exists())
-            DatabaseFileSet.Member.entries.drop(1).forEach { member ->
-                assertTrue(File(directory, "med-cabine.db" + member.suffix).isFile)
-                assertFalse(
-                    File(directory, "med-cabine-rollback-$operationId.db" + member.suffix).exists()
+                val probePid = pidFile.readText().trim().toInt()
+                assertTrue("probe PID must be valid", probePid > 0)
+                assertTrue(
+                    "crash probe must run outside the instrumentation process",
+                    probePid != Process.myPid()
                 )
-            }
-            val store = DatabaseFileMoveLedgerStore(directory, operationId)
-            val interrupted = store.read()
-            assertNotNull("MOVE_INTENT must survive abrupt process death", interrupted)
-            assertEquals(
-                DatabaseFileMoveLedger.Status.MOVE_INTENT,
-                interrupted!!.entries.single {
-                    it.member == DatabaseFileSet.Member.DATABASE
-                }.status
-            )
+                assertTrue(
+                    "probe process did not terminate after injected process death at $interruptedMember",
+                    awaitCondition("probe process remained alive") {
+                        val manager = targetContext.getSystemService(ActivityManager::class.java)
+                        manager.runningAppProcesses.orEmpty().none { it.pid == probePid }
+                    }
+                )
 
-            targetContext.startService(
-                Intent(intent).setAction(MoveRecoveryProbeService.ACTION_RECOVER)
-            )
-            val result = File(directory, MoveRecoveryProbeService.RESULT_FILE)
-            val error = File(directory, MoveRecoveryProbeService.ERROR_FILE)
-            assertTrue(
-                "fresh process did not complete recovery: ${error.takeIf { it.exists() }?.readText()}",
-                awaitCondition("recovery result was not produced") {
-                    result.isFile || error.isFile
+                val store = DatabaseFileMoveLedgerStore(directory, operationId)
+                val interrupted = store.read()
+                assertNotNull("durable move ledger missing at $interruptedMember", interrupted)
+                DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
+                    val source = File(directory, "med-cabine.db" + member.suffix)
+                    val destination = File(
+                        directory,
+                        "med-cabine-rollback-$operationId.db" + member.suffix
+                    )
+                    when {
+                        index <= crashAt -> {
+                            assertFalse("source still exists for moved member $member", source.exists())
+                            assertTrue("destination missing for moved member $member", destination.isFile)
+                            assertEquals(
+                                if (index == crashAt) {
+                                    DatabaseFileMoveLedger.Status.MOVE_INTENT
+                                } else {
+                                    DatabaseFileMoveLedger.Status.MOVED
+                                },
+                                interrupted!!.entries.single { it.member == member }.status
+                            )
+                        }
+                        else -> {
+                            assertTrue("source missing for untouched member $member", source.isFile)
+                            assertFalse("unexpected destination for untouched member $member", destination.exists())
+                            assertEquals(
+                                DatabaseFileMoveLedger.Status.PENDING,
+                                interrupted!!.entries.single { it.member == member }.status
+                            )
+                        }
+                    }
                 }
-            )
-            assertTrue(
-                "fresh process recovery failed: ${error.takeIf { it.exists() }?.readText()}",
-                result.isFile && result.readText() == "COMPLETE"
-            )
 
-            val completed = store.read()
-            assertNotNull(completed)
-            assertTrue(completed!!.isComplete)
-            DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
-                assertFalse(File(directory, "med-cabine.db" + member.suffix).exists())
-                val movedFile = File(
-                    directory,
-                    "med-cabine-rollback-$operationId.db" + member.suffix
+                targetContext.startService(
+                    Intent(intent).setAction(MoveRecoveryProbeService.ACTION_RECOVER)
                 )
-                assertTrue(movedFile.isFile)
-                assertArrayEquals(
-                    byteArrayOf(index.toByte(), 41, 73, 109),
-                    movedFile.readBytes()
+                val result = File(directory, MoveRecoveryProbeService.RESULT_FILE)
+                val error = File(directory, MoveRecoveryProbeService.ERROR_FILE)
+                awaitCondition(
+                    "fresh process recovery did not finish at $interruptedMember: ${error.takeIf { it.exists() }?.readText()}"
+                ) { result.isFile || error.isFile }
+                assertTrue(
+                    "fresh process recovery failed at $interruptedMember: ${error.takeIf { it.exists() }?.readText()}",
+                    result.isFile && result.readText() == "COMPLETE"
                 )
-                assertEquals(
-                    DatabaseFileMoveLedger.Status.MOVED,
-                    completed.entries.single { it.member == member }.status
-                )
+
+                val completed = store.read()
+                assertNotNull(completed)
+                assertTrue(completed!!.isComplete)
+                DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
+                    assertFalse(File(directory, "med-cabine.db" + member.suffix).exists())
+                    val movedFile = File(
+                        directory,
+                        "med-cabine-rollback-$operationId.db" + member.suffix
+                    )
+                    assertTrue(movedFile.isFile)
+                    assertArrayEquals(
+                        byteArrayOf(index.toByte(), 41, 73, 109),
+                        movedFile.readBytes()
+                    )
+                    assertEquals(
+                        DatabaseFileMoveLedger.Status.MOVED,
+                        completed.entries.single { it.member == member }.status
+                    )
+                }
+            } finally {
+                directory.deleteRecursively()
             }
-        } finally {
-            directory.deleteRecursively()
         }
     }
 
