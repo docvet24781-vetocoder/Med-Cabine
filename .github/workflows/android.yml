@@ -286,6 +286,7 @@ jobs:
           restore_journal_store_cases = []
           database_file_move_ledger_store_cases = []
           database_file_move_process_recovery_cases = []
+          database_session_controller_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -328,6 +329,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseFileMoveProcessRecoveryTest")
                   )
+                  database_session_controller_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseSessionControllerTest")
+                  )
 
           print("Android instrumentation totals:", totals)
           print("Bundled driver lifecycle cases:", len(lifecycle_cases))
@@ -339,6 +344,7 @@ jobs:
           print("Restore journal store cases:", len(restore_journal_store_cases))
           print("Database file move ledger store cases:", len(database_file_move_ledger_store_cases))
           print("Database file move process recovery cases:", len(database_file_move_process_recovery_cases))
+          print("Database session controller cases:", len(database_session_controller_cases))
           for report in reports:
               print("Report:", report)
 
@@ -395,6 +401,16 @@ jobs:
           )
           if store_failures:
               print(f"::error::RestoreJournalStoreTest contains {store_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(database_session_controller_cases) != 4:
+              print(f"::error::Expected exactly 4 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
+              sys.exit(1)
+          session_controller_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_session_controller_cases
+          )
+          if session_controller_failures:
+              print(f"::error::DatabaseSessionControllerTest contains {session_controller_failures} failed, errored, or skipped cases.")
               sys.exit(1)
           if totals["failures"] or totals["errors"] or totals["skipped"]:
               print("::error::Instrumentation report contains failures, errors, or skipped tests.")

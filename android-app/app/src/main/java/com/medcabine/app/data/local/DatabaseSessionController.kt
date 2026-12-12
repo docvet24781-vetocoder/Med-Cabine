@@ -45,47 +45,47 @@ class DatabaseSessionController(context: Context) {
      * and drained the old gate. No database file is copied, renamed or deleted.
      */
     suspend fun reopenAfterQuiescence(): MedCabineDatabaseSession {
-    transitionMutex.lock()
-    try {
-        val previous = synchronized(lock) {
-            check(controllerState == ControllerState.ACTIVE) {
-                "Database session controller is not in the active state."
-            }
-            val current = checkNotNull(activeSession)
-            val snapshot = current.operationGate.snapshot()
-            check(snapshot.state == DatabaseOperationGate.State.QUIESCING) {
-                "Database admission must be stopped before Room can close."
-            }
-            check(snapshot.activeLeases == 0) {
-                "Database consumers must drain before Room can close."
-            }
-            controllerState = ControllerState.TRANSITIONING
-            current
-        }
-
+        transitionMutex.lock()
         try {
-            previous.database.close()
-            previous.operationGate.markClosed()
-
-            val nextGeneration = Math.addExact(previous.generation, 1L)
-            val next = openValidatedSession(nextGeneration)
-
-            synchronized(lock) {
-                activeSession = next
-                controllerState = ControllerState.ACTIVE
+            val previous = synchronized(lock) {
+                check(controllerState == ControllerState.ACTIVE) {
+                    "Database session controller is not in the active state."
+                }
+                val current = checkNotNull(activeSession)
+                val snapshot = current.operationGate.snapshot()
+                check(snapshot.state == DatabaseOperationGate.State.QUIESCING) {
+                    "Database admission must be stopped before Room can close."
+                }
+                check(snapshot.activeLeases == 0) {
+                    "Database consumers must drain before Room can close."
+                }
+                controllerState = ControllerState.TRANSITIONING
+                current
             }
-            next
-        } catch (failure: Throwable) {
-            synchronized(lock) {
-                // The previous Room close or the new open/validation may have an
-                // uncertain outcome. Never republish the old graph or resume it.
-                controllerState = ControllerState.FAILED
+
+            try {
+                previous.database.close()
+                previous.operationGate.markClosed()
+
+                val nextGeneration = Math.addExact(previous.generation, 1L)
+                val next = openValidatedSession(nextGeneration)
+
+                synchronized(lock) {
+                    activeSession = next
+                    controllerState = ControllerState.ACTIVE
+                }
+                return next
+            } catch (failure: Throwable) {
+                synchronized(lock) {
+                    // The previous Room close or the new open/validation may have an
+                    // uncertain outcome. Never republish the old graph or resume it.
+                    controllerState = ControllerState.FAILED
+                }
+                throw failure
             }
-            throw failure
+        } finally {
+            transitionMutex.unlock()
         }
-    } finally {
-        transitionMutex.unlock()
-    }
     }
 
     private fun openSession(generation: Long): MedCabineDatabaseSession {
