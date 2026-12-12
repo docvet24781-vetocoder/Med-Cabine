@@ -50,55 +50,55 @@ class DatabaseSessionControllerTest {
     @Test
     fun sameFileReopenPublishesNewGenerationAndRejectsOldSession() {
         runBlocking {
-        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
+            val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
 
-        try {
-            val first = application.databaseSessionController.currentSession()
-            val databasePath = application.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME)
-                .canonicalPath
-            val workspace = WorkspaceEntity(
-                id = "session-handoff-" + UUID.randomUUID().toString(),
-                name = "Session handoff",
-                iconKey = "wallet",
-                colorKey = "green",
-                currencyCode = "DZD",
-                createdAt = 1_800_000_000_000L,
-                updatedAt = 1_800_000_000_000L
-            )
-            first.database.workspaceDao().insert(workspace)
+            try {
+                val first = application.databaseSessionController.currentSession()
+                val databasePath = application.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME)
+                    .canonicalPath
+                val workspace = WorkspaceEntity(
+                    id = "session-handoff-" + UUID.randomUUID().toString(),
+                    name = "Session handoff",
+                    iconKey = "wallet",
+                    colorKey = "green",
+                    currencyCode = "DZD",
+                    createdAt = 1_800_000_000_000L,
+                    updatedAt = 1_800_000_000_000L
+                )
+                first.database.workspaceDao().insert(workspace)
 
-            val second = application.reopenDatabaseSession()
+                val second = application.reopenDatabaseSession()
 
-            assertEquals(first.generation + 1L, second.generation)
-            assertNotSame(first, second)
-            assertNotSame(first.database, second.database)
-            assertNotSame(first.workspaceRepository, second.workspaceRepository)
-            assertNotSame(first.catalogueRepository, second.catalogueRepository)
-            assertNotSame(first.operationRepository, second.operationRepository)
-            assertNotSame(first.dashboardRepository, second.dashboardRepository)
-            assertEquals(
-                databasePath,
-                application.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME).canonicalPath
-            )
-            assertEquals(workspace, second.database.workspaceDao().getById(workspace.id))
-            assertEquals(DatabaseOperationGate.State.CLOSED, first.operationGate.snapshot().state)
-            assertEquals(DatabaseOperationGate.State.OPEN, second.operationGate.snapshot().state)
-            assertThrows(IllegalStateException::class.java) {
-                first.operationGate.acquireOperation()
+                assertEquals(first.generation + 1L, second.generation)
+                assertNotSame(first, second)
+                assertNotSame(first.database, second.database)
+                assertNotSame(first.workspaceRepository, second.workspaceRepository)
+                assertNotSame(first.catalogueRepository, second.catalogueRepository)
+                assertNotSame(first.operationRepository, second.operationRepository)
+                assertNotSame(first.dashboardRepository, second.dashboardRepository)
+                assertEquals(
+                    databasePath,
+                    application.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME).canonicalPath
+                )
+                assertEquals(workspace, second.database.workspaceDao().getById(workspace.id))
+                assertEquals(DatabaseOperationGate.State.CLOSED, first.operationGate.snapshot().state)
+                assertEquals(DatabaseOperationGate.State.OPEN, second.operationGate.snapshot().state)
+                assertThrows(IllegalStateException::class.java) {
+                    first.operationGate.acquireOperation()
+                }
+                assertThrows(IllegalStateException::class.java) {
+                    first.operationGate.acquireObservation()
+                }
+                assertThrows(IllegalStateException::class.java) {
+                    second.operationGate.acquireOperation(expectedGeneration = first.generation)
+                }
+                assertThrows(IllegalStateException::class.java) {
+                    second.operationGate.acquireObservation(expectedGeneration = first.generation)
+                }
+            } finally {
+                scenario.close()
             }
-            assertThrows(IllegalStateException::class.java) {
-                first.operationGate.acquireObservation()
-            }
-            assertThrows(IllegalStateException::class.java) {
-                second.operationGate.acquireOperation(expectedGeneration = first.generation)
-            }
-            assertThrows(IllegalStateException::class.java) {
-                second.operationGate.acquireObservation(expectedGeneration = first.generation)
-            }
-        } finally {
-            scenario.close()
-        }
         }
     }
 
