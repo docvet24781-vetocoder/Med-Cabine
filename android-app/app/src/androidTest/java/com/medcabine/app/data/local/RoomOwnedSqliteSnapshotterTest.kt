@@ -13,9 +13,11 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,6 +93,7 @@ class RoomOwnedSqliteSnapshotterTest {
         )
         val writerEntered = CompletableDeferred<Unit>()
         val releaseWriter = CompletableDeferred<Unit>()
+        val snapshotAttemptingWriter = CompletableDeferred<Unit>()
         val snapshotWriterHeld = CompletableDeferred<java.io.File>()
         val releaseSnapshotWriter = CompletableDeferred<Unit>()
         var snapshotTask: Deferred<com.medcabine.app.data.backup.TemporaryDatabaseSnapshot>? = null
@@ -106,6 +109,7 @@ class RoomOwnedSqliteSnapshotterTest {
         try {
             writerEntered.await()
             val snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context).apply {
+                beforeWriterConnectionForTest = { snapshotAttemptingWriter.complete(Unit) }
                 afterVacuumIntoForTest = { file ->
                     snapshotWriterHeld.complete(file)
                     releaseSnapshotWriter.await()
@@ -113,9 +117,10 @@ class RoomOwnedSqliteSnapshotterTest {
             }
             snapshotTask = async(start = CoroutineStart.UNDISPATCHED) { snapshotter.createSnapshot() }
 
-            assertFalse(
+            snapshotAttemptingWriter.await()
+            assertNull(
                 "Production snapshotter must wait for the active Room writer transaction",
-                snapshotWriterHeld.isCompleted
+                withTimeoutOrNull(1_000) { snapshotWriterHeld.await() }
             )
 
             releaseWriter.complete(Unit)
