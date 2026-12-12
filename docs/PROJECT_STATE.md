@@ -464,11 +464,11 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - **Not yet verified.** Full API 26/API 35 CI and XML inspection are required. Failure injection for close/open/validation boundaries remains a follow-up gate; this candidate does not authorize live restore.
 
 
-## Room session handoff failure-injection phase — implementation pending validation (2026-12-12)
+## Room session handoff failure-injection phase — verified (2026-12-12)
 
-- Added an internal-only dependency seam for the Room opener, closer and validator. Production behavior still defaults to `MedCabineDatabaseFactory`, the real Room close operation and the existing SQLite integrity, foreign-key and schema-version checks.
-- Added three isolated instrumentation tests for uncertain close, failed reopen and failed candidate validation. Each uses a unique database name and a separate controller; no live Application session or database file set is modified.
-- Expected safety behavior is fail-closed: no stale repository graph is republished, no new generation is published on failure, and a validation-failed candidate is closed. A close exception does not falsely mark the previous gate CLOSED.
-- CI now requires exactly seven `DatabaseSessionControllerTest` cases and at least 56 instrumentation tests, including all three named failure cases.
-- **Validation pending:** run both API 26 and API 35, inspect instrumentation and JVM XML artifacts manually, and fix any compile/runtime/test failure before accepting this stage.
-- Live database file movement, rollback deletion, SAF and restore UI remain blocked.
+- Verified on feature-branch commit `e3d4eb735822c02268fa7646f7876142a4e42c3f` in PR Android quality run [#48963771974](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48963771974). Both API 26 and API 35 jobs completed successfully.
+- Downloaded and manually inspected both artifacts: API 26 and API 35 each report **73 Android instrumentation tests, 0 failures, 0 errors, 0 skipped**. `DatabaseSessionControllerTest` is exactly **7/7** on each API, including same-file persistence/generation handoff and close/open/validation failure injection. All JVM XML suites in both artifacts also have zero failures/errors/skips.
+- Failure behavior is fail-closed: uncertain close does not mark the old gate CLOSED; failed reopen publishes no new generation; failed validation closes the unpublished candidate and leaves the controller unavailable.
+- The successful same-file handoff preserves the existing database path and data, publishes a new repository graph/generation only after validation, and rejects old-generation access.
+- This proves the isolated Room session handoff and its injected failure boundaries only. It does **not** prove live database file replacement, rollback recovery, power-loss durability or restore safety.
+- Live database file movement, rollback deletion, SAF and restore UI remain blocked. PR #1 remains Draft/open/unmerged; `main` is untouched.
