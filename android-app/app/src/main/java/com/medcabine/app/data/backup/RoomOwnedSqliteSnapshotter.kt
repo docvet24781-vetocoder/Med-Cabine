@@ -29,6 +29,8 @@ class RoomOwnedSqliteSnapshotter(
     /** Test-only suspension point while the snapshot still owns Room's writer connection. */
     internal var beforeWriterConnectionForTest: suspend () -> Unit = {}
     internal var afterVacuumIntoForTest: suspend (File) -> Unit = {}
+    /** Test-only suspension point after VACUUM INTO and after releasing Room's writer lease. */
+    internal var afterWriterConnectionForTest: suspend (File) -> Unit = {}
 
     suspend fun createSnapshot(): TemporaryDatabaseSnapshot = withContext(Dispatchers.IO) {
         val databaseName = "med-cabine-snapshot-${UUID.randomUUID()}.db"
@@ -52,10 +54,14 @@ class RoomOwnedSqliteSnapshotter(
                         "VACUUM INTO unexpectedly returned a result row."
                     }
                 }
-                // Keep the writer lease held through this hook so tests can deterministically
-                // prove that concurrent Room writes cannot pass the snapshot boundary.
+                // This hook intentionally remains inside the writer lease: concurrency tests
+                // use it to prove that later Room writes cannot cross the snapshot boundary.
                 afterVacuumIntoForTest(destination)
             }
+            // Cancellation tests pause only after Room has returned the writer lease. This
+            // models cancellation between snapshot creation and validation without making
+            // database.close() wait on a deliberately suspended writer-connection callback.
+            afterWriterConnectionForTest(destination)
 
             check(destination.isFile && destination.length() > 0L) {
                 "SQLite did not produce a non-empty snapshot file."
