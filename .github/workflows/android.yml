@@ -289,6 +289,7 @@ jobs:
           restore_validator_cases = []
           restore_journal_store_cases = []
           database_file_move_ledger_store_cases = []
+          database_file_move_process_recovery_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -327,6 +328,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerStoreTest")
                   )
+                  database_file_move_process_recovery_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("DatabaseFileMoveProcessRecoveryTest")
+                  )
 
           print("Android instrumentation totals:", totals)
           print("Bundled driver lifecycle cases:", len(lifecycle_cases))
@@ -337,6 +342,7 @@ jobs:
           print("Backup restore validator cases:", len(restore_validator_cases))
           print("Restore journal store cases:", len(restore_journal_store_cases))
           print("Database file move ledger store cases:", len(database_file_move_ledger_store_cases))
+          print("Database file move process recovery cases:", len(database_file_move_process_recovery_cases))
           for report in reports:
               print("Report:", report)
 
@@ -350,8 +356,18 @@ jobs:
           if move_store_failures:
               print(f"::error::Database file move ledger store tests contain {move_store_failures} failed, errored, or skipped cases.")
               sys.exit(1)
-          if totals["tests"] < 51:
-              print(f"::error::Expected at least 51 instrumentation tests including restore and move ledger store coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+          if len(database_file_move_process_recovery_cases) != 2:
+              print(f"::error::Expected exactly 2 database file move process recovery tests; found {len(database_file_move_process_recovery_cases)}.")
+              sys.exit(1)
+          move_process_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in database_file_move_process_recovery_cases
+          )
+          if move_process_failures:
+              print(f"::error::Database file move process recovery tests contain {move_process_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if totals["tests"] < 53:
+              print(f"::error::Expected at least 53 instrumentation tests including restore, move ledger store and process recovery coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
               sys.exit(1)
           if len(lifecycle_cases) < 1:
               print("::error::BundledDriverLifecycleTest did not execute.")
