@@ -134,7 +134,7 @@ class DatabaseSessionController internal constructor(
     }
 
     private suspend fun openValidatedSession(generation: Long): MedCabineDatabaseSession {
-        val database = MedCabineDatabaseFactory.create(appContext)
+        val database = dependencies.openDatabase(appContext)
         return try {
             dependencies.validateDatabase(database)
             buildSession(generation, database)
