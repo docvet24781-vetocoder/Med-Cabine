@@ -480,3 +480,12 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - CI requires exactly eight DatabaseSessionControllerTest cases and at least 57 instrumentation tests; the new concurrency/cancellation case is checked by exact name.
 - This extends the already verified same-file handoff/failure-injection milestone. The new case is **not yet accepted** until API 26 and API 35 both pass and their Android/JVM XML artifacts are manually inspected.
 - No live database file movement, rollback cleanup, SAF or restore UI is authorized.
+
+
+## Concurrent Room handoff waiter cancellation — verified (2026-12-12)
+
+- Verified on commit `731c877de6374cdf845d4934acc2df9dd6aab14c`, PR Android quality run [#48979196912](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/48979196912).
+- API 26 and API 35 jobs both completed successfully. Downloaded and manually inspected both XML artifacts: each reports **194 tests, 0 failures, 0 errors, 0 skipped**; `DatabaseSessionControllerTest` is exactly **8/8** on each API.
+- The new `cancelledConcurrentReopenWaiterDoesNotInterruptActiveHandoff` case passed on both APIs. It proves cancellation of a queued second caller does not interrupt the first active same-file Room handoff or cause duplicate generation publication.
+- This is limited to the isolated Room session transition. It does not prove safe live database replacement, rollback cleanup, power-loss durability, SAF or restore readiness.
+- PR #1 remains Draft/open/unmerged; `main` is untouched.
