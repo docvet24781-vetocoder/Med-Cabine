@@ -16,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.io.IOException
@@ -200,10 +201,9 @@ class DatabaseSessionControllerTest {
                 validationStarted.await()
             }
 
-            val cancelledWaiter = kotlinx.coroutines.async {
+            val cancelledWaiter = async(start = CoroutineStart.UNDISPATCHED) {
                 controller.reopenAfterQuiescence()
             }
-            yield()
             cancelledWaiter.cancelAndJoin()
 
             allowValidation.complete(Unit)
