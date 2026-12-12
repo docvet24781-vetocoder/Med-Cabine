@@ -14,6 +14,7 @@ import org.junit.Assert.assertThrows
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import java.io.IOException
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -164,6 +165,97 @@ class DatabaseSessionControllerTest {
         } finally {
             scenario.close()
         }
+    }
+
+    @Test
+    fun closeFailureLeavesControllerFailClosedWithoutPublishingANewGeneration() {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val databaseName = "session-close-failure-${UUID.randomUUID()}.db"
+        val controller = DatabaseSessionController(
+            application,
+            DatabaseSessionDependencies(
+                openDatabase = { context ->
+                    MedCabineDatabaseFactory.create(context, databaseName)
+                },
+                closeDatabase = { database ->
+                    database.close()
+                    throw IOException("Injected close failure after Room close.")
+                }
+            )
+        )
+        val original = controller.currentSession()
+        runBlocking { original.operationGate.awaitQuiescence() }
+
+        assertThrows(IOException::class.java) {
+            runBlocking { controller.reopenAfterQuiescence() }
+        }
+
+        assertEquals(DatabaseOperationGate.State.QUIESCING, original.operationGate.snapshot().state)
+        assertThrows(IllegalStateException::class.java) { controller.currentSession() }
+    }
+
+    @Test
+    fun openFailureAfterClosingOldRoomLeavesControllerFailClosed() {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val databaseName = "session-open-failure-${UUID.randomUUID()}.db"
+        var openCalls = 0
+        val controller = DatabaseSessionController(
+            application,
+            DatabaseSessionDependencies(
+                openDatabase = { context ->
+                    openCalls += 1
+                    if (openCalls == 2) {
+                        throw IOException("Injected new Room open failure.")
+                    }
+                    MedCabineDatabaseFactory.create(context, databaseName)
+                }
+            )
+        )
+        val original = controller.currentSession()
+        runBlocking { original.operationGate.awaitQuiescence() }
+
+        assertThrows(IOException::class.java) {
+            runBlocking { controller.reopenAfterQuiescence() }
+        }
+
+        assertEquals(2, openCalls)
+        assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+        assertThrows(IllegalStateException::class.java) { controller.currentSession() }
+    }
+
+    @Test
+    fun validationFailureClosesUnpublishedCandidateAndLeavesControllerFailClosed() {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val databaseName = "session-validation-failure-${UUID.randomUUID()}.db"
+        var closeCalls = 0
+        var validationCalls = 0
+        val controller = DatabaseSessionController(
+            application,
+            DatabaseSessionDependencies(
+                openDatabase = { context ->
+                    MedCabineDatabaseFactory.create(context, databaseName)
+                },
+                closeDatabase = { database ->
+                    closeCalls += 1
+                    database.close()
+                },
+                validateDatabase = {
+                    validationCalls += 1
+                    throw IllegalStateException("Injected Room validation failure.")
+                }
+            )
+        )
+        val original = controller.currentSession()
+        runBlocking { original.operationGate.awaitQuiescence() }
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { controller.reopenAfterQuiescence() }
+        }
+
+        assertEquals(1, validationCalls)
+        assertEquals(2, closeCalls)
+        assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+        assertThrows(IllegalStateException::class.java) { controller.currentSession() }
     }
 
 }
