@@ -348,8 +348,8 @@ jobs:
           for report in reports:
               print("Report:", report)
 
-          if totals["tests"] < 53:
-              print(f"::error::Android instrumentation report is empty or incomplete: expected at least 53 tests, found {totals['tests']}.")
+          if totals["tests"] < 56:
+              print(f"::error::Android instrumentation report is empty or incomplete: expected at least 56 tests, found {totals['tests']}.")
               sys.exit(1)
           if len(database_file_move_ledger_store_cases) != 7:
               print(f"::error::Expected exactly 7 database file move ledger store tests; found {len(database_file_move_ledger_store_cases)}.")
@@ -372,7 +372,7 @@ jobs:
               print(f"::error::Database file move process recovery tests contain {move_process_failures} failed, errored, or skipped cases.")
               sys.exit(1)
           if totals["tests"] < 53:
-              print(f"::error::Expected at least 53 instrumentation tests including restore, move ledger store and process recovery coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
+              print(f"::error::Expected at least 56 instrumentation tests including restore, move ledger store, process recovery and session failure coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
               sys.exit(1)
           if len(lifecycle_cases) < 1:
               print("::error::BundledDriverLifecycleTest did not execute.")
@@ -402,8 +402,8 @@ jobs:
           if store_failures:
               print(f"::error::RestoreJournalStoreTest contains {store_failures} failed, errored, or skipped cases.")
               sys.exit(1)
-          if len(database_session_controller_cases) != 4:
-              print(f"::error::Expected exactly 4 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
+          if len(database_session_controller_cases) != 7:
+              print(f"::error::Expected exactly 7 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
               sys.exit(1)
           same_file_handoff_cases = [
               case for case in database_session_controller_cases
@@ -411,6 +411,19 @@ jobs:
           ]
           if len(same_file_handoff_cases) != 1:
               print(f"::error::Expected exactly one same-file Room handoff test; found {len(same_file_handoff_cases)}.")
+              sys.exit(1)
+          expected_session_failure_cases = {
+              "closeFailureLeavesControllerFailClosedWithoutPublishingANewGeneration",
+              "openFailureAfterClosingOldRoomLeavesControllerFailClosed",
+              "validationFailureClosesUnpublishedCandidateAndLeavesControllerFailClosed",
+          }
+          actual_session_failure_cases = {
+              case.attrib.get("name")
+              for case in database_session_controller_cases
+              if case.attrib.get("name") in expected_session_failure_cases
+          }
+          if actual_session_failure_cases != expected_session_failure_cases:
+              print(f"::error::Room session failure-injection coverage mismatch: {sorted(actual_session_failure_cases)}.")
               sys.exit(1)
           session_controller_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
