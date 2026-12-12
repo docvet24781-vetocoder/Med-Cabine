@@ -46,7 +46,7 @@ class DatabaseSessionController(context: Context) {
      */
     suspend fun reopenAfterQuiescence(): MedCabineDatabaseSession {
         transitionMutex.lock()
-        try {
+        return try {
             val previous = synchronized(lock) {
                 check(controllerState == ControllerState.ACTIVE) {
                     "Database session controller is not in the active state."
@@ -74,7 +74,7 @@ class DatabaseSessionController(context: Context) {
                     activeSession = next
                     controllerState = ControllerState.ACTIVE
                 }
-                return next
+                next
             } catch (failure: Throwable) {
                 synchronized(lock) {
                     // The previous Room close or the new open/validation may have an
