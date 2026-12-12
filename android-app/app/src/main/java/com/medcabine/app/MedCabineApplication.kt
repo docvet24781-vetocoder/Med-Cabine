@@ -2,8 +2,11 @@ package com.medcabine.app
 
 import android.app.Application
 import com.medcabine.app.data.local.DatabaseSessionController
+import com.medcabine.app.data.local.MedCabineDatabaseSession
 import com.medcabine.app.ui.SessionPresentationLifecycleHost
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class MedCabineApplication : Application() {
@@ -13,6 +16,7 @@ class MedCabineApplication : Application() {
     val sessionPresentationLifecycleHost: SessionPresentationLifecycleHost by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         SessionPresentationLifecycleHost()
     }
+    private val databaseSessionTransitionMutex = Mutex()
 
     /** Stop UI Flow collectors first, then wait until every database lease drains. */
     suspend fun beginDatabaseQuiescence() {
@@ -22,8 +26,23 @@ class MedCabineApplication : Application() {
         databaseSessionController.currentSession().operationGate.awaitQuiescence()
     }
 
-    /** Resume only after every lease from the aborted attempt has drained. */
-    suspend fun abortDatabaseQuiescence() {
+    /**
+     * Controlled same-file Room handoff. The new repository graph is published only
+     * after schema, integrity and foreign-key validation; the old Activity ViewModels
+     * are cleared before the Activity is recreated against the new generation.
+     */
+    suspend fun reopenDatabaseSession(): MedCabineDatabaseSession =
+        databaseSessionTransitionMutex.withLock {
+            beginDatabaseQuiescence()
+            val next = databaseSessionController.reopenAfterQuiescence()
+            withContext(Dispatchers.Main.immediate) {
+                sessionPresentationLifecycleHost.recreateForDatabaseSessionReplacement()
+            }
+            next
+        }
+
+    /** Resume only after every lease from the aborted pre-close attempt has drained. */
+    suspend fun abortDatabaseQuiescence() = databaseSessionTransitionMutex.withLock {
         val gate = databaseSessionController.currentSession().operationGate
         gate.awaitQuiescence()
         gate.resumeAfterAbortedQuiescence()

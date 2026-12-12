@@ -35,34 +35,20 @@ class MainActivity : ComponentActivity() {
             .databaseSessionController
             .currentSession()
 
-        val viewModel = ViewModelProvider(
-            this,
-            WorkspaceViewModelFactory(session.workspaceRepository)
-        )[WorkspaceViewModel::class.java]
-        val catalogueViewModel = ViewModelProvider(
-            this,
-            CatalogueViewModelFactory(session.catalogueRepository)
-        )[CatalogueViewModel::class.java]
-        val purchaseViewModel = ViewModelProvider(
-            this,
-            PurchaseViewModelFactory(session.catalogueRepository, session.operationRepository)
-        )[PurchaseViewModel::class.java]
-        val paymentViewModel = ViewModelProvider(
-            this,
-            PaymentViewModelFactory(session.operationRepository)
-        )[PaymentViewModel::class.java]
-        val operationEntryViewModel = ViewModelProvider(
-            this,
-            OperationEntryViewModelFactory(session.operationRepository)
-        )[OperationEntryViewModel::class.java]
-        val operationHistoryViewModel = ViewModelProvider(
-            this,
-            OperationHistoryViewModelFactory(session.operationRepository)
-        )[OperationHistoryViewModel::class.java]
-        val dashboardViewModel = ViewModelProvider(
-            this,
-            DashboardViewModelFactory(session.dashboardRepository)
-        )[DashboardViewModel::class.java]
+        val viewModel = ViewModelProvider(this, WorkspaceViewModelFactory(session.workspaceRepository))
+            .get("workspace-${session.generation}", WorkspaceViewModel::class.java)
+        val catalogueViewModel = ViewModelProvider(this, CatalogueViewModelFactory(session.catalogueRepository))
+            .get("catalogue-${session.generation}", CatalogueViewModel::class.java)
+        val purchaseViewModel = ViewModelProvider(this, PurchaseViewModelFactory(session.catalogueRepository, session.operationRepository))
+            .get("purchase-${session.generation}", PurchaseViewModel::class.java)
+        val paymentViewModel = ViewModelProvider(this, PaymentViewModelFactory(session.operationRepository))
+            .get("payment-${session.generation}", PaymentViewModel::class.java)
+        val operationEntryViewModel = ViewModelProvider(this, OperationEntryViewModelFactory(session.operationRepository))
+            .get("operation-entry-${session.generation}", OperationEntryViewModel::class.java)
+        val operationHistoryViewModel = ViewModelProvider(this, OperationHistoryViewModelFactory(session.operationRepository))
+            .get("operation-history-${session.generation}", OperationHistoryViewModel::class.java)
+        val dashboardViewModel = ViewModelProvider(this, DashboardViewModelFactory(session.dashboardRepository))
+            .get("dashboard-${session.generation}", DashboardViewModel::class.java)
 
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides presentationHost) {

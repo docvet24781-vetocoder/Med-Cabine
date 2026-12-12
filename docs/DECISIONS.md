@@ -387,7 +387,7 @@ This file records decisions that should not be silently changed. Add new decisio
 
 ## ADR-036 — Controlled Room session close/reopen without file replacement
 
-- **Status:** Accepted as the next isolated engineering phase. Implementation and API 26/API 35 validation are pending.
+- **Status:** Initial implementation candidate added on 2026-12-12; API 26/API 35 validation and failure-injection coverage are pending.
 - **Context:** ADR-035 now proves that the isolated per-member file-move executor recovers after actual Android process death at all five rename boundaries, and confirms that production app components run in the default process. This still does not prove that the live Room object graph can be quiesced, closed, reconstructed and safely republished. The current `DatabaseSessionController` opens one generation (currently hard-coded to generation 1) and intentionally has no close/reopen API.
 - **Scope:** Implement and test a session handoff against the **same unchanged database path**. Do not invoke `DatabaseFileMoveExecutor`, rename/copy/delete database files, perform rollback cleanup, add SAF, or expose restore UI.
 - **Required lifecycle:**
@@ -402,3 +402,11 @@ This file records decisions that should not be silently changed. Add new decisio
 - **Required tests:** successful same-file close/reopen and data persistence; all repository types rebound to the new generation; old-generation operation and observation acquisition rejected; concurrent transition serialization; repeated/idempotent requests; active operation and active Flow drain; timeout and cancellation before close; close exception; Room factory/open exception; schema/integrity/FK validation failure; no partial publication; presentation remains paused on uncertain close/reopen; no database-file inventory or byte changes during every scenario.
 - **Validation:** run the full Android quality matrix on API 26 and API 35, inspect all instrumentation and JVM XML reports manually, and verify exact case counts with zero failures/errors/skips. Add focused fault-injection tests for each transition boundary. A green Gradle result or empty XML is not acceptance.
 - **Explicit non-goals:** No live restore swap, file-move executor wiring, rollback deletion, backup/restore UI, SAF, cloud sync, or power-loss guarantee. Those require a later ADR and a separate end-to-end fault matrix.
+
+
+### ADR-036 implementation candidate — 2026-12-12
+
+- The first implementation candidate adds a coroutine-Mutex-serialized controller transition, same-name Room reopen, production-factory validation (`integrity_check`, `foreign_key_check`, `user_version=7`), monotonic generations, and fail-closed controller state.
+- Application orchestration pauses/drains the presentation lifecycle, clears old Activity ViewModels, recreates the Activity, and uses generation-qualified ViewModel keys so the new Activity cannot reuse repositories from the previous session.
+- An instrumentation test verifies same-file persistence and old-generation rejection.
+- This is a candidate, not an accepted proof. API 26/API 35 tests and XML reports must pass; close/open/validation fault injection remains mandatory before any restore integration.

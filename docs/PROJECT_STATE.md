@@ -452,3 +452,13 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - First prove close/reopen against the same unchanged database file using the production Room factory, without invoking the file mover or changing any live database path.
 - Exercise repository reads/writes, Flow collector disposal, stale-generation rejection, close failure, reopen failure, repeated calls and process/activity lifecycle boundaries on API 26/API 35.
 - Only after this isolated handoff passes may a later ADR consider connecting it to the restore executor. No live file swap, rollback cleanup, SAF or restore UI is authorized in this phase.
+
+
+### ADR-036 implementation candidate — validation pending (2026-12-12)
+
+- Added a serialized Room session replacement path on the feature branch. It refuses to proceed unless the previous generation is QUIESCING with zero active operation/observation leases.
+- It closes only the old Room instance, opens the same production database name through `MedCabineDatabaseFactory`, and validates `integrity_check`, `foreign_key_check`, and schema `user_version=7` before publishing a new immutable repository graph.
+- Session generations increase monotonically; controller transitions fail closed if close/open/validation is uncertain. No database file move/copy/delete or restore wiring is used.
+- Application orchestration pauses presentation, serializes replacement/abort, clears the old Activity ViewModelStore, recreates the Activity, and keys every new ViewModel by session generation.
+- Added an API instrumentation test for same-file persistence, new repository graph/generation, old gate closure and stale-generation rejection.
+- **Not yet verified.** Full API 26/API 35 CI and XML inspection are required. Failure injection for close/open/validation boundaries remains a follow-up gate; this candidate does not authorize live restore.

@@ -1,5 +1,6 @@
 package com.medcabine.app.ui
 
+import androidx.activity.ComponentActivity
 import androidx.annotation.MainThread
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -17,6 +18,7 @@ class SessionPresentationLifecycleHost : LifecycleOwner {
     private var activityOwner: LifecycleOwner? = null
     private var activityObserver: LifecycleEventObserver? = null
     private var pausedForQuiescence = false
+    private var resumeOnNextAttach = false
 
     override val lifecycle: Lifecycle
         get() = registry
@@ -28,6 +30,10 @@ class SessionPresentationLifecycleHost : LifecycleOwner {
             return
         }
         detachCurrent()
+        if (resumeOnNextAttach) {
+            pausedForQuiescence = false
+            resumeOnNextAttach = false
+        }
         activityOwner = owner
         val observer = LifecycleEventObserver { _, _ -> synchronize() }
         activityObserver = observer
@@ -47,6 +53,7 @@ class SessionPresentationLifecycleHost : LifecycleOwner {
     @MainThread
     fun pauseForQuiescence() {
         pausedForQuiescence = true
+        resumeOnNextAttach = false
         synchronize()
     }
 
@@ -54,7 +61,20 @@ class SessionPresentationLifecycleHost : LifecycleOwner {
     @MainThread
     fun resumeAfterAbortedQuiescence() {
         pausedForQuiescence = false
+        resumeOnNextAttach = false
         synchronize()
+    }
+
+    /**
+     * Clear the old Activity ViewModelStore before recreation. ViewModel keys also
+     * include the database generation, preventing accidental reuse of stale repos.
+     */
+    @MainThread
+    fun recreateForDatabaseSessionReplacement() {
+        resumeOnNextAttach = true
+        val activity = activityOwner as? ComponentActivity ?: return
+        activity.viewModelStore.clear()
+        activity.recreate()
     }
 
     private fun synchronize() {
