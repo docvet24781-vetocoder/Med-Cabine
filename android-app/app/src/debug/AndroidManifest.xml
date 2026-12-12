@@ -3,6 +3,6 @@
         <service
             android:name=".data.backup.MoveRecoveryProbeService"
             android:exported="false"
-            android:process="com.medcabine.app:move-recovery-probe" />
+            android:process=":move_recovery_probe" />
     </application>
 </manifest>
