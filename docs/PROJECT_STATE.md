@@ -472,3 +472,11 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - The successful same-file handoff preserves the existing database path and data, publishes a new repository graph/generation only after validation, and rejects old-generation access.
 - This proves the isolated Room session handoff and its injected failure boundaries only. It does **not** prove live database file replacement, rollback recovery, power-loss durability or restore safety.
 - Live database file movement, rollback deletion, SAF and restore UI remain blocked. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## Concurrent Room handoff cancellation — implementation pending validation (2026-12-12)
+
+- Added an instrumentation test that holds the first Room reopen at candidate validation, queues a second caller on the controller mutex, cancels that waiter, then verifies the active handoff still publishes exactly one newer generation.
+- CI requires exactly eight DatabaseSessionControllerTest cases and at least 57 instrumentation tests; the new concurrency/cancellation case is checked by exact name.
+- This extends the already verified same-file handoff/failure-injection milestone. The new case is **not yet accepted** until API 26 and API 35 both pass and their Android/JVM XML artifacts are manually inspected.
+- No live database file movement, rollback cleanup, SAF or restore UI is authorized.
