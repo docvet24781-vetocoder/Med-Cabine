@@ -24,14 +24,22 @@ class MoveRecoveryProbeService : Service() {
         }
         val directory = File(noBackupFilesDir, "move-recovery-probe-$operationId")
         when (intent.action) {
-            ACTION_MOVE_AND_CRASH -> moveAndCrash(directory, operationId)
+            ACTION_MOVE_AND_CRASH -> moveAndCrash(
+                directory,
+                operationId,
+                intent.getIntExtra(EXTRA_CRASH_AFTER_MEMBER, 0)
+            )
             ACTION_RECOVER -> recover(directory, operationId, startId)
             else -> stopSelf(startId)
         }
         return START_NOT_STICKY
     }
 
-    private fun moveAndCrash(directory: File, operationId: String) {
+    private fun moveAndCrash(
+        directory: File,
+        operationId: String,
+        crashAfterMemberOrdinal: Int
+    ) {
         try {
             if (!directory.mkdirs() && !directory.isDirectory) {
                 throw IOException("Could not create process-recovery test directory.")
@@ -50,12 +58,16 @@ class MoveRecoveryProbeService : Service() {
                 snapshot
             )
             val store = DatabaseFileMoveLedgerStore(directory, operationId)
+            var completedMemberMoves = 0
             val operations = ScopedDatabaseFileOperations(
                 directory = directory,
                 operationId = operationId,
                 faultInjector = DatabaseFileOperationFaultInjector { checkpoint ->
                     if (checkpoint == DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE) {
-                        Process.killProcess(Process.myPid())
+                        if (completedMemberMoves == crashAfterMemberOrdinal) {
+                            Process.killProcess(Process.myPid())
+                        }
+                        completedMemberMoves += 1
                     }
                 }
             )
@@ -91,6 +103,7 @@ class MoveRecoveryProbeService : Service() {
         const val ACTION_MOVE_AND_CRASH = "com.medcabine.app.test.MOVE_AND_CRASH"
         const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"
         const val EXTRA_OPERATION_ID = "operation_id"
+        const val EXTRA_CRASH_AFTER_MEMBER = "crash_after_member"
         const val PID_FILE = "probe.pid"
         const val RESULT_FILE = "recovery-result.txt"
         const val ERROR_FILE = "recovery-error.txt"
