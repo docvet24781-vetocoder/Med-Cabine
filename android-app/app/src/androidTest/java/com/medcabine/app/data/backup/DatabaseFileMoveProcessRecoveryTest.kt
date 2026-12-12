@@ -35,7 +35,15 @@ class DatabaseFileMoveProcessRecoveryTest {
 
         assertEquals(packageName, targetContext.applicationInfo.processName)
         info.activities.orEmpty().forEach { assertEquals(packageName, it.processName) }
-        info.services.orEmpty().forEach { assertEquals(packageName, it.processName) }
+        info.services.orEmpty()
+            .filterNot { it.name == MoveRecoveryProbeService::class.java.name }
+            .forEach { assertEquals(packageName, it.processName) }
+        assertEquals(
+            "$packageName:move-recovery-probe",
+            info.services.orEmpty().single {
+                it.name == MoveRecoveryProbeService::class.java.name
+            }.processName
+        )
         info.receivers.orEmpty().forEach { assertEquals(packageName, it.processName) }
         info.providers.orEmpty().forEach { assertEquals(packageName, it.processName) }
     }
