@@ -73,7 +73,7 @@ class RoomOwnedSqliteSnapshotterTest {
 
     @Test
     fun productionSnapshotterWaitsForWriterAndBlocksLaterWritesUntilSnapshotIsReleased() = runBlocking {
-        val liveName = "snapshotter-concurrent-\u0024{UUID.randomUUID()}.db".also(databaseNames::add)
+        val liveName = "snapshotter-concurrent-" + UUID.randomUUID() + ".db".also(databaseNames::add)
         val liveDatabase = MedCabineDatabaseFactory.create(context, liveName)
         val firstWorkspace = WorkspaceEntity(
             id = "snapshotter-before",
@@ -162,7 +162,7 @@ class RoomOwnedSqliteSnapshotterTest {
 
     @Test
     fun cancellationAfterVacuumIntoRemovesUnpublishedSnapshotAndSidecars() = runBlocking {
-        val liveName = "snapshotter-cancel-\u0024{UUID.randomUUID()}.db".also(databaseNames::add)
+        val liveName = "snapshotter-cancel-" + UUID.randomUUID() + ".db".also(databaseNames::add)
         val liveDatabase = MedCabineDatabaseFactory.create(context, liveName)
         val snapshotFileReady = CompletableDeferred<java.io.File>()
         val neverRelease = CompletableDeferred<Unit>()
