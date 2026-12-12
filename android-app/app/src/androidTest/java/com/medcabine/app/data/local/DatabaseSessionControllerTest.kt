@@ -12,6 +12,10 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.io.IOException
@@ -172,7 +176,7 @@ class DatabaseSessionControllerTest {
         runBlocking {
             val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
             val databaseName = "session-concurrent-reopen-${UUID.randomUUID()}.db"
-            val validationStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val validationStarted = CompletableDeferred<Unit>()
             val allowValidation = kotlinx.coroutines.CompletableDeferred<Unit>()
             val controller = DatabaseSessionController(
                 application,
@@ -189,7 +193,7 @@ class DatabaseSessionControllerTest {
             val original = controller.currentSession()
             original.operationGate.awaitQuiescence()
 
-            val activeTransition = kotlinx.coroutines.async {
+            val activeTransition = async {
                 controller.reopenAfterQuiescence()
             }
             kotlinx.coroutines.withTimeout(5_000) {
@@ -199,7 +203,7 @@ class DatabaseSessionControllerTest {
             val cancelledWaiter = kotlinx.coroutines.async {
                 controller.reopenAfterQuiescence()
             }
-            kotlinx.coroutines.yield()
+            yield()
             cancelledWaiter.cancelAndJoin()
 
             allowValidation.complete(Unit)
