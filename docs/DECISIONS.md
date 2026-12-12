@@ -441,3 +441,12 @@ This file records decisions that should not be silently changed. Add new decisio
 - The test holds the first reopen during candidate validation, queues a second caller on the transition mutex, cancels the waiting caller, then proves the active handoff publishes exactly one replacement generation; the previous gate is CLOSED and the replacement gate is OPEN.
 - This validates cancellation isolation for a queued same-file Room handoff only. It does **not** authorize live database file replacement, rollback cleanup, SAF, restore UI, or claim power-loss durability.
 - PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## ADR-039 — Cancellation during application-level Room quiescence (2026-12-12)
+
+- Status: **Implementation added; API 26/API 35 validation pending.** This is a focused application-orchestration test; no new live database operation is enabled.
+- Added `cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted`: hold an operation lease, start the Application-owned reopen, wait until presentation is paused and admission is QUIESCING, cancel the caller, and verify the old session remains published and the active lease is still held. After releasing the lease, explicit abort must reopen the same gate and resume presentation.
+- CI now requires exactly nine `DatabaseSessionControllerTest` cases, exactly one named application-quiescence cancellation case, and at least 58 Android instrumentation tests, with zero failures/errors/skips.
+- The intended contract is explicit: cancellation before Room close leaves the application paused/quiescing and requires an explicit safe abort after leases drain. It must never silently resume while a database consumer is still active.
+- **Validation pending:** full API 26/API 35 PR matrix and manual inspection of Android/JVM XML reports. Live file movement, rollback cleanup, SAF and restore UI remain blocked.
