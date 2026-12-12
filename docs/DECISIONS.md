@@ -423,3 +423,12 @@ This file records decisions that should not be silently changed. Add new decisio
 - The CI report gate requires exactly seven `DatabaseSessionControllerTest` cases, including the existing same-file handoff and all three named failure-injection cases; instrumentation minimum raised accordingly.
 - The tests deliberately use unique database filenames and isolated controller instances so they cannot interfere with the Application-owned session used by the UI tests.
 - No live file move, copy, deletion, rollback cleanup, SAF or restore integration is introduced. Passing this phase would establish only same-file Room lifecycle failure behavior; a separate recovery protocol is still required before any restore integration.
+
+
+## ADR-038 — Concurrent Room handoff waiter cancellation (2026-12-12)
+
+- Status: **Implementation added; API 26/API 35 validation pending.** This is a focused extension of ADR-036/037 and does not authorize live database replacement or restore.
+- Added an instrumentation scenario that deliberately pauses the first Room handoff during candidate validation while a second caller waits on the controller transition mutex. The waiting caller is then cancelled; the active transition must still finish and publish exactly one next generation.
+- The test verifies the old gate reaches CLOSED, the replacement gate is OPEN, and the controller exposes the one successfully published replacement. This protects against cancellation of a queued transition corrupting the active handoff or causing duplicate generation publication.
+- CI now requires exactly eight DatabaseSessionControllerTest cases and at least 57 Android instrumentation tests, including the new named concurrency/cancellation case.
+- **Validation pending:** full API 26/API 35 matrix and manual inspection of Android/JVM XML reports. No live file movement, rollback cleanup, SAF or restore UI is included.
