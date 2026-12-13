@@ -7,7 +7,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,8 +15,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
+import java.nio.file.Files
 
 @RunWith(AndroidJUnit4::class)
 class SafBackupImporterTest {
@@ -25,7 +23,7 @@ class SafBackupImporterTest {
 
     @Test
     fun importsValidArchiveAndCloseRemovesOnlyPrivateStagingFiles() = runBlocking {
-        val root = createTempDirectory("saf-import-success").toFile()
+        val root = Files.createTempDirectory("saf-import-success").toFile()
         val archive = archiveFor(byteArrayOf(1, 2, 3, 4))
         val store = TrackingInputStore(archive)
         val importer = SafBackupImporter(store, root, 7)
@@ -48,7 +46,7 @@ class SafBackupImporterTest {
 
     @Test
     fun malformedArchiveClosesInputAndDeletesPartialStagingDirectory() {
-        val root = createTempDirectory("saf-import-invalid").toFile()
+        val root = Files.createTempDirectory("saf-import-invalid").toFile()
         val store = TrackingInputStore("not-a-zip".toByteArray())
         val importer = SafBackupImporter(store, root, 7)
 
@@ -62,7 +60,7 @@ class SafBackupImporterTest {
 
     @Test
     fun unsupportedSchemaIsRejectedWithoutChangingSourceDocument() {
-        val root = createTempDirectory("saf-import-schema").toFile()
+        val root = Files.createTempDirectory("saf-import-schema").toFile()
         val store = TrackingInputStore(archiveFor(byteArrayOf(9), schemaVersion = 8))
         val importer = SafBackupImporter(store, root, 7)
 
@@ -77,7 +75,7 @@ class SafBackupImporterTest {
 
     @Test
     fun cancellationClosesInputAndRemovesPartialStagingDirectory() {
-        val root = createTempDirectory("saf-import-cancel").toFile()
+        val root = Files.createTempDirectory("saf-import-cancel").toFile()
         val store = TrackingInputStore(byteArrayOf(1, 2, 3), cancelOnRead = true)
         val importer = SafBackupImporter(store, root, 7)
 
@@ -92,7 +90,7 @@ class SafBackupImporterTest {
 
     @Test
     fun unavailableInputStreamFailsWithoutCreatingStagingFiles() {
-        val root = createTempDirectory("saf-import-unavailable").toFile()
+        val root = Files.createTempDirectory("saf-import-unavailable").toFile()
         val importer = SafBackupImporter(
             documentStore = BackupInputDocumentStore { null },
             stagingRoot = root,
