@@ -1,5 +1,7 @@
 package com.medcabine.app.data.backup
 
+import java.util.concurrent.CancellationException
+
 /**
  * Fail-closed orchestration boundary for process startup.
  *
@@ -23,6 +25,8 @@ internal object RestoreStartupRecoveryGate {
                 null
             }
             UnifiedRestoreRecoveryPlanner.decide(snapshot, evidence)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             UnifiedRestoreRecoveryDecision.preserve(
                 "Startup restore inspection could not be completed safely; preserve all database candidates. " +
