@@ -39,7 +39,7 @@ class SafBackupImporter(
                     if (!root.exists() && !root.mkdirs()) {
                         throw IOException("Could not create the private backup staging directory.")
                     }
-                    if (!root.isDirectory || root.canonicalFile != root.absoluteFile.canonicalFile) {
+                    if (!root.isDirectory || root.canonicalFile != root) {
                         throw IOException("Backup staging path is not a safe directory.")
                     }
 
