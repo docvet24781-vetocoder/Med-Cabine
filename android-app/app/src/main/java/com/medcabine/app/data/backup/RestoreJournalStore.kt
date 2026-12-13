@@ -46,7 +46,7 @@ internal interface RestoreJournalPersistence {
 class RestoreJournalStore internal constructor(
     directory: File,
     private val faultInjector: RestoreJournalFaultInjector = RestoreJournalFaultInjector.NONE
-) {
+) : RestoreJournalPersistence {
     private val directory = directory.absoluteFile
     private val journalFile = File(this.directory, JOURNAL_FILE_NAME)
     private val temporaryFile = File(this.directory, TEMPORARY_FILE_NAME)
