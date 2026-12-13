@@ -572,7 +572,7 @@ jobs:
           if store_failures:
               print(f"::error::RestoreJournalStoreTest contains {store_failures} failed, errored, or skipped cases.")
               sys.exit(1)
-          if len(database_session_controller_cases) != 11:
+          if len(database_session_controller_cases) != 12:
               print(f"::error::Expected exactly 12 DatabaseSessionControllerTest cases; found {len(database_session_controller_cases)}.")
               sys.exit(1)
           same_file_handoff_cases = [
