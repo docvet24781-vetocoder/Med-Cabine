@@ -6,8 +6,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,7 +41,7 @@ class SafBackupExporterTest {
     }
 
     @Test
-    fun archiveWriteFailureClosesStreamAndDeletesPartialDocument() = runBlocking {
+    fun archiveWriteFailureClosesStreamAndDeletesPartialDocument() {
         val store = FakeDocumentStore()
         val exporter = SafBackupExporter(store) { _, _ ->
             throw IOException("Injected archive write failure.")
@@ -57,7 +55,7 @@ class SafBackupExporterTest {
     }
 
     @Test
-    fun cancellationClosesStreamAndDeletesPartialDocument() = runBlocking {
+    fun cancellationClosesStreamAndDeletesPartialDocument() {
         val store = FakeDocumentStore()
         val exporter = SafBackupExporter(store) { _, _ ->
             throw CancellationException("Injected export cancellation.")
@@ -71,7 +69,7 @@ class SafBackupExporterTest {
     }
 
     @Test
-    fun unavailableDocumentStreamIsReportedAndNewDocumentIsDeleted() = runBlocking {
+    fun unavailableDocumentStreamIsReportedAndNewDocumentIsDeleted() {
         val store = FakeDocumentStore(openFails = true)
         val exporter = SafBackupExporter(store) { _, _ -> metadata }
 
