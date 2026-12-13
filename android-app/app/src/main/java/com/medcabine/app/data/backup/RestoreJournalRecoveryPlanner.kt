@@ -5,8 +5,8 @@ object RestoreJournalRecoveryPlanner {
     fun decide(s: RestoreRecoverySnapshot): RestoreRecoveryDecision {
         val live=s.liveDatabaseExists; val staged=s.stagedDatabaseExists; val rollback=s.rollbackDatabaseExists
         val j=s.journal
-        if(j==null) return if(!live&&!staged&&!rollback) d(RestoreRecoveryAction.NO_PENDING_RESTORE,"No journal or candidates exist.")
-        else p("Candidate files exist without a committed journal; ownership is unknown.")
+        if(j==null) return if(!staged&&!rollback) d(RestoreRecoveryAction.NO_PENDING_RESTORE,"No restore journal or orphaned restore candidates exist; the live database is the normal application database.")
+        else p("Restore candidate files exist without a committed journal; ownership is unknown.")
         return when(j.phase) {
             RestoreJournalPhase.PREPARED -> when {
                 live&&!rollback -> d(RestoreRecoveryAction.ABORT_PREPARED_RESTORE,"Original remains live; swap did not durably begin.")
