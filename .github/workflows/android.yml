@@ -94,6 +94,7 @@ jobs:
           database_file_move_ledger_codec_cases = []
           restore_move_ledger_set_cases = []
           restore_move_ledger_reconciler_cases = []
+          restore_move_ledger_coordinator_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -144,6 +145,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("RestoreMoveLedgerReconcilerTest")
                   )
+                  restore_move_ledger_coordinator_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RestoreMoveLedgerRecoveryCoordinatorTest")
+                  )
 
           print("RestoreMoveLedgerReconcilerTest cases:", len(restore_move_ledger_reconciler_cases))
           if len(restore_move_ledger_reconciler_cases) != 9:
@@ -155,6 +160,18 @@ jobs:
           )
           if restore_move_ledger_reconciler_failures:
               print(f"::error::Restore move-ledger reconciler tests contain {restore_move_ledger_reconciler_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+
+          print("RestoreMoveLedgerRecoveryCoordinatorTest cases:", len(restore_move_ledger_coordinator_cases))
+          if len(restore_move_ledger_coordinator_cases) != 8:
+              print(f"::error::Expected exactly 8 durable restore move-ledger coordinator tests; found {len(restore_move_ledger_coordinator_cases)}.")
+              sys.exit(1)
+          restore_move_ledger_coordinator_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in restore_move_ledger_coordinator_cases
+          )
+          if restore_move_ledger_coordinator_failures:
+              print(f"::error::Restore move-ledger coordinator tests contain {restore_move_ledger_coordinator_failures} failed, errored, or skipped cases.")
               sys.exit(1)
 
           codec_failures = sum(
