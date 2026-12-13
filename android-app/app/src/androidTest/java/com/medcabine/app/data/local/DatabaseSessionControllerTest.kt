@@ -352,4 +352,63 @@ class DatabaseSessionControllerTest {
         assertThrows(IllegalStateException::class.java) { controller.currentSession() }
     }
 
+
+    @Test
+    fun replacementCallbackRunsOnlyAfterRoomCloseAndConfirmedRollbackReopensValidatedOriginal() {
+        runBlocking {
+            val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+            val databaseName = "session-confirmed-rollback-${UUID.randomUUID()}.db"
+            val controller = DatabaseSessionController(
+                application,
+                DatabaseSessionDependencies(
+                    openDatabase = { context -> MedCabineDatabaseFactory.create(context, databaseName) }
+                )
+            )
+            val original = controller.currentSession()
+            original.operationGate.beginQuiescence()
+            original.operationGate.awaitQuiescence()
+
+            val result = controller.replaceAfterQuiescence { previous ->
+                assertSame(original, previous)
+                assertEquals(false, previous.database.isOpen)
+                DatabaseReplacementOutcome.RolledBack("Injected restore validation failure; original files restored.")
+            }
+
+            assertTrue(result.outcome is DatabaseReplacementOutcome.RolledBack)
+            assertEquals(original.generation + 1L, result.session.generation)
+            assertNotSame(original, result.session)
+            assertTrue(result.session.database.isOpen)
+            assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+            assertEquals(DatabaseOperationGate.State.OPEN, result.session.operationGate.snapshot().state)
+            assertSame(result.session, controller.currentSession())
+        }
+    }
+
+    @Test
+    fun uncertainFileReplacementFailureLeavesControllerFailClosed() {
+        runBlocking {
+            val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+            val databaseName = "session-uncertain-replacement-${UUID.randomUUID()}.db"
+            val controller = DatabaseSessionController(
+                application,
+                DatabaseSessionDependencies(
+                    openDatabase = { context -> MedCabineDatabaseFactory.create(context, databaseName) }
+                )
+            )
+            val original = controller.currentSession()
+            original.operationGate.beginQuiescence()
+            original.operationGate.awaitQuiescence()
+
+            assertThrows(IOException::class.java) {
+                runBlocking {
+                    controller.replaceAfterQuiescence {
+                        throw IOException("Injected uncertain file transaction outcome.")
+                    }
+                }
+            }
+            assertThrows(IllegalStateException::class.java) { controller.currentSession() }
+            assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+        }
+    }
+
 }
