@@ -1,0 +1,185 @@
+package com.medcabine.app.data.backup
+
+import android.content.Context
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Android filesystem adapter for the pure startup recovery gate.
+ *
+ * This adapter is intentionally read-only with respect to database candidates. It
+ * inventories the live/staged/rollback SQLite file sets and, for rollback phases,
+ * delegates durable ledger reconciliation to the coordinator. It must run before
+ * DatabaseSessionController.currentSession() is called.
+ */
+internal class AndroidRestoreStartupInspector(
+    private val databaseDirectory: File
+) {
+    suspend fun inspect(): UnifiedRestoreRecoveryDecision = withContext(Dispatchers.IO) {
+        try {
+            inspectOnIoDispatcher()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            UnifiedRestoreRecoveryDecision.preserve(
+                "Startup restore inspection failed safely; database candidates were not changed. " +
+                    (failure.message?.takeIf(String::isNotBlank) ?: failure.javaClass.simpleName)
+            )
+        }
+    }
+
+    private fun inspectOnIoDispatcher(): UnifiedRestoreRecoveryDecision {
+        if (!databaseDirectory.isDirectory || java.nio.file.Files.isSymbolicLink(databaseDirectory.toPath())) {
+            throw IOException("The private database directory is missing or unsafe.")
+        }
+
+        val journalStore = RestoreJournalStore(databaseDirectory)
+        val journal = journalStore.read()
+        if (File(databaseDirectory, RestoreJournalStore.TEMPORARY_FILE_NAME).exists()) {
+            throw IOException("An uncommitted restore journal temporary file requires manual review.")
+        }
+
+        if (journal == null) {
+            val candidates = databaseDirectory.listFiles().orEmpty().filter { file ->
+                file.name.startsWith(STAGED_PREFIX) ||
+                    file.name.startsWith(ROLLBACK_PREFIX) ||
+                    file.name.startsWith(LEDGER_PREFIX)
+            }
+            if (candidates.isNotEmpty()) {
+                // The legacy snapshot carries candidate-presence flags; the gate will
+                // route this to PRESERVE_FILES_AND_REQUIRE_REVIEW without opening Room.
+                val hasStaged = candidates.any { it.name.startsWith(STAGED_PREFIX) }
+                val hasRollback = candidates.any { it.name.startsWith(ROLLBACK_PREFIX) } ||
+                    candidates.any { it.name.startsWith(LEDGER_PREFIX) }
+                return RestoreStartupRecoveryGate.inspect(
+                    readSnapshot = {
+                        val live = inspectSet(LIVE_DATABASE_NAME)
+                        RestoreRecoverySnapshot(
+                            journal = null,
+                            liveDatabaseExists = mainFileExists(live),
+                            stagedDatabaseExists = hasStaged,
+                            rollbackDatabaseExists = hasRollback
+                        )
+                    },
+                    reconcileRollback = { error("No journal exists; rollback reconciliation is forbidden.") }
+                )
+            }
+        }
+
+        val live = inspectSet(LIVE_DATABASE_NAME)
+        val stagedName = journal?.stagedDatabaseName ?: DEFAULT_STAGED_NAME
+        val rollbackName = journal?.rollbackDatabaseName ?: DEFAULT_ROLLBACK_NAME
+        val staged = inspectSet(stagedName)
+        val rollback = inspectSet(rollbackName)
+
+        if (journal == null) {
+            return RestoreStartupRecoveryGate.inspect(
+                readSnapshot = {
+                    RestoreRecoverySnapshot(
+                        journal = null,
+                        liveDatabaseExists = mainFileExists(live),
+                        stagedDatabaseExists = mainFileExists(staged),
+                        rollbackDatabaseExists = mainFileExists(rollback)
+                    )
+                },
+                reconcileRollback = { error("No journal exists; rollback reconciliation is forbidden.") }
+            )
+        }
+
+        rejectUnexpectedRestoreArtifacts(journal)
+        return RestoreStartupRecoveryGate.inspect(
+            readSnapshot = {
+                RestoreRecoverySnapshot(
+                    journal = journal,
+                    liveDatabaseExists = mainFileExists(live),
+                    stagedDatabaseExists = mainFileExists(staged),
+                    rollbackDatabaseExists = mainFileExists(rollback)
+                )
+            },
+            reconcileRollback = { record ->
+                val stores = mapOf(
+                    RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to DatabaseFileMoveLedgerStore(
+                        databaseDirectory, record.originalMoveOperationId
+                    ),
+                    RestoreMoveLeg.STAGED_TO_LIVE to DatabaseFileMoveLedgerStore(
+                        databaseDirectory, record.installMoveOperationId
+                    ),
+                    RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to DatabaseFileMoveLedgerStore(
+                        databaseDirectory, record.failedInstallMoveOperationId
+                    ),
+                    RestoreMoveLeg.ROLLBACK_TO_LIVE to DatabaseFileMoveLedgerStore(
+                        databaseDirectory, record.rollbackMoveOperationId
+                    )
+                )
+                val inventories = mapOf(
+                    RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to RestoreMoveLedgerReconciler.Endpoints(live, rollback),
+                    RestoreMoveLeg.STAGED_TO_LIVE to RestoreMoveLedgerReconciler.Endpoints(staged, live),
+                    RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to RestoreMoveLedgerReconciler.Endpoints(live, staged),
+                    RestoreMoveLeg.ROLLBACK_TO_LIVE to RestoreMoveLedgerReconciler.Endpoints(rollback, live)
+                )
+                RestoreMoveLedgerRecoveryCoordinator.reconcileAndPersist(record, stores, inventories)
+            }
+        )
+    }
+
+    private fun inspectSet(databaseName: String): DatabaseFileSet.Snapshot {
+        val snapshot = DatabaseFileSet.inDirectory(databaseDirectory, databaseName).inspect()
+        if (!snapshot.isSafe) throw IOException("Database file set '$databaseName' contains an unsafe filesystem member.")
+        val main = snapshot.entries.single { it.member == DatabaseFileSet.Member.DATABASE }
+        if (main.presence != DatabaseFileSet.Presence.REGULAR_FILE && !snapshot.isEmpty) {
+            throw IOException("Database file set '$databaseName' contains sidecars without its main database.")
+        }
+        return snapshot
+    }
+
+    private fun mainFileExists(snapshot: DatabaseFileSet.Snapshot): Boolean =
+        snapshot.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.presence ==
+            DatabaseFileSet.Presence.REGULAR_FILE
+
+    private fun rejectUnexpectedRestoreArtifacts(journal: RestoreJournalRecord) {
+        val expectedLedgerNames = setOf(
+            DatabaseFileMoveLedgerStore.fileName(journal.originalMoveOperationId),
+            DatabaseFileMoveLedgerStore.fileName(journal.installMoveOperationId),
+            DatabaseFileMoveLedgerStore.fileName(journal.failedInstallMoveOperationId),
+            DatabaseFileMoveLedgerStore.fileName(journal.rollbackMoveOperationId)
+        )
+        val artifacts = databaseDirectory.listFiles().orEmpty()
+        for (file in artifacts) {
+            if (file.name.startsWith(STAGED_PREFIX) && !belongsTo(file.name, journal.stagedDatabaseName)) {
+                throw IOException("An unrelated staged restore candidate exists.")
+            }
+            if (file.name.startsWith(ROLLBACK_PREFIX) && !belongsTo(file.name, journal.rollbackDatabaseName)) {
+                throw IOException("An unrelated rollback candidate exists.")
+            }
+            if (file.name.startsWith(LEDGER_PREFIX)) {
+                if (file.name.endsWith(".tmp") || file.name !in expectedLedgerNames) {
+                    throw IOException("An unexpected or incomplete move-ledger artifact exists.")
+                }
+            }
+        }
+    }
+
+    private fun belongsTo(fileName: String, databaseName: String): Boolean =
+        fileName == databaseName || DatabaseFileSet.Member.entries.any {
+            fileName == databaseName + it.suffix
+        }
+
+    companion object {
+        private const val LIVE_DATABASE_NAME = "med-cabine.db"
+        private const val STAGED_PREFIX = "med-cabine-restore-"
+        private const val ROLLBACK_PREFIX = "med-cabine-rollback-"
+        private const val LEDGER_PREFIX = "database-move-"
+        private const val DEFAULT_STAGED_NAME = "med-cabine-restore-no-journal.db"
+        private const val DEFAULT_ROLLBACK_NAME = "med-cabine-rollback-no-journal.db"
+
+        fun from(context: Context): AndroidRestoreStartupInspector {
+            val databaseFile = context.getDatabasePath(LIVE_DATABASE_NAME)
+            val directory = databaseFile.parentFile
+                ?: throw IllegalStateException("Application database path has no parent directory.")
+            return AndroidRestoreStartupInspector(directory)
+        }
+    }
+}
