@@ -16,6 +16,12 @@ class RestoreJournalRecoveryPlannerTest {
  @Test fun movedWithoutRollbackPreserves(){assertEquals(RestoreRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,a(RestoreJournalPhase.ORIGINAL_MOVED,s=true))}
  @Test fun installedNeedsValidation(){assertEquals(RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE,a(RestoreJournalPhase.RESTORE_INSTALLED,l=true,r=true))}
  @Test fun installedMissingLiveRestoresOriginal(){assertEquals(RestoreRecoveryAction.RESTORE_ORIGINAL_DATABASE,a(RestoreJournalPhase.RESTORE_INSTALLED,r=true))}
+ @Test fun rollbackStartedPreservesCandidatesUntilMoveLedgersAreReconciled(){
+  assertEquals(RestoreRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,a(RestoreJournalPhase.ROLLBACK_STARTED,l=true,r=true))
+ }
+ @Test fun failedInstallStagedPreservesCandidatesUntilMoveLedgersAreReconciled(){
+  assertEquals(RestoreRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,a(RestoreJournalPhase.FAILED_INSTALL_STAGED,l=false,s=true,r=true))
+ }
  @Test fun committedWithLiveFinalizes(){assertEquals(RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE,a(RestoreJournalPhase.COMMITTED,l=true,r=true))}
  @Test fun committedAfterRollbackCleanupFinalizes(){assertEquals(RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE,a(RestoreJournalPhase.COMMITTED,l=true))}
  @Test fun committedWithoutLivePreserves(){assertEquals(RestoreRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,a(RestoreJournalPhase.COMMITTED,r=true))}
