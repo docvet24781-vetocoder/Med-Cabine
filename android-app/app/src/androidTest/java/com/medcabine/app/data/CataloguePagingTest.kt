@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import com.medcabine.app.data.readRows
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,6 +85,51 @@ class CataloguePagingTest {
         val withArchived = loadFirstPage(WORKSPACE_ID, "respiratory", true)
         assertEquals(setOf("active-match", "archived-match"), withArchived.map { it.id }.toSet())
         assertTrue(withArchived.none { it.id == "foreign-match" })
+    }
+
+    @Test
+    fun catalogueQueryPlanUsesWorkspaceIndexesAndRevealsCaseInsensitiveSortCost() = runBlocking {
+        val details = database.readRows(
+            """
+            EXPLAIN QUERY PLAN
+            SELECT p.* FROM products AS p
+            WHERE p.workspaceId = ?
+              AND (? = 1 OR p.isArchived = 0)
+              AND (
+                ? = ''
+                OR instr(lower(p.name), lower(?)) > 0
+                OR instr(lower(COALESCE(p.internalCode, '')), lower(?)) > 0
+                OR EXISTS (
+                    SELECT 1 FROM product_codes AS pc
+                    WHERE pc.workspaceId = p.workspaceId
+                      AND pc.productId = p.id
+                      AND instr(lower(pc.value), lower(?)) > 0
+                )
+              )
+            ORDER BY p.isArchived ASC, p.name COLLATE NOCASE ASC, p.id ASC
+            """.trimIndent(),
+            bind = {
+                it.bindText(1, WORKSPACE_ID)
+                it.bindLong(2, 0L)
+                it.bindText(3, "resp")
+                it.bindText(4, "resp")
+                it.bindText(5, "resp")
+                it.bindText(6, "resp")
+            }
+        ) { it.getText(3) }
+
+        assertTrue(
+            "Catalogue must constrain the scan to the active workspace: $details",
+            details.any { it.contains("SEARCH p USING INDEX index_products_workspaceId_isArchived_name") }
+        )
+        assertTrue(
+            "Barcode matching must use the workspace/product lookup index: $details",
+            details.any { it.contains("SEARCH pc USING INDEX index_product_codes_workspaceId_productId") }
+        )
+        assertTrue(
+            "Audit should explicitly detect the NOCASE sort requiring a temporary B-tree: $details",
+            details.any { it.contains("USE TEMP B-TREE") }
+        )
     }
 
     private suspend fun loadFirstPage(workspaceId: String, query: String, includeArchived: Boolean): List<ProductEntity> {
