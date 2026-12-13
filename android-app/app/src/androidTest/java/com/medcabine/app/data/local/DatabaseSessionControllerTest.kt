@@ -472,4 +472,59 @@ class DatabaseSessionControllerTest {
         }
     }
 
+    @Test
+    fun cancellationDuringDurableFileReplacementFinishesCallbackButNeverPublishesSession() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val databaseName = "session-cancel-during-file-replacement-${UUID.randomUUID()}.db"
+        val openedDatabases = mutableListOf<MedCabineDatabase>()
+        val callbackStarted = CompletableDeferred<Unit>()
+        val allowCallbackToFinish = CompletableDeferred<Unit>()
+        val callbackCompletions = AtomicInteger(0)
+        val controller = DatabaseSessionController(
+            application,
+            DatabaseSessionDependencies(
+                openDatabase = { context ->
+                    MedCabineDatabaseFactory.create(context, databaseName).also(openedDatabases::add)
+                },
+                validateDatabase = { database ->
+                    if (database !== openedDatabases.first()) {
+                        // Cancellation is already pending when candidate validation begins.
+                        database.useReaderConnection { }
+                    }
+                }
+            )
+        )
+        val original = controller.currentSession()
+        original.operationGate.awaitQuiescence()
+
+        val transition = async(start = CoroutineStart.UNDISPATCHED) {
+            controller.replaceAfterQuiescence {
+                callbackStarted.complete(Unit)
+                allowCallbackToFinish.await()
+                callbackCompletions.incrementAndGet()
+                DatabaseReplacementOutcome.Installed
+            }
+        }
+
+        try {
+            withTimeout(5_000) { callbackStarted.await() }
+            assertEquals(false, original.database.isOpen)
+
+            // The filesystem transaction is deliberately non-cancellable once Room is closed.
+            transition.cancel()
+            allowCallbackToFinish.complete(Unit)
+            transition.cancelAndJoin()
+
+            assertEquals(1, callbackCompletions.get())
+            assertEquals(2, openedDatabases.size)
+            assertEquals(false, openedDatabases[1].isOpen)
+            assertThrows(IllegalStateException::class.java) { controller.currentSession() }
+            assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+        } finally {
+            allowCallbackToFinish.complete(Unit)
+            transition.cancelAndJoin()
+            openedDatabases.filter { it.isOpen }.forEach { it.close() }
+        }
+    }
+
 }
