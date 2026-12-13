@@ -209,6 +209,81 @@ class RestoreMoveLedgerReconcilerTest {
         }
     }
 
+    @Test
+    fun rollbackReconcilesOnlyLatestMoveLegAfterEarlierEndpointsAreReused() {
+        val rollbackJournal = journal.copy(phase = RestoreJournalPhase.ROLLBACK_STARTED)
+        val original = newLedger(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
+            DatabaseFileMoveLedger.Status.MOVED
+        )
+        val install = newLedger(
+            RestoreMoveLeg.STAGED_TO_LIVE,
+            DatabaseFileMoveLedger.Status.MOVED
+        )
+        val failedInstall = newLedger(
+            RestoreMoveLeg.FAILED_INSTALL_TO_STAGING,
+            DatabaseFileMoveLedger.Status.MOVED
+        )
+        val rollback = newLedger(
+            RestoreMoveLeg.ROLLBACK_TO_LIVE,
+            DatabaseFileMoveLedger.Status.MOVE_INTENT
+        )
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
+                liveName(), journal.rollbackDatabaseName, true, false
+            ),
+            RestoreMoveLeg.STAGED_TO_LIVE to endpoint(
+                journal.stagedDatabaseName, liveName(), true, true
+            ),
+            RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to endpoint(
+                liveName(), journal.stagedDatabaseName, true, true
+            ),
+            RestoreMoveLeg.ROLLBACK_TO_LIVE to endpoint(
+                journal.rollbackDatabaseName, liveName(), false, true
+            )
+        )
+
+        val result = RestoreMoveLedgerReconciler.reconcile(
+            rollbackJournal,
+            listOf(original, install, failedInstall, rollback),
+            inventory
+        )
+
+        assertEquals(original, result.getValue(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK))
+        assertEquals(install, result.getValue(RestoreMoveLeg.STAGED_TO_LIVE))
+        assertEquals(failedInstall, result.getValue(RestoreMoveLeg.FAILED_INSTALL_TO_STAGING))
+        assertEquals(
+            DatabaseFileMoveLedger.Status.MOVED,
+            result.getValue(RestoreMoveLeg.ROLLBACK_TO_LIVE).entries
+                .single { it.member == DatabaseFileSet.Member.DATABASE }.status
+        )
+    }
+
+    @Test
+    fun rejectsUnresolvedIntentInHistoricalLegAfterSuccessorHasStarted() {
+        val rollbackJournal = journal.copy(phase = RestoreJournalPhase.ROLLBACK_STARTED)
+        val original = newLedger(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
+            DatabaseFileMoveLedger.Status.MOVED
+        )
+        val install = newLedger(
+            RestoreMoveLeg.STAGED_TO_LIVE,
+            DatabaseFileMoveLedger.Status.MOVE_INTENT
+        )
+        val failedInstall = newLedger(
+            RestoreMoveLeg.FAILED_INSTALL_TO_STAGING,
+            DatabaseFileMoveLedger.Status.MOVED
+        )
+
+        assertThrows(IOException::class.java) {
+            RestoreMoveLedgerReconciler.reconcile(
+                rollbackJournal,
+                listOf(original, install, failedInstall),
+                inventories()
+            )
+        }
+    }
+
     private fun newLedger(
         leg: RestoreMoveLeg,
         databaseStatus: DatabaseFileMoveLedger.Status
