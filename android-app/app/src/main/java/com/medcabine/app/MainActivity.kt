@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
                     MedCabineTheme {
                         StartupStatusScreen(
                             title = "Démarrage sécurisé interrompu",
-                            message = "La récupération d'une sauvegarde nécessite une vérification. Aucune base de données n'a été ouverte et aucun fichier n'a été supprimé ou déplacé.\n\n$reason"
+                            message = "Le démarrage est bloqué car la récupération n'a pas atteint un état sûr. Les fichiers restants sont préservés; une étape de récupération durable peut déjà avoir été exécutée. Ne supprimez aucun fichier.\n\n$reason"
                         )
                     }
                 }
