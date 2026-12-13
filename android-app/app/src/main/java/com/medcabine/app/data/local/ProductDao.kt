@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.paging.PagingSource
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -24,7 +25,7 @@ abstract class ProductDao {
                   AND instr(lower(pc.value), lower(:query)) > 0
             )
           )
-        ORDER BY p.isArchived ASC, p.name COLLATE NOCASE ASC
+        ORDER BY p.isArchived ASC, p.name COLLATE NOCASE ASC, p.id ASC
         LIMIT :limit
     """)
     abstract fun observeCatalogue(
@@ -33,6 +34,25 @@ abstract class ProductDao {
         includeArchived: Boolean,
         limit: Int = 200
     ): Flow<List<ProductEntity>>
+
+    @Query("""
+        SELECT p.* FROM products AS p
+        WHERE p.workspaceId = :workspaceId
+          AND (:includeArchived = 1 OR p.isArchived = 0)
+          AND (
+            :query = ''
+            OR instr(lower(p.name), lower(:query)) > 0
+            OR instr(lower(COALESCE(p.internalCode, '')), lower(:query)) > 0
+            OR EXISTS (
+                SELECT 1 FROM product_codes AS pc
+                WHERE pc.workspaceId = p.workspaceId
+                  AND pc.productId = p.id
+                  AND instr(lower(pc.value), lower(:query)) > 0
+            )
+          )
+        ORDER BY p.isArchived ASC, p.name COLLATE NOCASE ASC, p.id ASC
+    """)
+    abstract fun pagingCatalogue(workspaceId: String, query: String, includeArchived: Boolean): PagingSource<Int, ProductEntity>
 
     @Query("""
         SELECT * FROM products
@@ -68,6 +88,9 @@ abstract class ProductDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProduct(product: ProductEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertProducts(products: List<ProductEntity>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPriceHistory(history: PriceHistoryEntity)

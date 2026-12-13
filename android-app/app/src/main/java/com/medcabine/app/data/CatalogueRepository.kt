@@ -6,6 +6,9 @@ import com.medcabine.app.data.local.ProductCodeEntity
 import com.medcabine.app.data.local.ProductCodeDao
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.ProductEntity
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -27,6 +30,30 @@ class CatalogueRepository(
     }
 
     fun observeProducts(workspaceId: String): Flow<List<ProductEntity>> = observeCatalogue(workspaceId)
+
+    fun pagedCatalogue(
+        workspaceId: String,
+        query: String = "",
+        includeArchived: Boolean = false
+    ): Flow<PagingData<ProductEntity>> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        val normalizedQuery = query.trim().take(MAX_QUERY_LENGTH)
+        return Pager(
+            config = PagingConfig(
+                pageSize = CATALOGUE_PAGE_SIZE,
+                initialLoadSize = CATALOGUE_PAGE_SIZE,
+                prefetchDistance = CATALOGUE_PREFETCH_DISTANCE,
+                enablePlaceholders = false,
+                maxSize = CATALOGUE_MAX_IN_MEMORY_ITEMS
+            ),
+            pagingSourceFactory = {
+                GatedPagingSource(
+                    upstream = productDao.pagingCatalogue(workspaceId, normalizedQuery, includeArchived),
+                    gate = operationGate
+                )
+            }
+        ).flow
+    }
 
     suspend fun findByCode(workspaceId: String, rawCode: String): ProductCodeLookup? =
         operationGate.withOperation {
@@ -152,6 +179,9 @@ class CatalogueRepository(
     private companion object {
         const val DEFAULT_PAGE_SIZE = 200
         const val MAX_PAGE_SIZE = 500
+        const val CATALOGUE_PAGE_SIZE = 50
+        const val CATALOGUE_PREFETCH_DISTANCE = 15
+        const val CATALOGUE_MAX_IN_MEMORY_ITEMS = 200
         const val MAX_QUERY_LENGTH = 100
         const val MAX_UNIT_LENGTH = 30
         const val DEFAULT_HISTORY_LIMIT = 100

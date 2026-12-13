@@ -7,6 +7,7 @@ import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.ProductCodeInput
 import com.medcabine.app.data.ProductCodeLookup
 import com.medcabine.app.data.local.ProductEntity
+import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -20,6 +21,9 @@ class CatalogueViewModel(private val repository: CatalogueRepository) : ViewMode
 
     fun observeProducts(workspaceId: String): Flow<List<ProductEntity>> =
         repository.observeProducts(workspaceId)
+
+    fun pagedCatalogue(workspaceId: String, query: String, includeArchived: Boolean): Flow<PagingData<ProductEntity>> =
+        repository.pagedCatalogue(workspaceId, query, includeArchived)
 
     fun lookupCode(workspaceId: String, rawCode: String, onResult: (Result<ProductCodeLookup?>) -> Unit) {
         viewModelScope.launch {
