@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.medcabine.app.data.backup.BackupArchiveService
 import com.medcabine.app.data.backup.BackupArchiveWriter
+import com.medcabine.app.data.backup.BackupRestoreValidator
 import com.medcabine.app.data.backup.ContentResolverBackupDocumentStore
 import com.medcabine.app.data.backup.RoomOwnedSqliteSnapshotter
 import com.medcabine.app.data.backup.SafBackupExporter
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
                     val session = app.databaseSessionController.currentSession()
                     val archiveService = BackupArchiveService(
                         snapshotter = RoomOwnedSqliteSnapshotter(session.database, applicationContext),
-                        schemaVersion = 7,
+                        schemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
                         appVersion = BuildConfig.VERSION_NAME
                     )
                     val exporter = SafBackupExporter(
@@ -102,15 +103,15 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLifecycleOwner provides presentationHost) {
                 MedCabineTheme {
                     MedCabineApp(
-                    viewModel = viewModel,
-                    catalogueViewModel = catalogueViewModel,
-                    purchaseViewModel = purchaseViewModel,
-                    paymentViewModel = paymentViewModel,
-                    operationEntryViewModel = operationEntryViewModel,
-                    operationHistoryViewModel = operationHistoryViewModel,
-                    dashboardViewModel = dashboardViewModel,
-                    onCreateBackup = { requestBackupDocument() },
-                    backupStatus = backupStatus.value
+                        viewModel = viewModel,
+                        catalogueViewModel = catalogueViewModel,
+                        purchaseViewModel = purchaseViewModel,
+                        paymentViewModel = paymentViewModel,
+                        operationEntryViewModel = operationEntryViewModel,
+                        operationHistoryViewModel = operationHistoryViewModel,
+                        dashboardViewModel = dashboardViewModel,
+                        onCreateBackup = { requestBackupDocument() },
+                        backupStatus = backupStatus.value
                     )
                 }
             }
