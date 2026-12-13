@@ -1,9 +1,7 @@
 package com.medcabine.app.data
 
 import androidx.room.Room
-import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
@@ -12,6 +10,7 @@ import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.PurchaseLineEntity
+import com.medcabine.app.data.local.TransferEntity
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -104,39 +103,51 @@ class WorkspaceRelationalIntegrityTest {
         database.operationDao().insert(operation("transfer-source-a", WORKSPACE_A, "TRANSFER_OUT"))
         database.operationDao().insert(operation("transfer-destination-b", WORKSPACE_B, "TRANSFER_IN"))
 
-        database.useWriterConnection { connection ->
-            connection.execSQL("""
-                INSERT INTO workspace_transfers
-                    (id, sourceWorkspaceId, destinationWorkspaceId, sourceOperationId,
-                     destinationOperationId, amountMinor, occurredAt, createdAt, note)
-                VALUES ('valid-transfer', '$WORKSPACE_A', '$WORKSPACE_B',
-                        'transfer-source-a', 'transfer-destination-b', 500, $NOW, $NOW, NULL)
-            """.trimIndent())
-        }
+        database.operationDao().insertTransfer(
+            TransferEntity(
+                id = "valid-transfer",
+                sourceWorkspaceId = WORKSPACE_A,
+                destinationWorkspaceId = WORKSPACE_B,
+                sourceOperationId = "transfer-source-a",
+                destinationOperationId = "transfer-destination-b",
+                amountMinor = 500L,
+                occurredAt = NOW,
+                createdAt = NOW,
+                note = null
+            )
+        )
 
         val invalidSource = runCatching {
-            database.useWriterConnection { connection ->
-                connection.execSQL("""
-                    INSERT INTO workspace_transfers
-                        (id, sourceWorkspaceId, destinationWorkspaceId, sourceOperationId,
-                         destinationOperationId, amountMinor, occurredAt, createdAt, note)
-                    VALUES ('invalid-source-transfer', '$WORKSPACE_B', '$WORKSPACE_A',
-                            'transfer-source-a', 'transfer-destination-b', 500, $NOW, $NOW, NULL)
-                """.trimIndent())
-            }
+            database.operationDao().insertTransfer(
+                TransferEntity(
+                    id = "invalid-source-transfer",
+                    sourceWorkspaceId = WORKSPACE_B,
+                    destinationWorkspaceId = WORKSPACE_A,
+                    sourceOperationId = "transfer-source-a",
+                    destinationOperationId = "transfer-destination-b",
+                    amountMinor = 500L,
+                    occurredAt = NOW,
+                    createdAt = NOW,
+                    note = null
+                )
+            )
         }.exceptionOrNull()
         assertNotNull("Source operation must belong to source workspace", invalidSource)
 
         val invalidDestination = runCatching {
-            database.useWriterConnection { connection ->
-                connection.execSQL("""
-                    INSERT INTO workspace_transfers
-                        (id, sourceWorkspaceId, destinationWorkspaceId, sourceOperationId,
-                         destinationOperationId, amountMinor, occurredAt, createdAt, note)
-                    VALUES ('invalid-destination-transfer', '$WORKSPACE_A', '$WORKSPACE_A',
-                            'transfer-source-a', 'transfer-destination-b', 500, $NOW, $NOW, NULL)
-                """.trimIndent())
-            }
+            database.operationDao().insertTransfer(
+                TransferEntity(
+                    id = "invalid-destination-transfer",
+                    sourceWorkspaceId = WORKSPACE_A,
+                    destinationWorkspaceId = WORKSPACE_A,
+                    sourceOperationId = "transfer-source-a",
+                    destinationOperationId = "transfer-destination-b",
+                    amountMinor = 500L,
+                    occurredAt = NOW,
+                    createdAt = NOW,
+                    note = null
+                )
+            )
         }.exceptionOrNull()
         assertNotNull("Destination operation must belong to destination workspace", invalidDestination)
 
