@@ -16,6 +16,8 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -85,6 +87,55 @@ class BackupArchiveServiceTest {
         }
     }
 
+    @Test
+    fun failedArchiveWriteDeletesTemporarySnapshotAndKeepsCallerStreamOpen() = runBlocking {
+        val liveName = "archive-service-failure-${UUID.randomUUID()}.db".also(databaseNames::add)
+        val liveDatabase = MedCabineDatabaseFactory.create(context, liveName)
+        val workspace = WorkspaceEntity(
+            id = "archive-failure-workspace",
+            name = "Archive failure workspace",
+            iconKey = "wallet",
+            colorKey = "green",
+            currencyCode = "DZD",
+            createdAt = 1_800_000_000_000L,
+            updatedAt = 1_800_000_000_000L
+        )
+        val databaseDirectory = context.getDatabasePath(liveName).parentFile!!
+        val snapshotsBefore = snapshotFiles(databaseDirectory)
+        val destination = FailingOutputStream()
+
+        try {
+            liveDatabase.workspaceDao().insert(workspace)
+            val service = BackupArchiveService(
+                snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context),
+                schemaVersion = 7,
+                appVersion = "1.0.0"
+            )
+
+            var writeFailed = false
+            try {
+                service.writeArchive(destination, 1_800_000_000_000L)
+            } catch (_: IOException) {
+                writeFailed = true
+            }
+
+            assertTrue("The injected destination failure must reach the caller", writeFailed)
+            assertFalse("Service must not close the caller-owned stream after failure", destination.wasClosed)
+            assertEquals(
+                "Temporary snapshot and SQLite sidecars must be cleaned after archive failure",
+                snapshotsBefore,
+                snapshotFiles(databaseDirectory)
+            )
+            assertEquals(
+                "Archive failure must not affect the live Room database",
+                workspace,
+                liveDatabase.workspaceDao().getById(workspace.id)
+            )
+        } finally {
+            liveDatabase.close()
+        }
+    }
+
     private fun snapshotFiles(directory: File): Set<String> =
         directory.listFiles()
             .orEmpty()
@@ -99,6 +150,23 @@ class BackupArchiveServiceTest {
         override fun close() {
             wasClosed = true
             super.close()
+        }
+    }
+
+    private class FailingOutputStream : OutputStream() {
+        var wasClosed: Boolean = false
+            private set
+
+        override fun write(value: Int) {
+            throw IOException("Injected archive destination failure.")
+        }
+
+        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            throw IOException("Injected archive destination failure.")
+        }
+
+        override fun close() {
+            wasClosed = true
         }
     }
 }
