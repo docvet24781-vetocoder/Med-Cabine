@@ -75,7 +75,7 @@ class RestoreLedgerRecoveryPlannerTest {
         val stagedJournal = journal.copy(phase = RestoreJournalPhase.FAILED_INSTALL_STAGED)
         val original = ledger(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK, DatabaseFileMoveLedger.Status.MOVED)
         val install = ledger(RestoreMoveLeg.STAGED_TO_LIVE, DatabaseFileMoveLedger.Status.MOVED)
-        val result = RestoreLedgerRecoveryPlanner.decide(stagedJournal, listOf(original, install))
+        val result = RestoreLedgerRecoveryPlanner.decideReconciled(stagedJournal, listOf(original, install))
         assertEquals(RestoreLedgerRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW, result.action)
     }
 
@@ -89,7 +89,7 @@ class RestoreLedgerRecoveryPlannerTest {
         expected: RestoreLedgerRecoveryAction,
         ledgers: Collection<DatabaseFileMoveLedger>
     ) {
-        assertEquals(expected, RestoreLedgerRecoveryPlanner.decide(journal, ledgers).action)
+        assertEquals(expected, RestoreLedgerRecoveryPlanner.decideReconciled(journal, ledgers).action)
     }
 
     private fun ledger(
