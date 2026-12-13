@@ -593,6 +593,7 @@ class DatabaseSessionControllerTest {
         assertEquals(1, closeCalls.get())
         assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
         assertThrows(IllegalStateException::class.java) { controller.currentSession() }
+        Unit
     }
 
 
