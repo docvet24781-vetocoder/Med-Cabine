@@ -150,6 +150,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("RestoreMoveLedgerRecoveryCoordinatorTest")
                   )
+                  unified_restore_recovery_planner_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("UnifiedRestoreRecoveryPlannerTest")
+                  )
 
           print("RestoreMoveLedgerReconcilerTest cases:", len(restore_move_ledger_reconciler_cases))
           if len(restore_move_ledger_reconciler_cases) != 9:
