@@ -33,6 +33,20 @@ class AndroidRestoreStartupInspectorTest {
     }
 
     @Test
+    fun missingPrivateDatabaseDirectoryIsCreatedForFreshInstall() = runBlocking {
+        val parent = newDirectory()
+        val directory = File(parent, "databases")
+        try {
+            assertTrue(!directory.exists())
+            val decision = AndroidRestoreStartupInspector(directory).inspect()
+            assertTrue(directory.isDirectory)
+            assertEquals(RestoreRecoveryAction.NO_PENDING_RESTORE, decision.journalDecision?.action)
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
     fun existingLiveDatabaseWithoutJournalIsNormalStartup() = runBlocking {
         val directory = newDirectory()
         try {
