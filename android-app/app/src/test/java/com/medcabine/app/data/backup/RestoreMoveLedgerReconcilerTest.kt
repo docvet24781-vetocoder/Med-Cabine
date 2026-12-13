@@ -67,6 +67,73 @@ class RestoreMoveLedgerReconcilerTest {
     }
 
     @Test
+    fun reconcilesPartialDatabaseAndWalMoveIntentForEveryDeclaredLeg() {
+        for (leg in RestoreMoveLeg.entries) {
+            val (source, destination) = names(leg)
+            val initialSnapshot = snapshot(
+                source,
+                setOf(DatabaseFileSet.Member.DATABASE, DatabaseFileSet.Member.WRITE_AHEAD_LOG)
+            )
+            val initial = DatabaseFileMoveLedger.fromSnapshot(
+                operationId = operationId(leg),
+                sourceDatabaseName = source,
+                destinationDatabaseName = destination,
+                snapshot = initialSnapshot
+            )
+            val ledger = initial.copy(entries = initial.entries.map { entry ->
+                if (entry.member == DatabaseFileSet.Member.DATABASE ||
+                    entry.member == DatabaseFileSet.Member.WRITE_AHEAD_LOG
+                ) entry.copy(status = DatabaseFileMoveLedger.Status.MOVE_INTENT) else entry
+            })
+            val inventory = inventories(
+                leg to RestoreMoveLedgerReconciler.Endpoints(
+                    snapshot(source, setOf(DatabaseFileSet.Member.WRITE_AHEAD_LOG)),
+                    snapshot(destination, setOf(DatabaseFileSet.Member.DATABASE))
+                )
+            )
+            val reconciled = RestoreMoveLedgerReconciler.reconcile(journal, listOf(ledger), inventory)
+                .getValue(leg)
+
+            assertEquals(
+                "database member should resolve to MOVED for $leg",
+                DatabaseFileMoveLedger.Status.MOVED,
+                reconciled.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.status
+            )
+            assertEquals(
+                "WAL member should return to PENDING for $leg",
+                DatabaseFileMoveLedger.Status.PENDING,
+                reconciled.entries.single { it.member == DatabaseFileSet.Member.WRITE_AHEAD_LOG }.status
+            )
+        }
+    }
+
+    @Test
+    fun rejectsAmbiguousWalMoveIntentEvenWhenMainDatabaseIsConsistent() {
+        val ledger = newLedger(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
+            DatabaseFileMoveLedger.Status.PENDING
+        ).copy(entries = newLedger(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
+            DatabaseFileMoveLedger.Status.PENDING
+        ).entries.map {
+            when (it.member) {
+                DatabaseFileSet.Member.DATABASE -> it.copy(status = DatabaseFileMoveLedger.Status.PENDING)
+                DatabaseFileSet.Member.WRITE_AHEAD_LOG -> it.copy(status = DatabaseFileMoveLedger.Status.MOVE_INTENT)
+                else -> it
+            }
+        })
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to RestoreMoveLedgerReconciler.Endpoints(
+                snapshot(liveName(), setOf(DatabaseFileSet.Member.DATABASE, DatabaseFileSet.Member.WRITE_AHEAD_LOG)),
+                snapshot(journal.rollbackDatabaseName, setOf(DatabaseFileSet.Member.WRITE_AHEAD_LOG))
+            )
+        )
+        assertThrows(IOException::class.java) {
+            RestoreMoveLedgerReconciler.reconcile(journal, listOf(ledger), inventory)
+        }
+    }
+
+    @Test
     fun preservesAmbiguousMoveIntentWhenBothSidesExist() {
         val ledger = newLedger(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK, DatabaseFileMoveLedger.Status.MOVE_INTENT)
         val inventory = inventories(
@@ -158,20 +225,28 @@ class RestoreMoveLedgerReconcilerTest {
     )
 
     private fun snapshot(name: String, databasePresent: Boolean): DatabaseFileSet.Snapshot =
-        DatabaseFileSet.Snapshot(
-            databaseName = name,
-            entries = DatabaseFileSet.Member.entries.map { member ->
-                DatabaseFileSet.Entry(
-                    member = member,
-                    file = File("/test/" + name + member.suffix),
-                    presence = if (member == DatabaseFileSet.Member.DATABASE && databasePresent) {
-                        DatabaseFileSet.Presence.REGULAR_FILE
-                    } else {
-                        DatabaseFileSet.Presence.ABSENT
-                    }
-                )
-            }
+        snapshot(
+            name,
+            if (databasePresent) setOf(DatabaseFileSet.Member.DATABASE) else emptySet()
         )
+
+    private fun snapshot(
+        name: String,
+        presentMembers: Set<DatabaseFileSet.Member>
+    ): DatabaseFileSet.Snapshot = DatabaseFileSet.Snapshot(
+        databaseName = name,
+        entries = DatabaseFileSet.Member.entries.map { member ->
+            DatabaseFileSet.Entry(
+                member = member,
+                file = File("/test/" + name + member.suffix),
+                presence = if (member in presentMembers) {
+                    DatabaseFileSet.Presence.REGULAR_FILE
+                } else {
+                    DatabaseFileSet.Presence.ABSENT
+                }
+            )
+        }
+    )
 
     private fun names(leg: RestoreMoveLeg): Pair<String, String> = when (leg) {
         RestoreMoveLeg.ORIGINAL_TO_ROLLBACK -> liveName() to journal.rollbackDatabaseName
