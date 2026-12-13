@@ -64,6 +64,12 @@ class BackupRestoreValidatorTest {
             val validatedName = validated.file.name
             try {
                 assertTrue(validated.file.isFile)
+                val fileSet = DatabaseFileSet.fromDatabaseFile(validated.file).inspect()
+                assertTrue(
+                    "Validated restore source must be a standalone main database without sidecars",
+                    fileSet.entries.filter { it.member != DatabaseFileSet.Member.DATABASE }
+                        .all { it.presence == DatabaseFileSet.Presence.ABSENT }
+                )
                 assertEquals(workspace, liveDatabase.workspaceDao().getById(workspace.id))
 
                 val reopened = MedCabineDatabaseFactory.create(context, validatedName)
