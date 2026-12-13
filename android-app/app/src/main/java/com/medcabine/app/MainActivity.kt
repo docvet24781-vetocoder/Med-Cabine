@@ -132,7 +132,19 @@ class MainActivity : ComponentActivity() {
             }
 
             // This is the first permitted Room access in the Activity startup path.
-            val session = app.databaseSessionController.currentSession()
+            val session = try {
+                app.databaseSessionController.currentSession()
+            } catch (failure: Exception) {
+                setContent {
+                    MedCabineTheme {
+                        StartupStatusScreen(
+                            title = "Impossible d'ouvrir la base de données",
+                            message = "La vérification de restauration est terminée, mais Room n'a pas pu ouvrir une session valide. Aucune opération de réparation automatique n'a été tentée.\\n\\n${failure.message ?: failure.javaClass.simpleName}"
+                        )
+                    }
+                }
+                return@launch
+            }
             val viewModel = ViewModelProvider(this@MainActivity, WorkspaceViewModelFactory(session.workspaceRepository))
                 .get("workspace-${session.generation}", WorkspaceViewModel::class.java)
             val catalogueViewModel = ViewModelProvider(this@MainActivity, CatalogueViewModelFactory(session.catalogueRepository))
