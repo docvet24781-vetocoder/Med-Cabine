@@ -1,6 +1,5 @@
 package com.medcabine.app.data.backup
 
-import java.io.Closeable
 import java.util.UUID
 import java.nio.charset.StandardCharsets
 
@@ -88,7 +87,10 @@ data class RestoreJournalRecord(
                     "Restore journal contains an unknown or duplicate property."
                 }
             }
-            val version = values.getValue("formatVersion").toIntOrNull()
+            val versionText = values["formatVersion"]
+                ?: throw IllegalArgumentException("Restore journal format version is missing.")
+            require(versionText.isNotBlank()) { "Restore journal format version is blank." }
+            val version = versionText.toIntOrNull()
                 ?: throw IllegalArgumentException("Restore journal format version is invalid.")
             val expectedKeys = when (version) {
                 1 -> VERSION_1_KEYS
