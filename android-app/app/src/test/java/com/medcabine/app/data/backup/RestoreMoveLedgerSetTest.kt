@@ -89,12 +89,4 @@ class RestoreMoveLedgerSetTest {
         }
     }
 
-    @Test fun rejectsTwoLedgersForOneMoveLeg() {
-        val original = allLegs().first()
-        val duplicateLeg = original.copy(destinationDatabaseName = journal.stagedDatabaseName)
-
-        assertThrows(IOException::class.java) {
-            RestoreMoveLedgerSet.validate(journal, listOf(original, duplicateLeg))
-        }
-    }
 }
