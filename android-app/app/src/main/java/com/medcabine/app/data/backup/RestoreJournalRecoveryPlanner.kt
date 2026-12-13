@@ -19,6 +19,8 @@ object RestoreJournalRecoveryPlanner {
                 !live&&rollback&&!staged -> d(RestoreRecoveryAction.RESTORE_ORIGINAL_DATABASE,"Staged candidate missing; restore original.")
                 else -> p("ORIGINAL_MOVED does not match a unique safe layout.")
             }
+            RestoreJournalPhase.ROLLBACK_STARTED,
+            RestoreJournalPhase.FAILED_INSTALL_STAGED -> p("Rollback phase requires reconciliation of all four durable move ledgers; preserve every candidate until ledger-aware recovery is available.")
             RestoreJournalPhase.RESTORE_INSTALLED -> when {
                 live&&rollback&&!staged -> d(RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE,"Installed candidate must be reopened and validated.")
                 !live&&rollback&&!staged -> d(RestoreRecoveryAction.RESTORE_ORIGINAL_DATABASE,"Installed candidate missing; restore original.")
