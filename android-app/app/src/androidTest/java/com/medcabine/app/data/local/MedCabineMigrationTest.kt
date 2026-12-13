@@ -205,11 +205,42 @@ class MedCabineMigrationTest {
             migrated.assertNoForeignKeyViolations(
                 "Foreign-key violations after v7→v8 transfer migration"
             )
+            data class ForeignKeyColumn(
+                val id: Int,
+                val sequence: Int,
+                val table: String,
+                val from: String,
+                val to: String
+            )
             val foreignKeys = migrated.readRows(
                 "PRAGMA foreign_key_list(workspace_transfers)"
-            ) { it.getText(2) to it.getText(4) }
-            assertTrue(foreignKeys.contains("operations" to "workspaceId"))
-            assertTrue(foreignKeys.contains("operations" to "id"))
+            ) {
+                ForeignKeyColumn(
+                    id = it.getInt(0),
+                    sequence = it.getInt(1),
+                    table = it.getText(2),
+                    from = it.getText(3),
+                    to = it.getText(4)
+                )
+            }
+            val operationForeignKeyGroups = foreignKeys
+                .filter { it.table == "operations" }
+                .groupBy { it.id }
+                .values
+                .map { group -> group.sortedBy { it.sequence } }
+                .map { group -> group.map { it.from to it.to } }
+
+            assertEquals(2, operationForeignKeyGroups.size)
+            assertTrue(
+                operationForeignKeyGroups.contains(
+                    listOf("sourceWorkspaceId" to "workspaceId", "sourceOperationId" to "id")
+                )
+            )
+            assertTrue(
+                operationForeignKeyGroups.contains(
+                    listOf("destinationWorkspaceId" to "workspaceId", "destinationOperationId" to "id")
+                )
+            )
         } finally {
             migrated.close()
         }
