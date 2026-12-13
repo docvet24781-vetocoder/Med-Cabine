@@ -31,21 +31,35 @@ class MedCabineApplication : Application() {
      * after schema, integrity and foreign-key validation; the old Activity ViewModels
      * are cleared before the Activity is recreated against the new generation.
      */
-    suspend fun reopenDatabaseSession(): MedCabineDatabaseSession {
+    /**
+     * Runs the durable file transaction between Room close and validated Room reopen.
+     * The file callback must be cancellation-safe and return only after a durable install
+     * or a durable rollback. An uncertain callback outcome deliberately leaves the app
+     * paused and the session controller fail-closed.
+     */
+    suspend fun replaceDatabaseSession(
+        replaceFiles: suspend (MedCabineDatabaseSession) -> com.medcabine.app.data.local.DatabaseReplacementOutcome
+    ): com.medcabine.app.data.local.DatabaseReplacementResult {
         databaseSessionTransitionMutex.lock()
         try {
             beginDatabaseQuiescence()
-            val next = databaseSessionController.reopenAfterQuiescence()
-            // Once the new graph is published, UI rebinding must complete even if
-            // the initiating caller is cancelled.
+            val result = databaseSessionController.replaceAfterQuiescence(replaceFiles)
+            // Both the installed database and a confirmed rollback get a fresh Room
+            // generation. Rebind Compose/ViewModels only after validation succeeds.
             withContext(NonCancellable + Dispatchers.Main.immediate) {
                 sessionPresentationLifecycleHost.recreateForDatabaseSessionReplacement()
             }
-            return next
+            return result
         } finally {
             databaseSessionTransitionMutex.unlock()
         }
     }
+
+    /** Existing same-file handoff retained for callers that do not replace files. */
+    suspend fun reopenDatabaseSession(): MedCabineDatabaseSession =
+        replaceDatabaseSession {
+            com.medcabine.app.data.local.DatabaseReplacementOutcome.Installed
+        }.session
 
     /** Resume only after every lease from the aborted pre-close attempt has drained. */
     suspend fun abortDatabaseQuiescence() {
