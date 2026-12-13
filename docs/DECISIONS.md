@@ -470,3 +470,12 @@ This file records decisions that should not be silently changed. Add new decisio
 - **Cancellation boundary:** The file replacement callback remains protected by `NonCancellable`; cancellation during post-close Room candidate validation is different and must leave the controller unavailable rather than guessing which database is safe.
 - **CI:** Raise the exact `DatabaseSessionControllerTest` gate from 11 to 12. Both API 26 and API 35 must execute the case with zero failures/errors/skips before this phase is accepted.
 - **Non-goals:** This does not authorize live file replacement, rollback cleanup, SAF, restore UI, or power-loss durability claims. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+### ADR-040 validation addendum — verified (2026-12-13)
+
+- Verified on commit `d47d9d153ddce356b7cca4e1169b7af748f360a3`, Android quality run [#49140126421](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49140126421).
+- API 26 and API 35 both passed. Manually inspected each API-specific artifact: **102 Android instrumentation + 181 JVM tests**, zero failures, errors or skipped tests. `DatabaseSessionControllerTest` is 13/13 on each API.
+- The new durable-file-replacement cancellation test confirms the callback completes under `NonCancellable`; cancellation then propagates before opening or publishing a candidate Room session. The controller remains fail-closed.
+- This validates the cancellation boundary only. It does not authorize live restore wiring or rollback cleanup.
+- Next: review the complete restore state machine across SAF import, preflight validation, durable move ledgers, journal recovery, startup inspection and Room session handoff. No live database path may be replaced until every transition and failure boundary has an end-to-end fault matrix and API 26/API 35 proof.
