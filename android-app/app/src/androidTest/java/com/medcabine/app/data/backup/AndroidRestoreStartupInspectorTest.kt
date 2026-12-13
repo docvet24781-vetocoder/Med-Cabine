@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,6 +118,82 @@ class AndroidRestoreStartupInspectorTest {
                 decision.route
             )
             assertTrue(journal.isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interruptedRollbackIsCompletedBeforeRoomStartupAndIsIdempotent() = runBlocking {
+        val directory = newDirectory()
+        try {
+            val operationId = UUID.randomUUID().toString()
+            val journal = RestoreJournalRecord(
+                operationId = operationId,
+                phase = RestoreJournalPhase.ROLLBACK_STARTED,
+                createdAtEpochMillis = System.currentTimeMillis(),
+                stagedDatabaseName = "med-cabine-restore-$operationId.db",
+                rollbackDatabaseName = "med-cabine-rollback-$operationId.db"
+            )
+            val live = File(directory, "med-cabine.db")
+            val rollback = File(directory, journal.rollbackDatabaseName)
+            val staged = File(directory, journal.stagedDatabaseName)
+            live.writeText("failed-installed-candidate")
+            rollback.writeText("original-database")
+            RestoreJournalStore(directory).write(journal)
+
+            fun completedLedger(
+                legOperationId: String,
+                source: String,
+                destination: String
+            ) = DatabaseFileMoveLedger(
+                operationId = legOperationId,
+                sourceDatabaseName = source,
+                destinationDatabaseName = destination,
+                entries = DatabaseFileSet.Member.entries.map { member ->
+                    DatabaseFileMoveLedger.Entry(
+                        member,
+                        if (member == DatabaseFileSet.Member.DATABASE) {
+                            DatabaseFileMoveLedger.Status.MOVED
+                        } else {
+                            DatabaseFileMoveLedger.Status.ABSENT
+                        }
+                    )
+                }
+            )
+
+            DatabaseFileMoveLedgerStore(directory, journal.originalMoveOperationId).write(
+                completedLedger(
+                    journal.originalMoveOperationId,
+                    "med-cabine.db",
+                    journal.rollbackDatabaseName
+                )
+            )
+            DatabaseFileMoveLedgerStore(directory, journal.installMoveOperationId).write(
+                completedLedger(
+                    journal.installMoveOperationId,
+                    journal.stagedDatabaseName,
+                    "med-cabine.db"
+                )
+            )
+
+            val first = AndroidRestoreStartupInspector(directory).inspect()
+            assertEquals(
+                RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE,
+                first.journalDecision?.action
+            )
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, RestoreJournalStore(directory).read()?.phase)
+            assertEquals("original-database", live.readText())
+            assertEquals("failed-installed-candidate", staged.readText())
+            assertFalse(rollback.exists())
+
+            val second = AndroidRestoreStartupInspector(directory).inspect()
+            assertEquals(
+                RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE,
+                second.journalDecision?.action
+            )
+            assertEquals("original-database", live.readText())
+            assertEquals("failed-installed-candidate", staged.readText())
         } finally {
             directory.deleteRecursively()
         }
