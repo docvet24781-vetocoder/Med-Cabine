@@ -365,7 +365,6 @@ class DatabaseSessionControllerTest {
                 )
             )
             val original = controller.currentSession()
-            original.operationGate.beginQuiescence()
             original.operationGate.awaitQuiescence()
 
             val result = controller.replaceAfterQuiescence { previous ->
@@ -396,7 +395,6 @@ class DatabaseSessionControllerTest {
                 )
             )
             val original = controller.currentSession()
-            original.operationGate.beginQuiescence()
             original.operationGate.awaitQuiescence()
 
             assertThrows(IOException::class.java) {
