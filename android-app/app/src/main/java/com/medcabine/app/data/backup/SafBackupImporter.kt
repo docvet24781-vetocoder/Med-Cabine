@@ -35,16 +35,27 @@ class SafBackupImporter(
             var stagingDirectory: File? = null
             try {
                 input.use { ownedInput ->
-                    val root = stagingRoot.absoluteFile
-                    if (!root.exists() && !root.mkdirs()) {
+                    val configuredRoot = stagingRoot.absoluteFile
+                    if (!configuredRoot.exists() && !configuredRoot.mkdirs()) {
                         throw IOException("Could not create the private backup staging directory.")
                     }
-                    if (!root.isDirectory || root.canonicalFile != root) {
-                        throw IOException("Backup staging path is not a safe directory.")
+                    if (!configuredRoot.isDirectory) {
+                        throw IOException("Backup staging path is not a directory.")
+                    }
+
+                    // Android may expose the same private directory through a canonical
+                    // /data/user/... path and an absolute /data/data/... alias. Resolve
+                    // that trusted app-private root instead of rejecting the alias.
+                    val root = configuredRoot.canonicalFile
+                    if (!root.isDirectory) {
+                        throw IOException("Canonical backup staging path is not a directory.")
                     }
 
                     val operationDirectory = File(root, "backup-import-${UUID.randomUUID()}")
-                    if (!operationDirectory.mkdir()) {
+                    if (!operationDirectory.mkdir() ||
+                        operationDirectory.canonicalFile.parentFile != root
+                    ) {
+                        if (operationDirectory.exists()) operationDirectory.deleteRecursively()
                         throw IOException("Could not allocate an isolated backup import directory.")
                     }
                     stagingDirectory = operationDirectory
