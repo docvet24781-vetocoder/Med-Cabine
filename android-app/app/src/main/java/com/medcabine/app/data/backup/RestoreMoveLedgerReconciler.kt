@@ -134,9 +134,15 @@ internal object RestoreMoveLedgerReconciler {
         return when {
             failedInstall != null && !failedInstall.isComplete ->
                 setOf(RestoreMoveLeg.FAILED_INSTALL_TO_STAGING)
-            rollback != null -> setOf(RestoreMoveLeg.ROLLBACK_TO_LIVE)
+            // The install leg remains the current candidate proof until its failed
+            // candidate has been durably staged. A pre-created rollback ledger is
+            // future intent and must not be reconciled against the occupied live path.
+            install != null && failedInstall == null ->
+                setOf(RestoreMoveLeg.STAGED_TO_LIVE)
+            failedInstall != null && rollback != null ->
+                setOf(RestoreMoveLeg.ROLLBACK_TO_LIVE)
             failedInstall != null -> emptySet()
-            install != null -> setOf(RestoreMoveLeg.STAGED_TO_LIVE)
+            rollback != null -> setOf(RestoreMoveLeg.ROLLBACK_TO_LIVE)
             else -> setOf(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK)
         }
     }
