@@ -130,6 +130,34 @@ class RestoreJournalRecordTest {
         }
     }
 
+    @Test fun rollbackPhasesRequireExplicitDurableProgression() {
+        val moved = record.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
+        val installed = moved.transitionTo(RestoreJournalPhase.RESTORE_INSTALLED)
+        val rollbackStarted = installed.transitionTo(RestoreJournalPhase.ROLLBACK_STARTED)
+        val failedInstallStaged = rollbackStarted.transitionTo(RestoreJournalPhase.FAILED_INSTALL_STAGED)
+        assertEquals(RestoreJournalPhase.ROLLBACK_STARTED, rollbackStarted.phase)
+        assertEquals(RestoreJournalPhase.FAILED_INSTALL_STAGED, failedInstallStaged.phase)
+        assertEquals(RestoreJournalPhase.ROLLED_BACK, failedInstallStaged.transitionTo(RestoreJournalPhase.ROLLED_BACK).phase)
+    }
+
+    @Test fun rollbackCannotSkipOrReverseDurablePhases() {
+        assertThrows(IllegalArgumentException::class.java) {
+            record.transitionTo(RestoreJournalPhase.ROLLBACK_STARTED)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            record.transitionTo(RestoreJournalPhase.FAILED_INSTALL_STAGED)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            record.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
+                .transitionTo(RestoreJournalPhase.FAILED_INSTALL_STAGED)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            record.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
+                .transitionTo(RestoreJournalPhase.ROLLBACK_STARTED)
+                .transitionTo(RestoreJournalPhase.COMMITTED)
+        }
+    }
+
     @Test fun terminalStatesCannotTransitionAgain() {
         val committed = record.transitionTo(RestoreJournalPhase.ROLLED_BACK)
         assertThrows(IllegalArgumentException::class.java) {
