@@ -2,6 +2,16 @@ package com.medcabine.app
 
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -80,39 +90,79 @@ class MainActivity : ComponentActivity() {
 
         presentationHost.attach(this)
 
-        val session = (application as MedCabineApplication)
-            .databaseSessionController
-            .currentSession()
-
-        val viewModel = ViewModelProvider(this, WorkspaceViewModelFactory(session.workspaceRepository))
-            .get("workspace-${session.generation}", WorkspaceViewModel::class.java)
-        val catalogueViewModel = ViewModelProvider(this, CatalogueViewModelFactory(session.catalogueRepository))
-            .get("catalogue-${session.generation}", CatalogueViewModel::class.java)
-        val purchaseViewModel = ViewModelProvider(this, PurchaseViewModelFactory(session.catalogueRepository, session.operationRepository))
-            .get("purchase-${session.generation}", PurchaseViewModel::class.java)
-        val paymentViewModel = ViewModelProvider(this, PaymentViewModelFactory(session.operationRepository))
-            .get("payment-${session.generation}", PaymentViewModel::class.java)
-        val operationEntryViewModel = ViewModelProvider(this, OperationEntryViewModelFactory(session.operationRepository))
-            .get("operation-entry-${session.generation}", OperationEntryViewModel::class.java)
-        val operationHistoryViewModel = ViewModelProvider(this, OperationHistoryViewModelFactory(session.operationRepository))
-            .get("operation-history-${session.generation}", OperationHistoryViewModel::class.java)
-        val dashboardViewModel = ViewModelProvider(this, DashboardViewModelFactory(session.dashboardRepository))
-            .get("dashboard-${session.generation}", DashboardViewModel::class.java)
-
         setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides presentationHost) {
-                MedCabineTheme {
-                    MedCabineApp(
-                        viewModel = viewModel,
-                        catalogueViewModel = catalogueViewModel,
-                        purchaseViewModel = purchaseViewModel,
-                        paymentViewModel = paymentViewModel,
-                        operationEntryViewModel = operationEntryViewModel,
-                        operationHistoryViewModel = operationHistoryViewModel,
-                        dashboardViewModel = dashboardViewModel,
-                        onCreateBackup = { requestBackupDocument() },
-                        backupStatus = backupStatus.value
-                    )
+            MedCabineTheme {
+                StartupStatusScreen(
+                    title = "Vérification de la sécurité",
+                    message = "Vérification des fichiers de restauration avant l'ouverture de la base de données…"
+                )
+            }
+        }
+
+        lifecycleScope.launch {
+            val app = application as MedCabineApplication
+            val decision = try {
+                com.medcabine.app.data.backup.AndroidRestoreStartupInspector
+                    .from(applicationContext)
+                    .inspect()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                com.medcabine.app.data.backup.UnifiedRestoreRecoveryDecision.preserve(
+                    "Startup inspection failed: ${failure.message ?: failure.javaClass.simpleName}"
+                )
+            }
+
+            val startupAction = decision.journalDecision?.action
+            if (decision.route != com.medcabine.app.data.backup.UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT ||
+                startupAction != com.medcabine.app.data.backup.RestoreRecoveryAction.NO_PENDING_RESTORE
+            ) {
+                val reason = decision.journalDecision?.reason
+                    ?: decision.ledgerDecision?.reason
+                    ?: "Recovery evidence is incomplete. All database files have been preserved."
+                setContent {
+                    MedCabineTheme {
+                        StartupStatusScreen(
+                            title = "Démarrage sécurisé interrompu",
+                            message = "La récupération d'une sauvegarde nécessite une vérification. Aucune base de données n'a été ouverte et aucun fichier n'a été supprimé ou déplacé.\n\n$reason"
+                        )
+                    }
+                }
+                return@launch
+            }
+
+            // This is the first permitted Room access in the Activity startup path.
+            val session = app.databaseSessionController.currentSession()
+            val viewModel = ViewModelProvider(this@MainActivity, WorkspaceViewModelFactory(session.workspaceRepository))
+                .get("workspace-${session.generation}", WorkspaceViewModel::class.java)
+            val catalogueViewModel = ViewModelProvider(this@MainActivity, CatalogueViewModelFactory(session.catalogueRepository))
+                .get("catalogue-${session.generation}", CatalogueViewModel::class.java)
+            val purchaseViewModel = ViewModelProvider(this@MainActivity, PurchaseViewModelFactory(session.catalogueRepository, session.operationRepository))
+                .get("purchase-${session.generation}", PurchaseViewModel::class.java)
+            val paymentViewModel = ViewModelProvider(this@MainActivity, PaymentViewModelFactory(session.operationRepository))
+                .get("payment-${session.generation}", PaymentViewModel::class.java)
+            val operationEntryViewModel = ViewModelProvider(this@MainActivity, OperationEntryViewModelFactory(session.operationRepository))
+                .get("operation-entry-${session.generation}", OperationEntryViewModel::class.java)
+            val operationHistoryViewModel = ViewModelProvider(this@MainActivity, OperationHistoryViewModelFactory(session.operationRepository))
+                .get("operation-history-${session.generation}", OperationHistoryViewModel::class.java)
+            val dashboardViewModel = ViewModelProvider(this@MainActivity, DashboardViewModelFactory(session.dashboardRepository))
+                .get("dashboard-${session.generation}", DashboardViewModel::class.java)
+
+            setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides presentationHost) {
+                    MedCabineTheme {
+                        MedCabineApp(
+                            viewModel = viewModel,
+                            catalogueViewModel = catalogueViewModel,
+                            purchaseViewModel = purchaseViewModel,
+                            paymentViewModel = paymentViewModel,
+                            operationEntryViewModel = operationEntryViewModel,
+                            operationHistoryViewModel = operationHistoryViewModel,
+                            dashboardViewModel = dashboardViewModel,
+                            onCreateBackup = { requestBackupDocument() },
+                            backupStatus = backupStatus.value
+                        )
+                    }
                 }
             }
         }
@@ -121,5 +171,25 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         presentationHost.detach(this)
         super.onDestroy()
+    }
+}
+
+
+@androidx.compose.runtime.Composable
+private fun StartupStatusScreen(title: String, message: String) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(28.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                message,
+                modifier = Modifier.padding(top = 16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
