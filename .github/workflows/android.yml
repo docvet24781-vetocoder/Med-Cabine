@@ -95,6 +95,7 @@ jobs:
           restore_move_ledger_set_cases = []
           restore_move_ledger_reconciler_cases = []
           restore_move_ledger_coordinator_cases = []
+          unified_restore_recovery_planner_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -172,6 +173,18 @@ jobs:
           )
           if restore_move_ledger_coordinator_failures:
               print(f"::error::Restore move-ledger coordinator tests contain {restore_move_ledger_coordinator_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+
+          print("UnifiedRestoreRecoveryPlannerTest cases:", len(unified_restore_recovery_planner_cases))
+          if len(unified_restore_recovery_planner_cases) != 8:
+              print(f"::error::Expected exactly 8 unified restore recovery planner tests; found {len(unified_restore_recovery_planner_cases)}.")
+              sys.exit(1)
+          unified_planner_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in unified_restore_recovery_planner_cases
+          )
+          if unified_planner_failures:
+              print(f"::error::Unified restore recovery planner tests contain {unified_planner_failures} failed, errored, or skipped cases.")
               sys.exit(1)
 
           codec_failures = sum(
