@@ -212,8 +212,8 @@ jobs:
           if len(restore_journal_cases) != 18:
               print(f"::error::Expected exactly 18 restore journal record tests; found {len(restore_journal_cases)}.")
               sys.exit(1)
-          if len(recovery_planner_cases) != 20:
-              print(f"::error::Expected exactly 20 recovery planner tests; found {len(recovery_planner_cases)}.")
+          if len(recovery_planner_cases) != 21:
+              print(f"::error::Expected exactly 21 recovery planner tests; found {len(recovery_planner_cases)}.")
               sys.exit(1)
           if len(database_file_set_cases) != 8:
               print(f"::error::Expected exactly 8 database file-set tests; found {len(database_file_set_cases)}.")
