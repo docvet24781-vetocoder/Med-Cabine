@@ -27,7 +27,7 @@ class SafBackupExporterTest {
 
     @Test
     fun successfulExportClosesOwnedStreamAndKeepsDocument() = runBlocking {
-        val store = FakeDocumentStore()
+        val store = FakeDocumentStore(destination)
         val exporter = SafBackupExporter(store) { output, timestamp ->
             assertEquals(1_800_000_000_000L, timestamp)
             output.write(byteArrayOf(1, 2, 3))
@@ -42,7 +42,7 @@ class SafBackupExporterTest {
 
     @Test
     fun archiveWriteFailureClosesStreamAndDeletesPartialDocument() {
-        val store = FakeDocumentStore()
+        val store = FakeDocumentStore(destination)
         val exporter = SafBackupExporter(store) { _, _ ->
             throw IOException("Injected archive write failure.")
         }
@@ -56,7 +56,7 @@ class SafBackupExporterTest {
 
     @Test
     fun cancellationClosesStreamAndDeletesPartialDocument() {
-        val store = FakeDocumentStore()
+        val store = FakeDocumentStore(destination)
         val exporter = SafBackupExporter(store) { _, _ ->
             throw CancellationException("Injected export cancellation.")
         }
@@ -70,7 +70,7 @@ class SafBackupExporterTest {
 
     @Test
     fun unavailableDocumentStreamIsReportedAndNewDocumentIsDeleted() {
-        val store = FakeDocumentStore(openFails = true)
+        val store = FakeDocumentStore(destination, openFails = true)
         val exporter = SafBackupExporter(store) { _, _ -> metadata }
 
         assertThrows(IOException::class.java) {
@@ -80,6 +80,7 @@ class SafBackupExporterTest {
     }
 
     private class FakeDocumentStore(
+        private val expectedDestination: Uri,
         private val openFails: Boolean = false
     ) : BackupDocumentStore {
         val output = CloseTrackingOutputStream()
@@ -90,7 +91,7 @@ class SafBackupExporterTest {
             if (openFails) null else output
 
         override fun deleteDocument(uri: Uri) {
-            assertEquals(destination, uri)
+            assertEquals(expectedDestination, uri)
             deleted = true
         }
     }
