@@ -96,6 +96,124 @@ class MedCabineMigrationTest {
         }
     }
 
+    @Test
+    fun migratesVersion7WorkspaceTransfersAndPreservesBothOperationLinks() = runBlocking {
+        val name = newDatabaseName()
+        val database = openCurrentDatabase(name)
+        try {
+            database.workspaceDao().insert(
+                WorkspaceEntity("source-workspace", "Source", "wallet", "green", "DZD", 1L, 1L)
+            )
+            database.workspaceDao().insert(
+                WorkspaceEntity("destination-workspace", "Destination", "wallet", "green", "DZD", 1L, 1L)
+            )
+            database.operationDao().insert(
+                OperationEntity("source-operation", "source-workspace", "TRANSFER_OUT", 500L, 2L, 2L, null)
+            )
+            database.operationDao().insert(
+                OperationEntity("destination-operation", "destination-workspace", "TRANSFER_IN", 500L, 2L, 2L, null)
+            )
+            database.operationDao().insertTransfer(
+                TransferEntity(
+                    "transfer-legacy",
+                    "source-workspace",
+                    "destination-workspace",
+                    "source-operation",
+                    "destination-operation",
+                    500L,
+                    2L,
+                    2L,
+                    "legacy transfer"
+                )
+            )
+        } finally {
+            database.close()
+        }
+
+        // Recreate the v7 transfer table shape (single-column operation FKs) while
+        // preserving a real transfer row, then let the production 7→8 migration run.
+        val legacy = SQLiteDatabase.openDatabase(
+            context.getDatabasePath(name).path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
+        try {
+            legacy.execSQL("DROP TABLE workspace_transfers")
+            legacy.execSQL(
+                """
+                CREATE TABLE workspace_transfers (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    sourceWorkspaceId TEXT NOT NULL,
+                    destinationWorkspaceId TEXT NOT NULL,
+                    sourceOperationId TEXT NOT NULL,
+                    destinationOperationId TEXT NOT NULL,
+                    amountMinor INTEGER NOT NULL,
+                    occurredAt INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    note TEXT,
+                    FOREIGN KEY(sourceWorkspaceId) REFERENCES workspaces(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(destinationWorkspaceId) REFERENCES workspaces(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(sourceOperationId) REFERENCES operations(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(destinationOperationId) REFERENCES operations(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            legacy.execSQL("CREATE UNIQUE INDEX index_workspace_transfers_sourceOperationId ON workspace_transfers(sourceOperationId)")
+            legacy.execSQL("CREATE UNIQUE INDEX index_workspace_transfers_destinationOperationId ON workspace_transfers(destinationOperationId)")
+            legacy.execSQL("CREATE INDEX index_workspace_transfers_sourceWorkspaceId_occurredAt ON workspace_transfers(sourceWorkspaceId, occurredAt)")
+            legacy.execSQL("CREATE INDEX index_workspace_transfers_destinationWorkspaceId_occurredAt ON workspace_transfers(destinationWorkspaceId, occurredAt)")
+            val transfer = ContentValues().apply {
+                put("id", "transfer-legacy")
+                put("sourceWorkspaceId", "source-workspace")
+                put("destinationWorkspaceId", "destination-workspace")
+                put("sourceOperationId", "source-operation")
+                put("destinationOperationId", "destination-operation")
+                put("amountMinor", 500L)
+                put("occurredAt", 2L)
+                put("createdAt", 2L)
+                put("note", "legacy transfer")
+            }
+            assertEquals(1L, legacy.insertOrThrow("workspace_transfers", null, transfer))
+            legacy.version = 7
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = openCurrentDatabase(name)
+        try {
+            assertEquals(8, migrated.openHelper.writableDatabase.version)
+            assertEquals(1, migrated.openHelper.writableDatabase.readInt(
+                "SELECT COUNT(*) FROM workspace_transfers WHERE id = 'transfer-legacy'"
+            ))
+            assertEquals(
+                "source-operation",
+                migrated.openHelper.writableDatabase.readString(
+                    "SELECT sourceOperationId FROM workspace_transfers WHERE id = 'transfer-legacy'"
+                )
+            )
+            assertEquals(
+                "destination-operation",
+                migrated.openHelper.writableDatabase.readString(
+                    "SELECT destinationOperationId FROM workspace_transfers WHERE id = 'transfer-legacy'"
+                )
+            )
+            migrated.openHelper.writableDatabase.assertNoForeignKeyViolations(
+                "Foreign-key violations after v7→v8 transfer migration"
+            )
+            val foreignKeys = migrated.openHelper.writableDatabase.readRows(
+                "PRAGMA foreign_key_list(workspace_transfers)"
+            ) { it.getText(2) to it.getText(4) }
+            assertTrue(foreignKeys.contains("operations" to "workspaceId"))
+            assertTrue(foreignKeys.contains("operations" to "id"))
+        } finally {
+            migrated.close()
+        }
+    }
+
     private fun newDatabaseName(): String =
         "migration-${UUID.randomUUID()}.db".also(databaseNames::add)
 
