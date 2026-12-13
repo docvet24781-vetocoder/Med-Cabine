@@ -51,11 +51,12 @@ internal object RestoreMoveLedgerReconciler {
 
             val ledger = validated[leg]
             if (ledger == null) {
-                // The executor persists the initial ledger before its first rename.
-                // Therefore a destination file without a ledger is never attributable
-                // to this operation and must be preserved for manual review.
-                if (!destination.isEmpty) {
-                    throw IOException("Move destination contains files but its durable ledger is missing.")
+                // The rollback name is unique to this restore and starts empty. For
+                // other legs, the destination may legitimately contain a database
+                // owned by an earlier phase (not by this move). Phase-aware planning
+                // must interpret those files; this reconciler must not invent a ledger.
+                if (leg == RestoreMoveLeg.ORIGINAL_TO_ROLLBACK && !destination.isEmpty) {
+                    throw IOException("Restore rollback destination contains files but its original-move ledger is missing.")
                 }
                 continue
             }
