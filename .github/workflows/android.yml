@@ -96,6 +96,7 @@ jobs:
           restore_move_ledger_reconciler_cases = []
           restore_move_ledger_coordinator_cases = []
           unified_restore_recovery_planner_cases = []
+          restore_startup_gate_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -154,6 +155,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("UnifiedRestoreRecoveryPlannerTest")
                   )
+                  restore_startup_gate_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RestoreStartupRecoveryGateTest")
+                  )
 
           print("RestoreMoveLedgerReconcilerTest cases:", len(restore_move_ledger_reconciler_cases))
           if len(restore_move_ledger_reconciler_cases) != 9:
@@ -189,6 +194,18 @@ jobs:
           )
           if unified_planner_failures:
               print(f"::error::Unified restore recovery planner tests contain {unified_planner_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+
+          print("RestoreStartupRecoveryGateTest cases:", len(restore_startup_gate_cases))
+          if len(restore_startup_gate_cases) != 5:
+              print(f"::error::Expected exactly 5 startup restore recovery gate tests; found {len(restore_startup_gate_cases)}.")
+              sys.exit(1)
+          startup_gate_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in restore_startup_gate_cases
+          )
+          if startup_gate_failures:
+              print(f"::error::Startup restore recovery gate tests contain {startup_gate_failures} failed, errored, or skipped cases.")
               sys.exit(1)
 
           codec_failures = sum(
