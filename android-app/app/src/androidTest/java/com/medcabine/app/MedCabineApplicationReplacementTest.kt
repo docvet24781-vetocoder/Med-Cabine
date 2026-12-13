@@ -2,6 +2,7 @@ package com.medcabine.app
 
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.DatabaseReplacementOutcome
 import kotlinx.coroutines.runBlocking
@@ -12,7 +13,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import androidx.test.ext.junit.runners.AndroidJUnit4
 
 @RunWith(AndroidJUnit4::class)
 class MedCabineApplicationReplacementTest {
@@ -33,7 +33,7 @@ class MedCabineApplicationReplacementTest {
                     DatabaseReplacementOutcome.Installed
                 },
                 beforePublish = { candidate ->
-                    assertSame(resultSessionGeneration(original), candidate.session.generation)
+                    assertEquals(original.generation + 1L, candidate.session.generation)
                     assertEquals(DatabaseOperationGate.State.OPEN, candidate.session.operationGate.snapshot().state)
                     assertThrows(IllegalStateException::class.java) {
                         controller.currentSession()
@@ -51,7 +51,4 @@ class MedCabineApplicationReplacementTest {
             scenario.close()
         }
     }
-
-    private fun resultSessionGeneration(original: com.medcabine.app.data.local.MedCabineDatabaseSession): Long =
-        original.generation + 1L
 }
