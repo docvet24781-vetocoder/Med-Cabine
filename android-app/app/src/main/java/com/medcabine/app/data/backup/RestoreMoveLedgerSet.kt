@@ -25,23 +25,23 @@ class RestoreMoveLedgerSet private constructor(
             val expected = mapOf(
                 journal.originalMoveOperationId to Expected(
                     RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
-                    DatabaseFileOperations.ScopedLiveName,
+                    ScopedDatabaseFileOperations.LIVE_DATABASE_NAME,
                     journal.rollbackDatabaseName
                 ),
                 journal.installMoveOperationId to Expected(
                     RestoreMoveLeg.STAGED_TO_LIVE,
                     journal.stagedDatabaseName,
-                    DatabaseFileOperations.ScopedLiveName
+                    ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
                 ),
                 journal.failedInstallMoveOperationId to Expected(
                     RestoreMoveLeg.FAILED_INSTALL_TO_STAGING,
-                    DatabaseFileOperations.ScopedLiveName,
+                    ScopedDatabaseFileOperations.LIVE_DATABASE_NAME,
                     journal.stagedDatabaseName
                 ),
                 journal.rollbackMoveOperationId to Expected(
                     RestoreMoveLeg.ROLLBACK_TO_LIVE,
                     journal.rollbackDatabaseName,
-                    DatabaseFileOperations.ScopedLiveName
+                    ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
                 )
             )
             if (persistedLedgers.map { it.operationId }.toSet().size != persistedLedgers.size) {
