@@ -44,7 +44,7 @@ class MedCabineMigrationTest {
             assertEquals("workspace-1", database.readString("SELECT id FROM workspaces"))
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM products"))
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
-            assertEquals(8, database.readInt("PRAGMA user_version"))
+            assertEquals(MedCabineDatabase.SCHEMA_VERSION, database.readInt("PRAGMA user_version"))
             database.assertIndexExists("index_operations_workspaceId_id")
             database.assertIndexExists("index_purchase_lines_workspaceId_operationId")
             database.assertIndexExists("index_purchase_lines_workspaceId_productId")

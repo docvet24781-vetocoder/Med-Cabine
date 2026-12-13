@@ -96,7 +96,7 @@ class BackupRestoreValidator(
         }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 8
+        const val CURRENT_SCHEMA_VERSION = MedCabineDatabase.SCHEMA_VERSION
     }
 }
 

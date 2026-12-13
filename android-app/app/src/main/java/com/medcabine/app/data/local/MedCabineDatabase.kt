@@ -18,7 +18,7 @@ import androidx.sqlite.execSQL
         PurchaseLineEntity::class,
         TransferEntity::class
     ],
-    version = 8,
+    version = SCHEMA_VERSION,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -28,6 +28,8 @@ abstract class MedCabineDatabase : RoomDatabase() {
     abstract fun operationDao(): OperationDao
 
     companion object {
+        const val SCHEMA_VERSION = 8
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) =
                 migrateStatements { sql -> db.execSQL(sql) }

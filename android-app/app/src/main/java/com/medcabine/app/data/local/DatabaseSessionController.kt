@@ -42,8 +42,8 @@ private suspend fun validateRoomDatabase(database: MedCabineDatabase) {
         reader.usePrepared("PRAGMA user_version") { statement ->
             check(statement.step()) { "Room database has no schema version." }
             val version = statement.getLong(0).toInt()
-            check(version == 7) {
-                "Room database schema version $version does not match expected version 7."
+            check(version == MedCabineDatabase.SCHEMA_VERSION) {
+                "Room database schema version $version does not match expected version ${MedCabineDatabase.SCHEMA_VERSION}."
             }
         }
     }
