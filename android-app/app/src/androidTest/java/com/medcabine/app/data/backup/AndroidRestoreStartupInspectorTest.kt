@@ -260,6 +260,14 @@ class AndroidRestoreStartupInspectorTest {
             assertTrue(staged.isFile)
             assertEquals("failed-installed-candidate", staged.readText())
             assertFalse(rollback.exists())
+
+            val repeated = AndroidRestoreStartupInspector(directory).inspect()
+            assertEquals(
+                RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE,
+                repeated.journalDecision?.action
+            )
+            assertEquals("original-database", live.readText())
+            assertEquals("failed-installed-candidate", staged.readText())
         } finally {
             directory.deleteRecursively()
         }
