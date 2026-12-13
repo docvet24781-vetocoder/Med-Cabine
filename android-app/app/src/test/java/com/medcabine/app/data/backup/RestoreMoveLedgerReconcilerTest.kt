@@ -109,23 +109,28 @@ class RestoreMoveLedgerReconcilerTest {
 
     @Test
     fun rejectsAmbiguousWalMoveIntentEvenWhenMainDatabaseIsConsistent() {
-        val ledger = newLedger(
-            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
-            DatabaseFileMoveLedger.Status.PENDING
-        ).copy(entries = newLedger(
-            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
-            DatabaseFileMoveLedger.Status.PENDING
-        ).entries.map {
-            when (it.member) {
-                DatabaseFileSet.Member.DATABASE -> it.copy(status = DatabaseFileMoveLedger.Status.PENDING)
-                DatabaseFileSet.Member.WRITE_AHEAD_LOG -> it.copy(status = DatabaseFileMoveLedger.Status.MOVE_INTENT)
-                else -> it
+        val source = liveName()
+        val destination = journal.rollbackDatabaseName
+        val initial = DatabaseFileMoveLedger.fromSnapshot(
+            operationId = operationId(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK),
+            sourceDatabaseName = source,
+            destinationDatabaseName = destination,
+            snapshot = snapshot(
+                source,
+                setOf(DatabaseFileSet.Member.DATABASE, DatabaseFileSet.Member.WRITE_AHEAD_LOG)
+            )
+        )
+        val ledger = initial.copy(entries = initial.entries.map {
+            if (it.member == DatabaseFileSet.Member.WRITE_AHEAD_LOG) {
+                it.copy(status = DatabaseFileMoveLedger.Status.MOVE_INTENT)
+            } else {
+                it
             }
         })
         val inventory = inventories(
             RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to RestoreMoveLedgerReconciler.Endpoints(
-                snapshot(liveName(), setOf(DatabaseFileSet.Member.DATABASE, DatabaseFileSet.Member.WRITE_AHEAD_LOG)),
-                snapshot(journal.rollbackDatabaseName, setOf(DatabaseFileSet.Member.WRITE_AHEAD_LOG))
+                snapshot(source, setOf(DatabaseFileSet.Member.DATABASE, DatabaseFileSet.Member.WRITE_AHEAD_LOG)),
+                snapshot(destination, setOf(DatabaseFileSet.Member.WRITE_AHEAD_LOG))
             )
         )
         assertThrows(IOException::class.java) {
