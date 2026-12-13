@@ -260,6 +260,54 @@ class RestoreMoveLedgerReconcilerTest {
     }
 
     @Test
+    fun keepsPreparedRollbackLedgerUntouchedUntilInstalledCandidateIsStaged() {
+        val rollbackJournal = journal.copy(phase = RestoreJournalPhase.ROLLBACK_STARTED)
+        val original = newLedger(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
+            DatabaseFileMoveLedger.Status.MOVED
+        )
+        val install = newLedger(
+            RestoreMoveLeg.STAGED_TO_LIVE,
+            DatabaseFileMoveLedger.Status.MOVED
+        )
+        val rollback = newLedger(
+            RestoreMoveLeg.ROLLBACK_TO_LIVE,
+            DatabaseFileMoveLedger.Status.PENDING
+        )
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
+                liveName(), journal.rollbackDatabaseName, true, true
+            ),
+            RestoreMoveLeg.STAGED_TO_LIVE to endpoint(
+                journal.stagedDatabaseName, liveName(), false, true
+            ),
+            RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to endpoint(
+                liveName(), journal.stagedDatabaseName, true, false
+            ),
+            RestoreMoveLeg.ROLLBACK_TO_LIVE to endpoint(
+                journal.rollbackDatabaseName, liveName(), true, true
+            )
+        )
+
+        val result = RestoreMoveLedgerReconciler.reconcile(
+            rollbackJournal,
+            listOf(original, install, rollback),
+            inventory
+        )
+
+        assertEquals(original, result.getValue(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK))
+        assertEquals(install, result.getValue(RestoreMoveLeg.STAGED_TO_LIVE))
+        assertEquals(rollback, result.getValue(RestoreMoveLeg.ROLLBACK_TO_LIVE))
+        assertEquals(
+            RestoreLedgerRecoveryAction.STAGE_FAILED_INSTALL_DATABASE,
+            RestoreLedgerRecoveryPlanner.decideReconciled(
+                rollbackJournal,
+                result.values
+            ).action
+        )
+    }
+
+    @Test
     fun rejectsUnresolvedIntentInHistoricalLegAfterSuccessorHasStarted() {
         val rollbackJournal = journal.copy(phase = RestoreJournalPhase.ROLLBACK_STARTED)
         val original = newLedger(
