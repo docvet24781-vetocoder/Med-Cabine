@@ -76,10 +76,27 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          root = pathlib.Path("android-app/app/build/test-results/testDebugUnitTest")
-          reports = sorted(root.glob("TEST-*.xml")) if root.exists() else []
+          # Gradle is invoked with -p android-app, while runner wrappers may
+          # execute verification from either the repository root or that project.
+          # Resolve both layouts explicitly and retain a recursive fallback.
+          roots = [
+              pathlib.Path("android-app/app/build/test-results/testDebugUnitTest"),
+              pathlib.Path("app/build/test-results/testDebugUnitTest"),
+          ]
+          reports = sorted({report for root in roots if root.exists() for report in root.glob("TEST-*.xml")})
           if not reports:
-              print("::error::No JVM unit-test XML report was produced.")
+              reports = sorted(
+                  report for report in pathlib.Path(".").glob("**/testDebugUnitTest/TEST-*.xml")
+                  if ".gradle" not in report.parts
+              )
+          if not reports:
+              print(f"::error::No JVM unit-test XML report was produced from cwd={pathlib.Path.cwd()}.")
+              for root in roots:
+                  print(f"::group::Report directory diagnostic: {root}")
+                  print(f"exists={root.exists()}")
+                  if root.parent.exists():
+                      print("\\n".join(str(path) for path in sorted(root.parent.glob("**/TEST-*.xml"))[:30]))
+                  print("::endgroup::")
               sys.exit(1)
 
           totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
@@ -378,10 +395,29 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          root = pathlib.Path("android-app/app/build/outputs/androidTest-results/connected")
-          reports = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
+          # Resolve Gradle output from repository-root and android-app-root
+          # working directories. A missing report must still fail with diagnostics.
+          roots = [
+              pathlib.Path("android-app/app/build/outputs/androidTest-results/connected"),
+              pathlib.Path("app/build/outputs/androidTest-results/connected"),
+          ]
+          reports = sorted({
+              report for root in roots if root.exists()
+              for report in root.rglob("TEST-*.xml")
+          })
           if not reports:
-              print("::error::No Android instrumentation XML report was produced.")
+              reports = sorted(
+                  report for report in pathlib.Path(".").glob("**/androidTest-results/connected/**/TEST-*.xml")
+                  if ".gradle" not in report.parts
+              )
+          if not reports:
+              print(f"::error::No Android instrumentation XML report was produced from cwd={pathlib.Path.cwd()}.")
+              for root in roots:
+                  print(f"::group::Report directory diagnostic: {root}")
+                  print(f"exists={root.exists()}")
+                  if root.parent.exists():
+                      print("\\n".join(str(path) for path in sorted(root.parent.glob("**/TEST-*.xml"))[:30]))
+                  print("::endgroup::")
               sys.exit(1)
 
           totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
