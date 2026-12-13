@@ -1,7 +1,7 @@
 # Restore transaction design and release gates
 
 Status: design review only — live database replacement is NOT enabled.
-Reviewed against branch commit `82a0f4f86f5f67b3c3481b6df476339b31448133` (2026-12-13).
+Reviewed against branch commit `5482414dcb2144d45b11e09a0f1b2a5cced90797` (2026-12-13).
 
 ## 1. Verified components
 
@@ -16,7 +16,7 @@ Reviewed against branch commit `82a0f4f86f5f67b3c3481b6df476339b31448133` (2026-
 
 ## 2. Confirmed missing integration
 
-There is currently no production restore transaction coordinator connecting SAF import, preflight validation, journaled file replacement, candidate validation, rollback, and the Room session handoff. The backup UI currently exposes export; it does not expose restore.
+There is currently no production restore transaction coordinator connecting the existing SAF importer, preflight validation, journaled file replacement, candidate validation, rollback, and the Room session handoff. `MainActivity` wires backup export only; the importer and restore path are not exposed through the UI. The startup inspector is a recovery gate, not the forward restore coordinator.
 
 The startup inspector deliberately auto-recovers only `ROLLBACK_STARTED` and `FAILED_INSTALL_STAGED`. Other journal phases are planned but not executed:
 - `PREPARED` → `ABORT_PREPARED_RESTORE`
@@ -71,7 +71,7 @@ At every restart boundary:
 
 ## 5. Room session handoff requirement
 
-The existing controller publishes a new session after its internal validation. The restore coordinator must also durably commit the journal before presentation resumes. The implementation should introduce a narrow post-validation/pre-publication hook (or an equivalently strong handoff API) so a failed journal commit cannot expose a live session while the restore remains ambiguously uncommitted. Preserve the existing fail-closed behavior on callback cancellation, Room-open failure, and validation failure.
+`DatabaseSessionController.replaceAfterQuiescence` already exposes `beforePublish`, which runs after the candidate Room session has passed integrity, foreign-key, and schema validation but before the new session is made observable. `DatabaseSessionControllerTest` covers both ordering (`beforePublishHookRunsAfterCandidateValidationButBeforeSessionPublication`) and fail-closed behavior when the hook throws (`beforePublishFailureClosesValidatedCandidateAndLeavesControllerFailClosed`). The restore coordinator must use this existing hook to durably persist `COMMITTED` (or `ROLLED_BACK`) before presentation resumes. Do not add a second handoff mechanism. Preserve the existing fail-closed behavior on callback cancellation, Room-open failure, validation failure, or journal-commit failure.
 
 Do not invoke `currentSession()` from the restore callback: Room is deliberately closed there.
 
