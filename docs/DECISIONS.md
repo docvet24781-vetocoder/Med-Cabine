@@ -459,3 +459,14 @@ This file records decisions that should not be silently changed. Add new decisio
 - `DatabaseSessionControllerTest` is exactly **9/9** on API 26 and API 35. The new `cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted` test is present exactly once and passes on both APIs.
 - This verifies cancellation while application quiescence is waiting for a live operation lease, before Room close. The session remains published, gate stays QUIESCING and presentation stays paused until the lease drains and explicit abort resumes the old session.
 - It does not authorize cancellation after Room close, live database file replacement, rollback cleanup, SAF, restore UI or a power-loss durability claim. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## ADR-040 — Cancellation after Room close during candidate validation (2026-12-13)
+
+- **Status:** Implemented; API 26/API 35 validation pending.
+- **Context:** ADR-039 proves cancellation while quiescence is still waiting for active leases, before Room closes. It does not cover cancellation after the old Room instance has closed and the replacement candidate has been opened but not yet validated.
+- **Decision:** Add a real-Android instrumentation test using a unique database file and injected validation barrier. The test waits until the candidate has been opened and validation is suspended, confirms the old Room instance and old gate are closed, then cancels the transition.
+- **Required outcome:** The unpublished candidate must be closed, the old session must not be republished, and subsequent `currentSession()` calls must fail closed. No database file is deleted, renamed, copied or repaired by this test.
+- **Cancellation boundary:** The file replacement callback remains protected by `NonCancellable`; cancellation during post-close Room candidate validation is different and must leave the controller unavailable rather than guessing which database is safe.
+- **CI:** Raise the exact `DatabaseSessionControllerTest` gate from 11 to 12. Both API 26 and API 35 must execute the case with zero failures/errors/skips before this phase is accepted.
+- **Non-goals:** This does not authorize live file replacement, rollback cleanup, SAF, restore UI, or power-loss durability claims. PR #1 remains Draft/open/unmerged; `main` is untouched.

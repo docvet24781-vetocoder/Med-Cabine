@@ -422,4 +422,54 @@ class DatabaseSessionControllerTest {
         }
     }
 
+
+    @Test
+    fun cancellationDuringCandidateValidationAfterRoomCloseFailsClosedWithoutPublishing() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val databaseName = "session-cancel-after-close-${UUID.randomUUID()}.db"
+        val openedDatabases = mutableListOf<MedCabineDatabase>()
+        val validationStarted = CompletableDeferred<Unit>()
+        val allowValidationToFinish = CompletableDeferred<Unit>()
+        val controller = DatabaseSessionController(
+            application,
+            DatabaseSessionDependencies(
+                openDatabase = { context ->
+                    MedCabineDatabaseFactory.create(context, databaseName).also(openedDatabases::add)
+                },
+                validateDatabase = { database ->
+                    if (database !== openedDatabases.first()) {
+                        validationStarted.complete(Unit)
+                        allowValidationToFinish.await()
+                    }
+                }
+            )
+        )
+        val original = controller.currentSession()
+        original.operationGate.awaitQuiescence()
+
+        val transition = async(start = CoroutineStart.UNDISPATCHED) {
+            controller.reopenAfterQuiescence()
+        }
+
+        try {
+            withTimeout(5_000) { validationStarted.await() }
+            val unpublishedCandidate = openedDatabases[1]
+
+            // The old Room instance is already closed; cancellation must not resurrect it.
+            assertEquals(false, original.database.isOpen)
+            assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+
+            transition.cancelAndJoin()
+
+            // The candidate that was being validated is closed and never published.
+            assertEquals(false, unpublishedCandidate.isOpen)
+            assertThrows(IllegalStateException::class.java) { controller.currentSession() }
+            assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+        } finally {
+            transition.cancelAndJoin()
+            allowValidationToFinish.cancel()
+            openedDatabases.filter { it.isOpen }.forEach { it.close() }
+        }
+    }
+
 }

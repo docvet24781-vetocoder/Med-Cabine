@@ -497,3 +497,11 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - All four push/PR API artifacts were downloaded and manually inspected. Each has **75 Android instrumentation + 120 JVM = 195 tests**, with **0 failures, 0 errors and 0 skipped**. `DatabaseSessionControllerTest` is exactly **9/9** on both APIs; `cancelledApplicationReopenBeforeRoomCloseCanBeExplicitlyAborted` passed exactly once in each report.
 - Proven behavior: cancellation before Room close leaves the existing session published, presentation paused and gate QUIESCING while the outstanding operation lease remains active. After lease release, explicit `abortDatabaseQuiescence()` resumes the same gate and UI.
 - This is not proof of cancellation after Room close, live DB replacement, rollback cleanup, SAF, restore UI or power-loss durability. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## Post-close cancellation safety — implementation pending validation (2026-12-13)
+
+- Added `cancellationDuringCandidateValidationAfterRoomCloseFailsClosedWithoutPublishing` to the real Android `DatabaseSessionControllerTest` suite.
+- The test cancels while a newly opened Room candidate is blocked in validation, after the previous Room instance has closed. It requires the candidate to close, the old generation to remain CLOSED, and `currentSession()` to remain unavailable.
+- CI exact gate increased to 12 controller tests. Validation on API 26 and API 35 is pending; no claim of acceptance is made until both reports pass.
+- This is a session-lifecycle safety test only. Live database file replacement, rollback cleanup, SAF and restore UI remain blocked. PR #1 remains Draft/open/unmerged; `main` is untouched.
