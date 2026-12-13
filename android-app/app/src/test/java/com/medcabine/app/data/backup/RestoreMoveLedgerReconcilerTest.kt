@@ -91,7 +91,36 @@ class RestoreMoveLedgerReconcilerTest {
                     snapshot(destination, setOf(DatabaseFileSet.Member.DATABASE))
                 )
             )
-            val reconciled = RestoreMoveLedgerReconciler.reconcile(journal, listOf(ledger), inventory)
+            // ROLLBACK_TO_LIVE consumes the rollback file set created by
+            // ORIGINAL_TO_ROLLBACK. Model that prerequisite ledger as well;
+            // otherwise the reconciler correctly rejects a populated rollback
+            // destination whose creating move has no durable ledger.
+            val ledgers = if (leg == RestoreMoveLeg.ROLLBACK_TO_LIVE) {
+                val originalSource = liveName()
+                val originalDestination = journal.rollbackDatabaseName
+                val originalLedger = DatabaseFileMoveLedger.fromSnapshot(
+                    operationId = journal.originalMoveOperationId,
+                    sourceDatabaseName = originalSource,
+                    destinationDatabaseName = originalDestination,
+                    snapshot = snapshot(
+                        originalSource,
+                        setOf(DatabaseFileSet.Member.DATABASE, DatabaseFileSet.Member.WRITE_AHEAD_LOG)
+                    )
+                ).copy(entries = DatabaseFileSet.Member.entries.map { member ->
+                    DatabaseFileMoveLedger.Entry(
+                        member = member,
+                        status = when (member) {
+                            DatabaseFileSet.Member.DATABASE -> DatabaseFileMoveLedger.Status.PENDING
+                            DatabaseFileSet.Member.WRITE_AHEAD_LOG -> DatabaseFileMoveLedger.Status.MOVE_INTENT
+                            else -> DatabaseFileMoveLedger.Status.ABSENT
+                        }
+                    )
+                })
+                listOf(ledger, originalLedger)
+            } else {
+                listOf(ledger)
+            }
+            val reconciled = RestoreMoveLedgerReconciler.reconcile(journal, ledgers, inventory)
                 .getValue(leg)
 
             assertEquals(
