@@ -32,14 +32,14 @@ class UnifiedRestoreRecoveryPlannerTest {
     }
 
     @Test fun rollbackWithoutDurableEvidencePreservesFiles() {
-        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(journal))
+        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(journal, rollback = true))
         assertEquals(UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW, result.route)
         assertEquals(RestoreRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW, result.journalDecision?.action)
     }
 
     @Test fun rollbackUsesDurableLedgerPlanner() {
         val evidence = evidence(journal, originalLedger)
-        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(journal), evidence)
+        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(journal, rollback = true), evidence)
         assertEquals(UnifiedRestoreRecoveryDecision.Route.DURABLE_MOVE_LEDGERS, result.route)
         assertNull(result.journalDecision)
         assertEquals(RestoreLedgerRecoveryAction.RESTORE_ORIGINAL_DATABASE, result.ledgerDecision?.action)
@@ -48,7 +48,7 @@ class UnifiedRestoreRecoveryPlannerTest {
     @Test fun mismatchedOperationEvidencePreservesFiles() {
         val evidence = evidence(journal, originalLedger)
         val other = journal(RestoreJournalPhase.ROLLBACK_STARTED, "123e4567-e89b-42d3-a456-426614174001")
-        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(other), evidence)
+        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(other, rollback = true), evidence)
         assertEquals(UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW, result.route)
         assertEquals(
             RestoreLedgerRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,
@@ -58,7 +58,7 @@ class UnifiedRestoreRecoveryPlannerTest {
 
     @Test fun failedInstallStagedPhaseAlsoRequiresLedgerEvidence() {
         val failed = journal(RestoreJournalPhase.FAILED_INSTALL_STAGED)
-        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(failed), evidence(failed, originalLedger(failed)))
+        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(failed, rollback = true), evidence(failed, originalLedger(failed)))
         assertEquals(UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW, result.route)
         assertEquals(
             RestoreLedgerRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,
@@ -74,7 +74,7 @@ class UnifiedRestoreRecoveryPlannerTest {
     }
 
     @Test fun missingOriginalLedgerInEvidenceFailsClosed() {
-        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(journal), evidence(journal))
+        val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(journal, rollback = true), evidence(journal))
         assertEquals(UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW, result.route)
         assertEquals(
             RestoreLedgerRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,
@@ -88,7 +88,7 @@ class UnifiedRestoreRecoveryPlannerTest {
         record: RestoreJournalRecord?,
         live: Boolean = false,
         staged: Boolean = false,
-        rollback: Boolean = true
+        rollback: Boolean = false
     ) = RestoreRecoverySnapshot(record, live, staged, rollback)
 
     private fun evidence(
