@@ -55,7 +55,9 @@ fun MedCabineApp(
     paymentViewModel: PaymentViewModel,
     operationEntryViewModel: OperationEntryViewModel,
     operationHistoryViewModel: OperationHistoryViewModel,
-    dashboardViewModel: DashboardViewModel
+    dashboardViewModel: DashboardViewModel,
+    onCreateBackup: () -> Unit = {},
+    backupStatus: String? = null
 ) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     var selectedWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -166,7 +168,9 @@ fun MedCabineApp(
                         onOpenPayments = { showPayments = true },
                         onOpenOperations = { showOperationEntry = true },
                         onOpenHistory = { showOperationHistory = true },
-                        onOpenDashboard = { showDashboard = true }
+                        onOpenDashboard = { showDashboard = true },
+                        onCreateBackup = onCreateBackup,
+                        backupStatus = backupStatus
                     )
                 }
                 item {
@@ -247,7 +251,9 @@ private fun WorkspaceOverviewCard(
     onOpenPayments: () -> Unit,
     onOpenOperations: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenDashboard: () -> Unit
+    onOpenDashboard: () -> Unit,
+    onCreateBackup: () -> Unit,
+    backupStatus: String?
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -287,6 +293,17 @@ private fun WorkspaceOverviewCard(
             OutlinedButton(onClick = onOpenCatalogue, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Storefront, contentDescription = null)
                 Text("  Ouvrir le catalogue")
+            }
+            OutlinedButton(onClick = onCreateBackup, modifier = Modifier.fillMaxWidth()) {
+                Text("  Créer une sauvegarde")
+            }
+            backupStatus?.let { status ->
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (status.startsWith("Échec")) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
             OutlinedButton(onClick = onAddAnother) {
                 Icon(Icons.Default.Add, contentDescription = null)
