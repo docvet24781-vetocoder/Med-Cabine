@@ -126,6 +126,32 @@ class ValidatedRestoreDatabaseStagerTest {
     }
 
     @Test
+    fun removesOnlyOwnedDestinationReservationWhenPublicationHasNotStarted() = runBlocking {
+        val source = createValidatedSource()
+        val operationId = UUID.randomUUID().toString()
+        val stagedName = ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId)
+        val stagedFile = context.getDatabasePath(stagedName)
+        ownedDatabaseNames += stagedName
+        val temporary = File(stagedFile.parentFile, "$stagedName.tmp")
+        val stager = ValidatedRestoreDatabaseStager(
+            context,
+            RestoreDatabaseStagingFaultInjector { checkpoint ->
+                if (checkpoint == RestoreDatabaseStagingCheckpoint.AFTER_DESTINATION_RESERVATION) {
+                    throw IOException("injected reservation boundary failure")
+                }
+            }
+        )
+
+        assertThrows(IOException::class.java) {
+            runBlocking { stager.stage(source, operationId) }
+        }
+
+        assertFalse("Unpublished owned reservation must be removed", stagedFile.exists())
+        assertFalse("Owned temporary copy must be removed", temporary.exists())
+        assertTrue("Preflight source must remain intact", source.file.isFile)
+    }
+
+    @Test
     fun preservesPublishedCandidateWhenDirectoryDurabilityIsUncertain() = runBlocking {
         val source = createValidatedSource()
         val operationId = UUID.randomUUID().toString()
