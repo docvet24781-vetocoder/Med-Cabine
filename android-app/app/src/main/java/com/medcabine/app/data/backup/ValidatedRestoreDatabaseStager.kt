@@ -22,6 +22,7 @@ import java.util.UUID
 internal enum class RestoreDatabaseStagingCheckpoint {
     BEFORE_COPY,
     AFTER_COPY_FSYNC,
+    AFTER_DESTINATION_RESERVATION,
     AFTER_ATOMIC_PUBLICATION,
     AFTER_TEMPORARY_REMOVAL,
     BEFORE_DIRECTORY_FSYNC,
@@ -52,9 +53,10 @@ data class StagedRestoreDatabase internal constructor(
  * Copies a preflight-validated database into the operation-scoped filename consumed
  * by the restore move protocol. The preflight source is never modified or deleted.
  *
- * Publication uses a same-directory hard link: unlike a check-then-rename sequence,
- * link creation fails atomically when the destination already exists. The temporary
- * file is fsynced before publication and the directory is fsynced afterwards.
+ * Publication reserves the destination with exclusive creation, then atomically renames
+ * the fsynced temporary file over that app-owned reservation in the same directory.
+ * The exclusive reservation prevents replacing a pre-existing candidate, while rename
+ * avoids hard-link permission restrictions on Android app-private files.
  */
 class ValidatedRestoreDatabaseStager internal constructor(
     context: Context,
@@ -104,6 +106,7 @@ class ValidatedRestoreDatabaseStager internal constructor(
         }
 
         var temporaryCreated = false
+        var destinationReserved = false
         try {
             faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.BEFORE_COPY)
             if (!temporary.createNewFile()) {
@@ -124,18 +127,23 @@ class ValidatedRestoreDatabaseStager internal constructor(
                 throw IOException("Restore staging copy changed during transfer or failed SHA-256 verification.")
             }
 
-            // link(2) atomically creates the destination and never replaces an existing file.
+            // Claim the destination with O_EXCL semantics before publication. This
+            // fails without modifying any pre-existing file and serializes duplicate
+            // operation IDs. The subsequent same-directory rename atomically replaces
+            // only this reservation with the complete, already-fsynced candidate.
+            if (!destination.createNewFile()) {
+                throw IOException("Operation-scoped restore destination was claimed concurrently.")
+            }
+            destinationReserved = true
+            faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_DESTINATION_RESERVATION)
             try {
-                Os.link(temporary.absolutePath, destination.absolutePath)
+                Os.rename(temporary.absolutePath, destination.absolutePath)
             } catch (failure: Exception) {
                 throw IOException("Could not atomically publish the operation-scoped restore database.", failure)
             }
-            faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_ATOMIC_PUBLICATION)
-
-            if (!temporary.delete()) {
-                throw IOException("Could not remove the temporary restore copy after publication.")
-            }
             temporaryCreated = false
+            destinationReserved = false
+            faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_ATOMIC_PUBLICATION)
             faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_TEMPORARY_REMOVAL)
 
             faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.BEFORE_DIRECTORY_FSYNC)
@@ -158,6 +166,15 @@ class ValidatedRestoreDatabaseStager internal constructor(
                 try {
                     if (temporary.exists() && !temporary.delete()) {
                         throw IOException("Could not clean the owned temporary restore copy.")
+                    }
+                } catch (cleanupFailure: Throwable) {
+                    failure.addSuppressed(cleanupFailure)
+                }
+            }
+            if (destinationReserved) {
+                try {
+                    if (destination.exists() && !destination.delete()) {
+                        throw IOException("Could not remove the owned unpublished restore reservation.")
                     }
                 } catch (cleanupFailure: Throwable) {
                     failure.addSuppressed(cleanupFailure)
