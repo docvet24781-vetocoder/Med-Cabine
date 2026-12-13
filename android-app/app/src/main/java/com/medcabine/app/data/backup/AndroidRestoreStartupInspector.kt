@@ -10,10 +10,9 @@ import kotlinx.coroutines.withContext
 /**
  * Android filesystem adapter for the pure startup recovery gate.
  *
- * This adapter is intentionally read-only with respect to database candidates. It
- * inventories the live/staged/rollback SQLite file sets and, for rollback phases,
- * delegates durable ledger reconciliation to the coordinator. It must run before
- * DatabaseSessionController.currentSession() is called.
+ * This adapter runs before DatabaseSessionController.currentSession(). It may complete
+ * only journal-authorized rollback moves through durable move ledgers; all other
+ * ambiguous layouts remain fail-closed and preserve every candidate.
  */
 internal class AndroidRestoreStartupInspector(
     private val databaseDirectory: File
@@ -40,9 +39,12 @@ internal class AndroidRestoreStartupInspector(
         }
 
         val journalStore = RestoreJournalStore(databaseDirectory)
-        val journal = journalStore.read()
+        var journal = journalStore.read()
         if (File(databaseDirectory, RestoreJournalStore.TEMPORARY_FILE_NAME).exists()) {
             throw IOException("An uncommitted restore journal temporary file requires manual review.")
+        }
+        if (journal != null) {
+            journal = recoverRollbackBeforeRoom(journalStore, journal)
         }
 
         if (journal == null) {
@@ -140,6 +142,61 @@ internal class AndroidRestoreStartupInspector(
         )
     }
 
+    /**
+     * Complete only the bounded, journal-authorized rollback sequence before Room opens.
+     * Each executor invocation performs at most one move leg and durably advances the
+     * journal. Re-inspection is mandatory between legs; no candidate is deleted.
+     */
+    private fun recoverRollbackBeforeRoom(
+        journalStore: RestoreJournalStore,
+        initialJournal: RestoreJournalRecord
+    ): RestoreJournalRecord {
+        var current = initialJournal
+        repeat(MAX_ROLLBACK_RECOVERY_STEPS) {
+            if (current.phase != RestoreJournalPhase.ROLLBACK_STARTED &&
+                current.phase != RestoreJournalPhase.FAILED_INSTALL_STAGED
+            ) {
+                return current
+            }
+
+            rejectUnexpectedRestoreArtifacts(current)
+            val stores = mapOf(
+                RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to DatabaseFileMoveLedgerStore(
+                    databaseDirectory, current.originalMoveOperationId
+                ),
+                RestoreMoveLeg.STAGED_TO_LIVE to DatabaseFileMoveLedgerStore(
+                    databaseDirectory, current.installMoveOperationId
+                ),
+                RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to DatabaseFileMoveLedgerStore(
+                    databaseDirectory, current.failedInstallMoveOperationId
+                ),
+                RestoreMoveLeg.ROLLBACK_TO_LIVE to DatabaseFileMoveLedgerStore(
+                    databaseDirectory, current.rollbackMoveOperationId
+                )
+            )
+            val executor = RestoreLedgerRecoveryExecutor(
+                journalPersistence = journalStore,
+                moveStores = stores,
+                fileOperations = ScopedDatabaseFileOperations(databaseDirectory, current.operationId)
+            )
+            val result = executor.recover(current)
+            if (result.decision.action == RestoreLedgerRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW) {
+                throw IOException(result.decision.reason)
+            }
+            if (result.journal == current) {
+                throw IOException("Rollback recovery did not durably advance the journal; preserve every candidate.")
+            }
+            current = result.journal
+        }
+
+        if (current.phase == RestoreJournalPhase.ROLLBACK_STARTED ||
+            current.phase == RestoreJournalPhase.FAILED_INSTALL_STAGED
+        ) {
+            throw IOException("Rollback recovery exceeded its bounded step count; preserve every candidate.")
+        }
+        return current
+    }
+
     private fun inspectSet(databaseName: String): DatabaseFileSet.Snapshot {
         val snapshot = DatabaseFileSet.inDirectory(databaseDirectory, databaseName).inspect()
         if (!snapshot.isSafe) throw IOException("Database file set '$databaseName' contains an unsafe filesystem member.")
@@ -189,6 +246,7 @@ internal class AndroidRestoreStartupInspector(
         private const val LEDGER_PREFIX = "database-move-"
         private const val DEFAULT_STAGED_NAME = "med-cabine-restore-no-journal.db"
         private const val DEFAULT_ROLLBACK_NAME = "med-cabine-rollback-no-journal.db"
+        private const val MAX_ROLLBACK_RECOVERY_STEPS = 3
 
         fun from(context: Context): AndroidRestoreStartupInspector {
             val databaseFile = context.getDatabasePath(LIVE_DATABASE_NAME)
