@@ -1,14 +1,14 @@
 # Restore transaction design and release gates
 
 Status: design review only — live database replacement is NOT enabled.
-Reviewed against branch commit `5482414dcb2144d45b11e09a0f1b2a5cced90797` (2026-12-13).
+Reviewed against branch commit `c2c57780ae5be7cd9d66a2c57954c4cb6933e589` (2026-12-13).
 
 ## 1. Verified components
 
 - `RoomOwnedSqliteSnapshotter` creates a consistent snapshot through the production Room writer connection and validates the snapshot with the production BundledSQLiteDriver.
 - `BackupArchiveService` and `BackupArchiveCodec` create a bounded archive with manifest metadata and SHA-256 validation.
 - `SafBackupExporter` and `SafBackupImporter` isolate SAF stream ownership and private staging.
-- `BackupRestoreValidator` copies an extracted database to a private preflight database, runs the production Room migrations, then checks SQLite integrity, foreign keys, and schema version 7. It does not touch the live database.
+- `BackupRestoreValidator` copies an extracted database to a private preflight database, runs the production Room migrations, then checks SQLite integrity, foreign keys, and schema version 8. It does not touch the live database.
 - `RestoreJournalStore` persists checksummed journal state using temp-file fsync, atomic rename, and directory fsync.
 - `DatabaseFileMoveLedgerStore`, `DatabaseFileMoveExecutor`, `ScopedDatabaseFileOperations`, and `RestoreMoveLedgerRecoveryCoordinator` provide operation-scoped, per-member write-ahead move tracking and reconciliation.
 - `RestoreLedgerRecoveryExecutor` can complete rollback legs before Room startup. It never opens Room or deletes candidates.
