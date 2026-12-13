@@ -100,6 +100,18 @@ internal class AndroidRestoreStartupInspector(
                 )
             },
             reconcileRollback = { record ->
+                // Re-read the journal and every endpoint immediately before ledger
+                // reconciliation. Never reuse the earlier startup-layout snapshots as
+                // evidence for a later filesystem decision.
+                if (journalStore.read() != record ||
+                    File(databaseDirectory, RestoreJournalStore.TEMPORARY_FILE_NAME).exists()
+                ) {
+                    throw IOException("Restore journal changed during startup inspection.")
+                }
+                val freshLive = inspectSet(LIVE_DATABASE_NAME)
+                val freshStaged = inspectSet(record.stagedDatabaseName)
+                val freshRollback = inspectSet(record.rollbackDatabaseName)
+                rejectUnexpectedRestoreArtifacts(record)
                 val stores = mapOf(
                     RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to DatabaseFileMoveLedgerStore(
                         databaseDirectory, record.originalMoveOperationId
@@ -115,10 +127,10 @@ internal class AndroidRestoreStartupInspector(
                     )
                 )
                 val inventories = mapOf(
-                    RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to RestoreMoveLedgerReconciler.Endpoints(live, rollback),
-                    RestoreMoveLeg.STAGED_TO_LIVE to RestoreMoveLedgerReconciler.Endpoints(staged, live),
-                    RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to RestoreMoveLedgerReconciler.Endpoints(live, staged),
-                    RestoreMoveLeg.ROLLBACK_TO_LIVE to RestoreMoveLedgerReconciler.Endpoints(rollback, live)
+                    RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to RestoreMoveLedgerReconciler.Endpoints(freshLive, freshRollback),
+                    RestoreMoveLeg.STAGED_TO_LIVE to RestoreMoveLedgerReconciler.Endpoints(freshStaged, freshLive),
+                    RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to RestoreMoveLedgerReconciler.Endpoints(freshLive, freshStaged),
+                    RestoreMoveLeg.ROLLBACK_TO_LIVE to RestoreMoveLedgerReconciler.Endpoints(freshRollback, freshLive)
                 )
                 RestoreMoveLedgerRecoveryCoordinator.reconcileAndPersist(record, stores, inventories)
             }
