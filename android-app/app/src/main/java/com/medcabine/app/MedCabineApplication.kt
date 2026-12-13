@@ -38,7 +38,7 @@ class MedCabineApplication : Application() {
      * paused and the session controller fail-closed.
      */
     suspend fun replaceDatabaseSession(
-        replaceFiles: suspend (MedCabineDatabaseSession) -> com.medcabine.app.data.local.DatabaseReplacementOutcome
+        replaceFiles: suspend () -> com.medcabine.app.data.local.DatabaseReplacementOutcome
     ): com.medcabine.app.data.local.DatabaseReplacementResult {
         databaseSessionTransitionMutex.lock()
         try {
