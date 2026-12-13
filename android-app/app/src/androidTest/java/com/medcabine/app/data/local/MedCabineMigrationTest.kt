@@ -185,26 +185,27 @@ class MedCabineMigrationTest {
 
         val migrated = openCurrentDatabase(name)
         try {
-            assertEquals(8, migrated.openHelper.writableDatabase.version)
-            assertEquals(1, migrated.openHelper.writableDatabase.readInt(
-                "SELECT COUNT(*) FROM workspace_transfers WHERE id = 'transfer-legacy'"
-            ))
+            assertEquals(MedCabineDatabase.SCHEMA_VERSION, migrated.readInt("PRAGMA user_version"))
+            assertEquals(
+                1,
+                migrated.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id = 'transfer-legacy'")
+            )
             assertEquals(
                 "source-operation",
-                migrated.openHelper.writableDatabase.readString(
+                migrated.readString(
                     "SELECT sourceOperationId FROM workspace_transfers WHERE id = 'transfer-legacy'"
                 )
             )
             assertEquals(
                 "destination-operation",
-                migrated.openHelper.writableDatabase.readString(
+                migrated.readString(
                     "SELECT destinationOperationId FROM workspace_transfers WHERE id = 'transfer-legacy'"
                 )
             )
-            migrated.openHelper.writableDatabase.assertNoForeignKeyViolations(
+            migrated.assertNoForeignKeyViolations(
                 "Foreign-key violations after v7→v8 transfer migration"
             )
-            val foreignKeys = migrated.openHelper.writableDatabase.readRows(
+            val foreignKeys = migrated.readRows(
                 "PRAGMA foreign_key_list(workspace_transfers)"
             ) { it.getText(2) to it.getText(4) }
             assertTrue(foreignKeys.contains("operations" to "workspaceId"))
