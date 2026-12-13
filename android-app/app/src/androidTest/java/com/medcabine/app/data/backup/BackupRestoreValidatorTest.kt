@@ -3,6 +3,7 @@ package com.medcabine.app.data.backup
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import com.medcabine.app.data.local.WorkspaceEntity
 import com.medcabine.app.data.readString
@@ -49,6 +50,7 @@ class BackupRestoreValidatorTest {
             val archive = ByteArrayOutputStream()
             BackupArchiveService(
                 snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context),
+                operationGate = DatabaseOperationGate(1L),
                 schemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
                 appVersion = "1.0.0"
             ).writeArchive(archive, 1_800_000_000_000L)
