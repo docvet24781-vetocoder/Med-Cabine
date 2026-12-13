@@ -2,6 +2,7 @@ package com.medcabine.app.data.backup
 
 import android.content.Context
 import androidx.room.useReaderConnection
+import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
