@@ -1,5 +1,6 @@
 package com.medcabine.app.data.backup
 
+import com.medcabine.app.data.local.DatabaseOperationGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
@@ -13,6 +14,7 @@ import java.io.OutputStream
  */
 class BackupArchiveService(
     private val snapshotter: RoomOwnedSqliteSnapshotter,
+    private val operationGate: DatabaseOperationGate,
     private val schemaVersion: Int,
     private val appVersion: String
 ) {
@@ -23,7 +25,11 @@ class BackupArchiveService(
         require(schemaVersion > 0) { "Schema version must be positive." }
         require(createdAtEpochMillis > 0) { "Creation timestamp must be positive." }
 
-        val snapshot = snapshotter.createSnapshot()
+        // Protect only live Room access. Archive compression and SAF output do not
+        // need the database lease and must not unnecessarily delay a session handoff.
+        val snapshot = operationGate.withOperation {
+            snapshotter.createSnapshot()
+        }
         return try {
             withContext(Dispatchers.IO) {
                 BackupArchiveCodec.create(
