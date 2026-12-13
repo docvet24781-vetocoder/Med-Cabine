@@ -521,4 +521,79 @@ class DatabaseSessionControllerTest {
         }
     }
 
+    @Test
+    fun beforePublishHookRunsAfterCandidateValidationButBeforeSessionPublication() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val databaseName = "session-before-publish-" + UUID.randomUUID().toString() + ".db"
+        val opened = mutableListOf<MedCabineDatabase>()
+        val controller = DatabaseSessionController(
+            application,
+            DatabaseSessionDependencies(
+                openDatabase = { context ->
+                    MedCabineDatabaseFactory.create(context, databaseName).also(opened::add)
+                }
+            )
+        )
+        val original = controller.currentSession()
+        original.operationGate.awaitQuiescence()
+        var hookCompleted = false
+
+        val result = controller.replaceAfterQuiescence(
+            replaceFiles = {
+                assertEquals(false, original.database.isOpen)
+                DatabaseReplacementOutcome.Installed
+            },
+            beforePublish = { candidate ->
+                assertEquals(2, opened.size)
+                assertSame(opened[1], candidate.session.database)
+                assertTrue(candidate.session.database.isOpen)
+                assertThrows(IllegalStateException::class.java) { controller.currentSession() }
+                hookCompleted = true
+            }
+        )
+
+        assertTrue(hookCompleted)
+        assertSame(result.session, controller.currentSession())
+        assertEquals(DatabaseOperationGate.State.OPEN, result.session.operationGate.snapshot().state)
+        assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+    }
+
+    @Test
+    fun beforePublishFailureClosesValidatedCandidateAndLeavesControllerFailClosed() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val databaseName = "session-before-publish-failure-" + UUID.randomUUID().toString() + ".db"
+        val opened = mutableListOf<MedCabineDatabase>()
+        val closeCalls = AtomicInteger(0)
+        val controller = DatabaseSessionController(
+            application,
+            DatabaseSessionDependencies(
+                openDatabase = { context ->
+                    MedCabineDatabaseFactory.create(context, databaseName).also(opened::add)
+                },
+                closeDatabase = { database ->
+                    closeCalls.incrementAndGet()
+                    database.close()
+                }
+            )
+        )
+        val original = controller.currentSession()
+        original.operationGate.awaitQuiescence()
+
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                controller.replaceAfterQuiescence(
+                    replaceFiles = { DatabaseReplacementOutcome.Installed },
+                    beforePublish = { throw IOException("Injected durable journal commit failure.") }
+                )
+            }
+        }
+
+        assertEquals(2, opened.size)
+        assertEquals(false, opened[1].isOpen)
+        assertEquals(1, closeCalls.get())
+        assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
+        assertThrows(IllegalStateException::class.java) { controller.currentSession() }
+    }
+
+
 }
