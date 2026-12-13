@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
                     val session = app.databaseSessionController.currentSession()
                     val archiveService = BackupArchiveService(
                         snapshotter = RoomOwnedSqliteSnapshotter(session.database, applicationContext),
+                        operationGate = session.operationGate,
                         schemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
                         appVersion = BuildConfig.VERSION_NAME
                     )
