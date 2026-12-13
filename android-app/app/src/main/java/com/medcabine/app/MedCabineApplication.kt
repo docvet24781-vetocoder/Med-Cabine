@@ -38,12 +38,16 @@ class MedCabineApplication : Application() {
      * paused and the session controller fail-closed.
      */
     suspend fun replaceDatabaseSession(
-        replaceFiles: suspend () -> com.medcabine.app.data.local.DatabaseReplacementOutcome
+        replaceFiles: suspend () -> com.medcabine.app.data.local.DatabaseReplacementOutcome,
+        beforePublish: suspend (com.medcabine.app.data.local.DatabaseReplacementResult) -> Unit = {}
     ): com.medcabine.app.data.local.DatabaseReplacementResult {
         databaseSessionTransitionMutex.lock()
         try {
             beginDatabaseQuiescence()
-            val result = databaseSessionController.replaceAfterQuiescence(replaceFiles = replaceFiles)
+            val result = databaseSessionController.replaceAfterQuiescence(
+                replaceFiles = replaceFiles,
+                beforePublish = beforePublish
+            )
             // Both the installed database and a confirmed rollback get a fresh Room
             // generation. Rebind Compose/ViewModels only after validation succeeds.
             withContext(NonCancellable + Dispatchers.Main.immediate) {
