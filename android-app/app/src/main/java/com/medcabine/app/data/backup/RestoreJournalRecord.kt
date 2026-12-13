@@ -63,7 +63,7 @@ data class RestoreJournalRecord(
     ).joinToString("\n", postfix = "\n")
 
     companion object {
-        const val FORMAT_VERSION = 2
+        const val FORMAT_VERSION = 3
         private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
         private val VERSION_1_KEYS = setOf(
             "formatVersion",
