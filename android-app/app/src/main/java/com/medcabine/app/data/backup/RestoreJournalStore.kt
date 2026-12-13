@@ -35,7 +35,7 @@ internal fun interface RestoreJournalFaultInjector {
     }
 }
 
-internal interface RestoreJournalPersistence {
+interface RestoreJournalPersistence {
     @Throws(IOException::class)
     fun read(): RestoreJournalRecord?
 
