@@ -2,6 +2,7 @@ package com.medcabine.app.data.backup
 
 import java.io.Closeable
 import java.util.UUID
+import java.nio.charset.StandardCharsets
 
 /**
  * Durable intent record for a future restore replacement transaction.
@@ -14,10 +15,17 @@ data class RestoreJournalRecord(
     val phase: RestoreJournalPhase,
     val createdAtEpochMillis: Long,
     val stagedDatabaseName: String,
-    val rollbackDatabaseName: String
+    val rollbackDatabaseName: String,
+    val originalMoveOperationId: String = derivedMoveId(operationId, "original"),
+    val installMoveOperationId: String = derivedMoveId(operationId, "install")
 ) {
     init {
         require(UUID_PATTERN.matches(operationId)) { "Restore operation ID must be a UUID." }
+        require(UUID_PATTERN.matches(originalMoveOperationId)) { "Original move operation ID must be a UUID." }
+        require(UUID_PATTERN.matches(installMoveOperationId)) { "Install move operation ID must be a UUID." }
+        require(originalMoveOperationId != installMoveOperationId &&
+            originalMoveOperationId != operationId && installMoveOperationId != operationId
+        ) { "Restore and file-move operation IDs must be distinct." }
         require(createdAtEpochMillis > 0L) { "Restore journal timestamp must be positive." }
         require(stagedDatabaseName == "med-cabine-restore-$operationId.db") {
             "Restore staged database name must belong to this operation."
@@ -40,13 +48,15 @@ data class RestoreJournalRecord(
         "phase=${phase.name}",
         "createdAtEpochMillis=$createdAtEpochMillis",
         "stagedDatabaseName=$stagedDatabaseName",
-        "rollbackDatabaseName=$rollbackDatabaseName"
+        "rollbackDatabaseName=$rollbackDatabaseName",
+        "originalMoveOperationId=$originalMoveOperationId",
+        "installMoveOperationId=$installMoveOperationId"
     ).joinToString("\n", postfix = "\n")
 
     companion object {
-        const val FORMAT_VERSION = 1
+        const val FORMAT_VERSION = 2
         private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-        private val REQUIRED_KEYS = setOf(
+        private val VERSION_1_KEYS = setOf(
             "formatVersion",
             "operationId",
             "phase",
@@ -54,6 +64,7 @@ data class RestoreJournalRecord(
             "stagedDatabaseName",
             "rollbackDatabaseName"
         )
+        private val REQUIRED_KEYS = VERSION_1_KEYS + setOf("originalMoveOperationId", "installMoveOperationId")
         private val ALLOWED_TRANSITIONS = mapOf(
             RestoreJournalPhase.PREPARED to setOf(RestoreJournalPhase.ORIGINAL_MOVED, RestoreJournalPhase.ROLLED_BACK),
             RestoreJournalPhase.ORIGINAL_MOVED to setOf(RestoreJournalPhase.RESTORE_INSTALLED, RestoreJournalPhase.ROLLED_BACK),
@@ -61,6 +72,9 @@ data class RestoreJournalRecord(
             RestoreJournalPhase.COMMITTED to emptySet(),
             RestoreJournalPhase.ROLLED_BACK to emptySet()
         )
+
+        private fun derivedMoveId(operationId: String, leg: String): String =
+            UUID.nameUUIDFromBytes("$operationId:$leg".toByteArray(StandardCharsets.UTF_8)).toString()
 
         fun decode(encoded: String): RestoreJournalRecord {
             val values = linkedMapOf<String, String>()
