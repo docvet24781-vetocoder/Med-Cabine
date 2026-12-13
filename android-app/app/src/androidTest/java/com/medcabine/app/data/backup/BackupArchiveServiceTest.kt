@@ -3,10 +3,15 @@ package com.medcabine.app.data.backup
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import com.medcabine.app.data.local.WorkspaceEntity
 import com.medcabine.app.data.readString
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,6 +59,7 @@ class BackupArchiveServiceTest {
             liveDatabase.workspaceDao().insert(workspace)
             val service = BackupArchiveService(
                 snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context),
+                operationGate = DatabaseOperationGate(1L),
                 schemaVersion = 7,
                 appVersion = "1.0.0"
             )
@@ -108,6 +114,7 @@ class BackupArchiveServiceTest {
             liveDatabase.workspaceDao().insert(workspace)
             val service = BackupArchiveService(
                 snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context),
+                operationGate = DatabaseOperationGate(1L),
                 schemaVersion = 7,
                 appVersion = "1.0.0"
             )
@@ -132,6 +139,52 @@ class BackupArchiveServiceTest {
                 liveDatabase.workspaceDao().getById(workspace.id)
             )
         } finally {
+            liveDatabase.close()
+        }
+    }
+
+    @Test
+    fun activeBackupSnapshotLeaseBlocksDatabaseQuiescenceUntilRoomAccessFinishes() = runBlocking {
+        val liveName = "archive-service-lease-${UUID.randomUUID()}.db".also(databaseNames::add)
+        val liveDatabase = MedCabineDatabaseFactory.create(context, liveName)
+        val gate = DatabaseOperationGate(1L)
+        val snapshotStarted = CompletableDeferred<Unit>()
+        val allowSnapshotToContinue = CompletableDeferred<Unit>()
+        val snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context).apply {
+            beforeWriterConnectionForTest = {
+                snapshotStarted.complete(Unit)
+                allowSnapshotToContinue.await()
+            }
+        }
+        val service = BackupArchiveService(
+            snapshotter = snapshotter,
+            operationGate = gate,
+            schemaVersion = 7,
+            appVersion = "1.0.0"
+        )
+        val export = async {
+            service.writeArchive(ByteArrayOutputStream(), 1_800_000_000_000L)
+        }
+
+        try {
+            withTimeout(5_000) { snapshotStarted.await() }
+            assertEquals(1, gate.snapshot().activeOperations)
+
+            val quiescence = async(start = CoroutineStart.UNDISPATCHED) {
+                gate.awaitQuiescence()
+            }
+            assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+            assertFalse("Session replacement must wait while the backup is reading Room", quiescence.isCompleted)
+
+            allowSnapshotToContinue.complete(Unit)
+            export.await()
+            withTimeout(5_000) { quiescence.await() }
+
+            assertEquals(0, gate.snapshot().activeLeases)
+            assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+        } finally {
+            allowSnapshotToContinue.complete(Unit)
+            export.cancel()
             liveDatabase.close()
         }
     }
