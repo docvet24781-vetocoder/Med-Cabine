@@ -24,6 +24,7 @@ internal class RestoreLedgerRecoveryExecutor(
         expectedJournal: RestoreJournalRecord
     ): RestoreLedgerRecoveryExecution {
         val currentJournal = journalPersistence.read()
+            ?: throw IOException("No committed restore journal exists; preserve every candidate.")
         if (currentJournal != expectedJournal) {
             throw IOException("Restore journal changed before recovery execution; preserve every candidate.")
         }
