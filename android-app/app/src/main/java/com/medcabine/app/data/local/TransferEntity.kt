@@ -8,14 +8,36 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "workspace_transfers",
     foreignKeys = [
-        ForeignKey(entity = WorkspaceEntity::class, parentColumns = ["id"], childColumns = ["sourceWorkspaceId"], onDelete = ForeignKey.CASCADE),
-        ForeignKey(entity = WorkspaceEntity::class, parentColumns = ["id"], childColumns = ["destinationWorkspaceId"], onDelete = ForeignKey.CASCADE),
-        ForeignKey(entity = OperationEntity::class, parentColumns = ["id"], childColumns = ["sourceOperationId"], onDelete = ForeignKey.CASCADE),
-        ForeignKey(entity = OperationEntity::class, parentColumns = ["id"], childColumns = ["destinationOperationId"], onDelete = ForeignKey.CASCADE)
+        ForeignKey(
+            entity = WorkspaceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sourceWorkspaceId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = WorkspaceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["destinationWorkspaceId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = OperationEntity::class,
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["sourceWorkspaceId", "sourceOperationId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = OperationEntity::class,
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["destinationWorkspaceId", "destinationOperationId"],
+            onDelete = ForeignKey.CASCADE
+        )
     ],
     indices = [
         Index(value = ["sourceOperationId"], unique = true),
         Index(value = ["destinationOperationId"], unique = true),
+        Index(value = ["sourceWorkspaceId", "sourceOperationId"]),
+        Index(value = ["destinationWorkspaceId", "destinationOperationId"]),
         Index(value = ["sourceWorkspaceId", "occurredAt"]),
         Index(value = ["destinationWorkspaceId", "occurredAt"])
     ]

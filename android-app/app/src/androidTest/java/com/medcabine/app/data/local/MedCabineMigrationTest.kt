@@ -57,6 +57,8 @@ class MedCabineMigrationTest {
             database.assertIndexExists("index_products_workspaceId_id")
             database.assertIndexExists("index_workspace_transfers_sourceOperationId")
             database.assertIndexExists("index_workspace_transfers_destinationOperationId")
+            database.assertIndexExists("index_workspace_transfers_sourceWorkspaceId_sourceOperationId")
+            database.assertIndexExists("index_workspace_transfers_destinationWorkspaceId_destinationOperationId")
             assertTrue(database.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace_transfers'"))
             assertTrue(database.readRows("PRAGMA table_info(operations)") { it.getText(1) }.contains("supplierName"))
         } finally {

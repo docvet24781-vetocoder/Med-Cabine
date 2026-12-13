@@ -315,13 +315,14 @@ abstract class MedCabineDatabase : RoomDatabase() {
                     INSERT INTO migration_workspace_guard
                     SELECT CASE WHEN EXISTS (
                         SELECT 1
-                        FROM payment_allocations allocation
-                        LEFT JOIN operations payment ON payment.id = allocation.paymentOperationId
-                        LEFT JOIN operations purchase ON purchase.id = allocation.purchaseOperationId
-                        WHERE payment.id IS NULL OR purchase.id IS NULL
-                           OR payment.workspaceId != purchase.workspaceId
-                           OR payment.operationType != 'PAYMENT'
-                           OR purchase.operationType != 'PURCHASE'
+                        FROM workspace_transfers transfer
+                        LEFT JOIN operations sourceOperation
+                            ON sourceOperation.id = transfer.sourceOperationId
+                        LEFT JOIN operations destinationOperation
+                            ON destinationOperation.id = transfer.destinationOperationId
+                        WHERE sourceOperation.id IS NULL OR destinationOperation.id IS NULL
+                           OR sourceOperation.workspaceId != transfer.sourceWorkspaceId
+                           OR destinationOperation.workspaceId != transfer.destinationWorkspaceId
                     ) THEN 0 ELSE 1 END
                 """.trimIndent())
                 execSQL("DROP TABLE migration_workspace_guard")
@@ -411,6 +412,47 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 execSQL("ALTER TABLE payment_allocations_new RENAME TO payment_allocations")
                 execSQL("CREATE INDEX index_payment_allocations_workspaceId_paymentOperationId ON payment_allocations(workspaceId, paymentOperationId)")
                 execSQL("CREATE INDEX index_payment_allocations_workspaceId_purchaseOperationId ON payment_allocations(workspaceId, purchaseOperationId)")
+
+                // Rebuild transfers with composite workspace-operation foreign keys.
+                execSQL("""
+                    CREATE TABLE workspace_transfers_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        sourceWorkspaceId TEXT NOT NULL,
+                        destinationWorkspaceId TEXT NOT NULL,
+                        sourceOperationId TEXT NOT NULL,
+                        destinationOperationId TEXT NOT NULL,
+                        amountMinor INTEGER NOT NULL,
+                        occurredAt INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        note TEXT,
+                        FOREIGN KEY(sourceWorkspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(destinationWorkspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(sourceWorkspaceId, sourceOperationId)
+                            REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(destinationWorkspaceId, destinationOperationId)
+                            REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                execSQL("""
+                    INSERT INTO workspace_transfers_new
+                        (id, sourceWorkspaceId, destinationWorkspaceId, sourceOperationId,
+                         destinationOperationId, amountMinor, occurredAt, createdAt, note)
+                    SELECT id, sourceWorkspaceId, destinationWorkspaceId, sourceOperationId,
+                           destinationOperationId, amountMinor, occurredAt, createdAt, note
+                    FROM workspace_transfers
+                """.trimIndent())
+                execSQL("DROP TABLE workspace_transfers")
+                execSQL("ALTER TABLE workspace_transfers_new RENAME TO workspace_transfers")
+                execSQL("CREATE UNIQUE INDEX index_workspace_transfers_sourceOperationId ON workspace_transfers(sourceOperationId)")
+                execSQL("CREATE UNIQUE INDEX index_workspace_transfers_destinationOperationId ON workspace_transfers(destinationOperationId)")
+                execSQL("CREATE INDEX index_workspace_transfers_sourceWorkspaceId_sourceOperationId ON workspace_transfers(sourceWorkspaceId, sourceOperationId)")
+                execSQL("CREATE INDEX index_workspace_transfers_destinationWorkspaceId_destinationOperationId ON workspace_transfers(destinationWorkspaceId, destinationOperationId)")
+                execSQL("CREATE INDEX index_workspace_transfers_sourceWorkspaceId_occurredAt ON workspace_transfers(sourceWorkspaceId, occurredAt)")
+                execSQL("CREATE INDEX index_workspace_transfers_destinationWorkspaceId_occurredAt ON workspace_transfers(destinationWorkspaceId, occurredAt)")
             }
         }
 

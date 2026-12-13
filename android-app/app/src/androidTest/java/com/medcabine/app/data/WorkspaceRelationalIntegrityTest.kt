@@ -1,7 +1,9 @@
 package com.medcabine.app.data
 
 import androidx.room.Room
+import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
@@ -14,6 +16,7 @@ import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,6 +95,53 @@ class WorkspaceRelationalIntegrityTest {
         assertNull(database.readRows("SELECT id FROM purchase_lines WHERE id = 'cross-workspace-line'") { it.getText(0) }.singleOrNull())
         assertNull(database.readRows("SELECT id FROM price_history WHERE id = 'cross-workspace-price'") { it.getText(0) }.singleOrNull())
         assertNull(database.readRows("SELECT id FROM payment_allocations WHERE id = 'cross-workspace-allocation'") { it.getText(0) }.singleOrNull())
+    }
+
+    @Test
+    fun transferOperationsMustBelongToTheirDeclaredSourceAndDestinationWorkspaces() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedWorkspace(WORKSPACE_B)
+        database.operationDao().insert(operation("transfer-source-a", WORKSPACE_A, "TRANSFER_OUT"))
+        database.operationDao().insert(operation("transfer-destination-b", WORKSPACE_B, "TRANSFER_IN"))
+
+        database.useWriterConnection { connection ->
+            connection.execSQL("""
+                INSERT INTO workspace_transfers
+                    (id, sourceWorkspaceId, destinationWorkspaceId, sourceOperationId,
+                     destinationOperationId, amountMinor, occurredAt, createdAt, note)
+                VALUES ('valid-transfer', '$WORKSPACE_A', '$WORKSPACE_B',
+                        'transfer-source-a', 'transfer-destination-b', 500, $NOW, $NOW, NULL)
+            """.trimIndent())
+        }
+
+        val invalidSource = runCatching {
+            database.useWriterConnection { connection ->
+                connection.execSQL("""
+                    INSERT INTO workspace_transfers
+                        (id, sourceWorkspaceId, destinationWorkspaceId, sourceOperationId,
+                         destinationOperationId, amountMinor, occurredAt, createdAt, note)
+                    VALUES ('invalid-source-transfer', '$WORKSPACE_B', '$WORKSPACE_A',
+                            'transfer-source-a', 'transfer-destination-b', 500, $NOW, $NOW, NULL)
+                """.trimIndent())
+            }
+        }.exceptionOrNull()
+        assertNotNull("Source operation must belong to source workspace", invalidSource)
+
+        val invalidDestination = runCatching {
+            database.useWriterConnection { connection ->
+                connection.execSQL("""
+                    INSERT INTO workspace_transfers
+                        (id, sourceWorkspaceId, destinationWorkspaceId, sourceOperationId,
+                         destinationOperationId, amountMinor, occurredAt, createdAt, note)
+                    VALUES ('invalid-destination-transfer', '$WORKSPACE_A', '$WORKSPACE_A',
+                            'transfer-source-a', 'transfer-destination-b', 500, $NOW, $NOW, NULL)
+                """.trimIndent())
+            }
+        }.exceptionOrNull()
+        assertNotNull("Destination operation must belong to destination workspace", invalidDestination)
+
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id = 'valid-transfer'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id LIKE 'invalid-%'"))
     }
 
     private suspend fun seedWorkspace(id: String) {
