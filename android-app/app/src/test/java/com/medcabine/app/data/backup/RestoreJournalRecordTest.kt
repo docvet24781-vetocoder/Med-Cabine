@@ -19,7 +19,37 @@ class RestoreJournalRecordTest {
 
     @Test fun rejectsFutureJournalVersion() {
         assertThrows(IllegalArgumentException::class.java) {
-            RestoreJournalRecord.decode(record.encode().replace("formatVersion=1", "formatVersion=2"))
+            RestoreJournalRecord.decode(record.encode().replace("formatVersion=2", "formatVersion=3"))
+        }
+    }
+
+    @Test fun versionOneJournalMigratesDeterministicMoveIds() {
+        val versionOne = record.encode().lineSequence()
+            .filterNot { it.startsWith("originalMoveOperationId=") || it.startsWith("installMoveOperationId=") }
+            .joinToString("\\n")
+            .replace("formatVersion=2", "formatVersion=1") + "\\n"
+        val migrated = RestoreJournalRecord.decode(versionOne)
+        assertEquals(record.operationId, migrated.operationId)
+        assertEquals(record.originalMoveOperationId, migrated.originalMoveOperationId)
+        assertEquals(record.installMoveOperationId, migrated.installMoveOperationId)
+        assertEquals(record, migrated)
+    }
+
+    @Test fun moveLegIdsAreDistinctAndStableAcrossPhaseTransitions() {
+        val next = record.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
+        assertEquals(record.originalMoveOperationId, next.originalMoveOperationId)
+        assertEquals(record.installMoveOperationId, next.installMoveOperationId)
+        org.junit.Assert.assertNotEquals(record.operationId, record.originalMoveOperationId)
+        org.junit.Assert.assertNotEquals(record.operationId, record.installMoveOperationId)
+        org.junit.Assert.assertNotEquals(record.originalMoveOperationId, record.installMoveOperationId)
+    }
+
+    @Test fun rejectsReusedMoveLegIds() {
+        assertThrows(IllegalArgumentException::class.java) {
+            record.copy(installMoveOperationId = record.originalMoveOperationId)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            record.copy(originalMoveOperationId = record.operationId)
         }
     }
 
