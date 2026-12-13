@@ -18,7 +18,8 @@ import androidx.sqlite.execSQL
         PurchaseLineEntity::class,
         TransferEntity::class
     ],
-    version = SCHEMA_VERSION,
+    // Room KSP must see a literal annotation argument; keep SCHEMA_VERSION synchronized below.
+    version = 8,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
