@@ -17,7 +17,8 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["workspaceId", "occurredAt"]),
-        Index(value = ["workspaceId", "operationType", "occurredAt"])
+        Index(value = ["workspaceId", "operationType", "occurredAt"]),
+        Index(value = ["workspaceId", "id"], unique = true)
     ]
 )
 data class OperationEntity(

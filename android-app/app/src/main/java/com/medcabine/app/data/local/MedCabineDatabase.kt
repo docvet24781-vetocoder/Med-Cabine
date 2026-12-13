@@ -18,7 +18,7 @@ import androidx.sqlite.execSQL
         PurchaseLineEntity::class,
         TransferEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -270,6 +270,144 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 execSQL("CREATE INDEX IF NOT EXISTS index_workspace_transfers_sourceWorkspaceId_occurredAt ON workspace_transfers(sourceWorkspaceId, occurredAt)")
                 execSQL("CREATE INDEX IF NOT EXISTS index_workspace_transfers_destinationWorkspaceId_occurredAt ON workspace_transfers(destinationWorkspaceId, occurredAt)")
             
+            }
+        }
+
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) =
+                migrateStatements { sql -> db.execSQL(sql) }
+
+            override fun migrate(connection: SQLiteConnection) =
+                migrateStatements { sql -> connection.execSQL(sql) }
+
+            private fun migrateStatements(execSQL: (String) -> Unit) {
+                // Reject inconsistent legacy rows before rebuilding; never silently reassign ownership.
+                execSQL("CREATE TEMP TABLE migration_workspace_guard (valid INTEGER NOT NULL CHECK(valid = 1))")
+                execSQL("""
+                    INSERT INTO migration_workspace_guard
+                    SELECT CASE WHEN EXISTS (
+                        SELECT 1
+                        FROM purchase_lines line
+                        LEFT JOIN operations operation ON operation.id = line.operationId
+                        LEFT JOIN products product ON product.id = line.productId
+                        WHERE operation.id IS NULL OR product.id IS NULL
+                           OR operation.workspaceId != product.workspaceId
+                    ) THEN 0 ELSE 1 END
+                """.trimIndent())
+                execSQL("""
+                    INSERT INTO migration_workspace_guard
+                    SELECT CASE WHEN EXISTS (
+                        SELECT 1
+                        FROM price_history history
+                        LEFT JOIN products product ON product.id = history.productId
+                        LEFT JOIN operations operation ON operation.id = history.purchaseOperationId
+                        WHERE product.id IS NULL OR operation.id IS NULL
+                           OR history.workspaceId != product.workspaceId
+                           OR history.workspaceId != operation.workspaceId
+                           OR operation.operationType != 'PURCHASE'
+                    ) THEN 0 ELSE 1 END
+                """.trimIndent())
+                execSQL("""
+                    INSERT INTO migration_workspace_guard
+                    SELECT CASE WHEN EXISTS (
+                        SELECT 1
+                        FROM payment_allocations allocation
+                        LEFT JOIN operations payment ON payment.id = allocation.paymentOperationId
+                        LEFT JOIN operations purchase ON purchase.id = allocation.purchaseOperationId
+                        WHERE payment.id IS NULL OR purchase.id IS NULL
+                           OR payment.workspaceId != purchase.workspaceId
+                           OR payment.operationType != 'PAYMENT'
+                           OR purchase.operationType != 'PURCHASE'
+                    ) THEN 0 ELSE 1 END
+                """.trimIndent())
+                execSQL("DROP TABLE migration_workspace_guard")
+
+                execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_operations_workspaceId_id ON operations(workspaceId, id)")
+
+                execSQL("""
+                    CREATE TABLE purchase_lines_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        operationId TEXT NOT NULL,
+                        productId TEXT NOT NULL,
+                        quantityMilli INTEGER NOT NULL,
+                        unitPriceMinor INTEGER NOT NULL,
+                        lineTotalMinor INTEGER NOT NULL,
+                        FOREIGN KEY(workspaceId, operationId) REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(workspaceId, productId) REFERENCES products(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                execSQL("""
+                    INSERT INTO purchase_lines_new
+                        (id, workspaceId, operationId, productId, quantityMilli, unitPriceMinor, lineTotalMinor)
+                    SELECT line.id, operation.workspaceId, line.operationId, line.productId,
+                           line.quantityMilli, line.unitPriceMinor, line.lineTotalMinor
+                    FROM purchase_lines line
+                    INNER JOIN operations operation ON operation.id = line.operationId
+                """.trimIndent())
+                execSQL("DROP TABLE purchase_lines")
+                execSQL("ALTER TABLE purchase_lines_new RENAME TO purchase_lines")
+                execSQL("CREATE INDEX index_purchase_lines_workspaceId_operationId ON purchase_lines(workspaceId, operationId)")
+                execSQL("CREATE INDEX index_purchase_lines_workspaceId_productId ON purchase_lines(workspaceId, productId)")
+
+                execSQL("""
+                    CREATE TABLE price_history_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        productId TEXT NOT NULL,
+                        purchaseOperationId TEXT NOT NULL,
+                        priceMinor INTEGER NOT NULL,
+                        purchaseAt INTEGER NOT NULL,
+                        recordedAt INTEGER NOT NULL,
+                        FOREIGN KEY(workspaceId, productId) REFERENCES products(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(workspaceId, purchaseOperationId) REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                execSQL("""
+                    INSERT INTO price_history_new
+                        (id, workspaceId, productId, purchaseOperationId, priceMinor, purchaseAt, recordedAt)
+                    SELECT id, workspaceId, productId, purchaseOperationId, priceMinor, purchaseAt, recordedAt
+                    FROM price_history
+                """.trimIndent())
+                execSQL("DROP TABLE price_history")
+                execSQL("ALTER TABLE price_history_new RENAME TO price_history")
+                execSQL("CREATE INDEX index_price_history_workspaceId_productId_purchaseAt ON price_history(workspaceId, productId, purchaseAt)")
+                execSQL("CREATE INDEX index_price_history_productId ON price_history(productId)")
+                execSQL("CREATE INDEX index_price_history_workspaceId_purchaseOperationId ON price_history(workspaceId, purchaseOperationId)")
+                execSQL("CREATE UNIQUE INDEX index_price_history_purchaseOperationId_productId ON price_history(purchaseOperationId, productId)")
+
+                execSQL("""
+                    CREATE TABLE payment_allocations_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        paymentOperationId TEXT NOT NULL,
+                        purchaseOperationId TEXT NOT NULL,
+                        amountMinor INTEGER NOT NULL,
+                        FOREIGN KEY(workspaceId, paymentOperationId) REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(workspaceId, purchaseOperationId) REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                execSQL("""
+                    INSERT INTO payment_allocations_new
+                        (id, workspaceId, paymentOperationId, purchaseOperationId, amountMinor)
+                    SELECT allocation.id, payment.workspaceId, allocation.paymentOperationId,
+                           allocation.purchaseOperationId, allocation.amountMinor
+                    FROM payment_allocations allocation
+                    INNER JOIN operations payment ON payment.id = allocation.paymentOperationId
+                """.trimIndent())
+                execSQL("DROP TABLE payment_allocations")
+                execSQL("ALTER TABLE payment_allocations_new RENAME TO payment_allocations")
+                execSQL("CREATE INDEX index_payment_allocations_workspaceId_paymentOperationId ON payment_allocations(workspaceId, paymentOperationId)")
+                execSQL("CREATE INDEX index_payment_allocations_workspaceId_purchaseOperationId ON payment_allocations(workspaceId, purchaseOperationId)")
             }
         }
 

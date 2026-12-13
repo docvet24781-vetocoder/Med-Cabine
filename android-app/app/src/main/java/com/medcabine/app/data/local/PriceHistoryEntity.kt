@@ -10,14 +10,14 @@ import androidx.room.PrimaryKey
     foreignKeys = [
         ForeignKey(
             entity = ProductEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["productId"],
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["workspaceId", "productId"],
             onDelete = ForeignKey.RESTRICT
         ),
         ForeignKey(
             entity = OperationEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["purchaseOperationId"],
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["workspaceId", "purchaseOperationId"],
             onDelete = ForeignKey.RESTRICT
         ),
         ForeignKey(
@@ -30,6 +30,7 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["workspaceId", "productId", "purchaseAt"]),
         Index(value = ["productId"]),
+        Index(value = ["workspaceId", "purchaseOperationId"]),
         Index(value = ["purchaseOperationId", "productId"], unique = true)
     ]
 )

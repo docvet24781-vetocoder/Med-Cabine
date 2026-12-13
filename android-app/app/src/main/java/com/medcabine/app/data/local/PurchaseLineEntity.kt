@@ -10,24 +10,25 @@ import androidx.room.PrimaryKey
     foreignKeys = [
         ForeignKey(
             entity = OperationEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["operationId"],
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["workspaceId", "operationId"],
             onDelete = ForeignKey.CASCADE
         ),
         ForeignKey(
             entity = ProductEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["productId"],
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["workspaceId", "productId"],
             onDelete = ForeignKey.RESTRICT
         )
     ],
     indices = [
-        Index(value = ["operationId"]),
-        Index(value = ["productId"])
+        Index(value = ["workspaceId", "operationId"]),
+        Index(value = ["workspaceId", "productId"])
     ]
 )
 data class PurchaseLineEntity(
     @PrimaryKey val id: String,
+    val workspaceId: String,
     val operationId: String,
     val productId: String,
     val quantityMilli: Long,

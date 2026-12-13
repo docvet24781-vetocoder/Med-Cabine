@@ -10,24 +10,25 @@ import androidx.room.PrimaryKey
     foreignKeys = [
         ForeignKey(
             entity = OperationEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["paymentOperationId"],
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["workspaceId", "paymentOperationId"],
             onDelete = ForeignKey.RESTRICT
         ),
         ForeignKey(
             entity = OperationEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["purchaseOperationId"],
+            parentColumns = ["workspaceId", "id"],
+            childColumns = ["workspaceId", "purchaseOperationId"],
             onDelete = ForeignKey.RESTRICT
         )
     ],
     indices = [
-        Index(value = ["paymentOperationId"]),
-        Index(value = ["purchaseOperationId"])
+        Index(value = ["workspaceId", "paymentOperationId"]),
+        Index(value = ["workspaceId", "purchaseOperationId"])
     ]
 )
 data class PaymentAllocationEntity(
     @PrimaryKey val id: String,
+    val workspaceId: String,
     val paymentOperationId: String,
     val purchaseOperationId: String,
     val amountMinor: Long

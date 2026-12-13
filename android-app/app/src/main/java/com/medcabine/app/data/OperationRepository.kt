@@ -108,6 +108,7 @@ class OperationRepository(
                 val lineTotal = PurchaseMath.calculateLineTotal(draft.quantityMilli, draft.unitPriceMinor)
                 PurchaseLineEntity(
                     id = UUID.randomUUID().toString(),
+                    workspaceId = workspaceId,
                     operationId = "",
                     productId = product.id,
                     quantityMilli = draft.quantityMilli,
@@ -213,6 +214,7 @@ class OperationRepository(
             operationDao.insertAllocation(
                 PaymentAllocationEntity(
                     id = UUID.randomUUID().toString(),
+                    workspaceId = workspaceId,
                     paymentOperationId = payment.id,
                     purchaseOperationId = purchaseOperationId,
                     amountMinor = amountMinor
