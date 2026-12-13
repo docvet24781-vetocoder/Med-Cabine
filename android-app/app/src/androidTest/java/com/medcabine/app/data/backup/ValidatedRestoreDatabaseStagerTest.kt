@@ -1,6 +1,7 @@
 package com.medcabine.app.data.backup
 
 import android.content.Context
+import androidx.room.useWriterConnection
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
@@ -176,11 +177,21 @@ class ValidatedRestoreDatabaseStagerTest {
                     updatedAt = 1_800_000_000_000L
                 )
             )
+            database.useWriterConnection { writer ->
+                writer.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { statement ->
+                    assertTrue("Fixture WAL checkpoint must return a result", statement.step())
+                    assertEquals("Fixture WAL checkpoint must not be busy", 0L, statement.getLong(0))
+                }
+            }
         } finally {
             database.close()
         }
 
         val sourceFile = context.getDatabasePath(sourceName)
+        listOf("-wal", "-shm", "-journal", ".lck").forEach { suffix ->
+            val sidecar = File(sourceFile.absolutePath + suffix)
+            if (sidecar.exists()) assertTrue("Closed fixture sidecar must be removable: ${sidecar.name}", sidecar.delete())
+        }
         assertTrue(sourceFile.isFile)
         val metadata = BackupMetadata(
             formatVersion = BackupArchiveCodec.CURRENT_FORMAT_VERSION,
