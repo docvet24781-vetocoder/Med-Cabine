@@ -1,6 +1,7 @@
 package com.medcabine.app.data.backup
 
 import android.content.ContentResolver
+import android.provider.DocumentsContract
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -67,8 +68,9 @@ class ContentResolverBackupDocumentStore(
         contentResolver.openOutputStream(uri, "w")
 
     override fun deleteDocument(uri: Uri) {
-        val deleted = contentResolver.delete(uri, null, null)
-        if (deleted <= 0) throw IOException("The incomplete backup document could not be deleted.")
+        if (!DocumentsContract.deleteDocument(contentResolver, uri)) {
+            throw IOException("The incomplete backup document could not be deleted.")
+        }
     }
 }
 
