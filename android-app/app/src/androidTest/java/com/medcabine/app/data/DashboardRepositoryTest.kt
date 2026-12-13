@@ -66,10 +66,10 @@ class DashboardRepositoryTest {
         insert(OTHER, "PURCHASE", 50_000, date)
         insert(OTHER, "PAYMENT", 40_000, date + 1)
         database.operationDao().insertAllocation(
-            PaymentAllocationEntity(UUID.randomUUID().toString(), validPayment.id, purchase.id, 3_000)
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, validPayment.id, purchase.id, 3_000L)
         )
         database.operationDao().insertAllocation(
-            PaymentAllocationEntity(UUID.randomUUID().toString(), voidedPayment.id, purchase.id, 2_000)
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, voidedPayment.id, purchase.id, 2_000L)
         )
 
         val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()

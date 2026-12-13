@@ -34,7 +34,7 @@ class MedCabineMigrationTest {
     }
 
     @Test
-    fun migratesVersion1ThroughVersion7AndPreservesWorkspace() = runBlocking {
+    fun migratesVersion1ThroughVersion8AndPreservesWorkspace() = runBlocking {
         val name = newDatabaseName()
         createVersion1Database(name)
 
@@ -44,7 +44,14 @@ class MedCabineMigrationTest {
             assertEquals("workspace-1", database.readString("SELECT id FROM workspaces"))
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM products"))
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
-            database.assertNoForeignKeyViolations("Foreign-key violations after v1→v7 migration")
+            assertEquals(8, database.readInt("PRAGMA user_version"))
+            database.assertIndexExists("index_operations_workspaceId_id")
+            database.assertIndexExists("index_purchase_lines_workspaceId_operationId")
+            database.assertIndexExists("index_purchase_lines_workspaceId_productId")
+            database.assertIndexExists("index_price_history_workspaceId_purchaseOperationId")
+            database.assertIndexExists("index_payment_allocations_workspaceId_paymentOperationId")
+            database.assertIndexExists("index_payment_allocations_workspaceId_purchaseOperationId")
+            database.assertNoForeignKeyViolations("Foreign-key violations after v1→v8 migration")
             database.assertIndexExists("index_product_codes_workspaceId_value")
             database.assertIndexExists("index_product_codes_workspaceId_productId")
             database.assertIndexExists("index_products_workspaceId_id")
@@ -78,7 +85,7 @@ class MedCabineMigrationTest {
 
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
-            database.assertNoForeignKeyViolations("Foreign-key violations after v2→v7 migration")
+            database.assertNoForeignKeyViolations("Foreign-key violations after v2→v8 migration")
             database.assertIndexExists("index_price_history_purchaseOperationId_productId")
             database.assertIndexExists("index_product_codes_workspaceId_value")
             database.assertIndexExists("index_products_workspaceId_id")
