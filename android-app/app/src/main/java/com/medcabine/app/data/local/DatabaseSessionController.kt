@@ -47,6 +47,23 @@ private suspend fun validateRoomDatabase(database: MedCabineDatabase) {
     }
 }
 
+/** Outcome reported by the file-transaction layer after Room has been closed. */
+sealed class DatabaseReplacementOutcome {
+    /** The restored database file set is installed; it still must pass Room validation. */
+    object Installed : DatabaseReplacementOutcome()
+
+    /** The original database file set was durably restored; it must be reopened and validated. */
+    data class RolledBack(val reason: String) : DatabaseReplacementOutcome() {
+        init { require(reason.isNotBlank()) }
+    }
+}
+
+/** A newly opened, validated Room session and the durable file-transaction outcome. */
+data class DatabaseReplacementResult(
+    val session: MedCabineDatabaseSession,
+    val outcome: DatabaseReplacementOutcome
+)
+
 class DatabaseSessionController internal constructor(
     context: Context,
     private val dependencies: DatabaseSessionDependencies = DatabaseSessionDependencies()
@@ -76,10 +93,19 @@ class DatabaseSessionController internal constructor(
     }
 
     /**
-     * Closes and reopens the same database name after the caller has paused presentation
-     * and drained the old gate. No database file is copied, renamed or deleted.
+     * Runs a file replacement only while Room is closed and every lease is drained.
+     *
+     * The callback must return Installed only after the new file set is durably installed,
+     * or RolledBack only after the original file set is durably restored. Throwing or
+     * cancellation is treated as an uncertain filesystem outcome: this controller fails
+     * closed and never guesses which database is safe to open.
+     *
+     * In either reported outcome, the selected live database is opened and validated
+     * before a new repository graph is published.
      */
-    suspend fun reopenAfterQuiescence(): MedCabineDatabaseSession {
+    suspend fun replaceAfterQuiescence(
+        replaceFiles: suspend (previous: MedCabineDatabaseSession) -> DatabaseReplacementOutcome
+    ): DatabaseReplacementResult {
         transitionMutex.lock()
         return try {
             val previous = synchronized(lock) {
@@ -102,6 +128,8 @@ class DatabaseSessionController internal constructor(
                 dependencies.closeDatabase(previous.database)
                 previous.operationGate.markClosed()
 
+                // No Room instance or repository graph may be used inside this callback.
+                val outcome = replaceFiles(previous)
                 val nextGeneration = Math.addExact(previous.generation, 1L)
                 val next = openValidatedSession(nextGeneration)
 
@@ -109,11 +137,11 @@ class DatabaseSessionController internal constructor(
                     activeSession = next
                     controllerState = ControllerState.ACTIVE
                 }
-                next
+                DatabaseReplacementResult(next, outcome)
             } catch (failure: Throwable) {
                 synchronized(lock) {
-                    // The previous Room close or the new open/validation may have an
-                    // uncertain outcome. Never republish the old graph or resume it.
+                    // Callback exceptions, cancellation, close/open failures and failed
+                    // validation all leave the physical database state uncertain.
                     controllerState = ControllerState.FAILED
                 }
                 throw failure
@@ -122,6 +150,10 @@ class DatabaseSessionController internal constructor(
             transitionMutex.unlock()
         }
     }
+
+    /** Reopens the same file through the same validated replacement handoff. */
+    suspend fun reopenAfterQuiescence(): MedCabineDatabaseSession =
+        replaceAfterQuiescence { DatabaseReplacementOutcome.Installed }.session
 
     private fun openSession(generation: Long): MedCabineDatabaseSession {
         val database = dependencies.openDatabase(appContext)
