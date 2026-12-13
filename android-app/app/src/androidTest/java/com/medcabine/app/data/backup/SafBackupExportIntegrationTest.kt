@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import com.medcabine.app.data.local.WorkspaceEntity
 import com.medcabine.app.data.readString
@@ -56,6 +57,7 @@ class SafBackupExportIntegrationTest {
 
             val archiveService = BackupArchiveService(
                 snapshotter = RoomOwnedSqliteSnapshotter(liveDatabase, context),
+                operationGate = DatabaseOperationGate(1L),
                 schemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
                 appVersion = "0.1.0"
             )
