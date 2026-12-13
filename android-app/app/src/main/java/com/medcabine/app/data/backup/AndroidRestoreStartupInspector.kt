@@ -24,7 +24,7 @@ internal class AndroidRestoreStartupInspector(
             throw cancelled
         } catch (failure: Exception) {
             UnifiedRestoreRecoveryDecision.preserve(
-                "Startup restore inspection failed safely; database candidates were not changed. " +
+                "Startup restore recovery could not be completed safely; preserve every remaining database candidate. " +
                     (failure.message?.takeIf(String::isNotBlank) ?: failure.javaClass.simpleName)
             )
         }
@@ -74,13 +74,14 @@ internal class AndroidRestoreStartupInspector(
             }
         }
 
+        val activeJournal = journal
         val live = inspectSet(LIVE_DATABASE_NAME)
-        val stagedName = journal?.stagedDatabaseName ?: DEFAULT_STAGED_NAME
-        val rollbackName = journal?.rollbackDatabaseName ?: DEFAULT_ROLLBACK_NAME
+        val stagedName = activeJournal?.stagedDatabaseName ?: DEFAULT_STAGED_NAME
+        val rollbackName = activeJournal?.rollbackDatabaseName ?: DEFAULT_ROLLBACK_NAME
         val staged = inspectSet(stagedName)
         val rollback = inspectSet(rollbackName)
 
-        if (journal == null) {
+        if (activeJournal == null) {
             return RestoreStartupRecoveryGate.inspect(
                 readSnapshot = {
                     RestoreRecoverySnapshot(
@@ -94,11 +95,11 @@ internal class AndroidRestoreStartupInspector(
             )
         }
 
-        rejectUnexpectedRestoreArtifacts(journal)
+        rejectUnexpectedRestoreArtifacts(activeJournal)
         return RestoreStartupRecoveryGate.inspect(
             readSnapshot = {
                 RestoreRecoverySnapshot(
-                    journal = journal,
+                    journal = activeJournal,
                     liveDatabaseExists = mainFileExists(live),
                     stagedDatabaseExists = mainFileExists(staged),
                     rollbackDatabaseExists = mainFileExists(rollback)
