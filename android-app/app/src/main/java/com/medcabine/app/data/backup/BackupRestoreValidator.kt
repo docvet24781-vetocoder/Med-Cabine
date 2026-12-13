@@ -2,6 +2,7 @@ package com.medcabine.app.data.backup
 
 import android.content.Context
 import androidx.room.useReaderConnection
+import androidx.room.useWriterConnection
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import kotlinx.coroutines.Dispatchers
@@ -76,9 +77,24 @@ class BackupRestoreValidator(
                             }
                         }
                     }
+
+                    // Room may leave empty WAL/SHM files after closing a database. A
+                    // successful TRUNCATE checkpoint makes the main file self-contained
+                    // before those closed-connection sidecars are removed.
+                    stagedDatabase.useWriterConnection { writer ->
+                        writer.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { statement ->
+                            check(statement.step()) {
+                                "Restore staging WAL checkpoint returned no result."
+                            }
+                            check(statement.getLong(0) == 0L) {
+                                "Restore staging WAL checkpoint remained busy."
+                            }
+                        }
+                    }
                 } finally {
                     stagedDatabase.close()
                 }
+                removeClosedRestoreSidecars(stagedFile)
 
                 ValidatedRestoreDatabase(
                     file = stagedFile,
@@ -113,6 +129,19 @@ class ValidatedRestoreDatabase internal constructor(
 ) : Closeable {
     override fun close() {
         deleteRestoreDatabase(context, file, databaseName)
+    }
+}
+
+private fun removeClosedRestoreSidecars(file: File) {
+    for (suffix in listOf("-wal", "-shm", "-journal", ".lck")) {
+        val sidecar = File(file.absolutePath + suffix)
+        if (!sidecar.exists()) continue
+        if (!sidecar.isFile || java.nio.file.Files.isSymbolicLink(sidecar.toPath())) {
+            throw IOException("Restore staging sidecar is not a regular file: ${sidecar.name}")
+        }
+        if (!sidecar.delete()) {
+            throw IOException("Could not remove closed restore staging sidecar: ${sidecar.name}")
+        }
     }
 }
 
