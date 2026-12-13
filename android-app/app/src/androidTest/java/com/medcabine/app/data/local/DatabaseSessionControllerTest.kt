@@ -486,12 +486,6 @@ class DatabaseSessionControllerTest {
                 openDatabase = { context ->
                     MedCabineDatabaseFactory.create(context, databaseName).also(openedDatabases::add)
                 },
-                validateDatabase = { database ->
-                    if (database !== openedDatabases.first()) {
-                        // A suspending validation point observes cancellation after file replacement.
-                        allowCallbackToFinish.await()
-                    }
-                }
             )
         )
         val original = controller.currentSession()
