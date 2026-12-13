@@ -19,15 +19,15 @@ class RestoreJournalRecordTest {
 
     @Test fun rejectsFutureJournalVersion() {
         assertThrows(IllegalArgumentException::class.java) {
-            RestoreJournalRecord.decode(record.encode().replace("formatVersion=2", "formatVersion=3"))
+            RestoreJournalRecord.decode(record.encode().replace("formatVersion=3", "formatVersion=4"))
         }
     }
 
     @Test fun versionOneJournalMigratesDeterministicMoveIds() {
         val versionOne = record.encode().lineSequence()
-            .filterNot { it.startsWith("originalMoveOperationId=") || it.startsWith("installMoveOperationId=") }
+            .filterNot { it.startsWith("originalMoveOperationId=") || it.startsWith("installMoveOperationId=") || it.startsWith("failedInstallMoveOperationId=") || it.startsWith("rollbackMoveOperationId=") }
             .joinToString("\n")
-            .replace("formatVersion=2", "formatVersion=1") + "\n"
+            .replace("formatVersion=3", "formatVersion=1") + "\n"
         val migrated = RestoreJournalRecord.decode(versionOne)
         assertEquals(record.operationId, migrated.operationId)
         assertEquals(record.originalMoveOperationId, migrated.originalMoveOperationId)
@@ -35,13 +35,24 @@ class RestoreJournalRecordTest {
         assertEquals(record, migrated)
     }
 
+    @Test fun versionTwoJournalMigratesAdditionalRollbackMoveIds() {
+        val versionTwo = record.encode().lineSequence()
+            .filterNot { it.startsWith("failedInstallMoveOperationId=") || it.startsWith("rollbackMoveOperationId=") }
+            .joinToString("\n")
+            .replace("formatVersion=3", "formatVersion=2") + "\n"
+        assertEquals(record, RestoreJournalRecord.decode(versionTwo))
+    }
+
     @Test fun moveLegIdsAreDistinctAndStableAcrossPhaseTransitions() {
         val next = record.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
         assertEquals(record.originalMoveOperationId, next.originalMoveOperationId)
         assertEquals(record.installMoveOperationId, next.installMoveOperationId)
+        assertEquals(record.failedInstallMoveOperationId, next.failedInstallMoveOperationId)
+        assertEquals(record.rollbackMoveOperationId, next.rollbackMoveOperationId)
         org.junit.Assert.assertNotEquals(record.operationId, record.originalMoveOperationId)
         org.junit.Assert.assertNotEquals(record.operationId, record.installMoveOperationId)
         org.junit.Assert.assertNotEquals(record.originalMoveOperationId, record.installMoveOperationId)
+        org.junit.Assert.assertEquals(4, setOf(record.originalMoveOperationId, record.installMoveOperationId, record.failedInstallMoveOperationId, record.rollbackMoveOperationId).size)
     }
 
     @Test fun rejectsReusedMoveLegIds() {
