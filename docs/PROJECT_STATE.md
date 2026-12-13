@@ -521,3 +521,17 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - Audit the existing importer, preflight validator, four-leg durable move ledgers, restore journal, startup inspector and Room session controller as one end-to-end state machine.
 - Define and document the exact forward/rollback transitions, cancellation boundaries, process-death recovery and candidate validation requirements before wiring any live database path.
 - Add deterministic fault-injection coverage for every cross-component boundary, then API 26/API 35 runtime coverage. Do not expose a restore action or delete any rollback candidate until this proof is complete.
+
+
+## Restore transaction design review — completed (2026-12-13)
+
+- Verified the latest Android code commit `82a0f4f86f5f67b3c3481b6df476339b31448133` on Android quality run [#49141048261](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49141048261). Both API 26 and API 35 passed; downloaded and inspected each XML artifact: **102 Android instrumentation + 181 JVM tests**, zero failures, errors or skipped tests.
+- The new Room-owned SQLite snapshot path, SAF archive export/import, preflight migration/validation, journal, per-member durable move ledgers and rollback recovery components compile and pass their current suites.
+- End-to-end review found no production restore transaction coordinator yet. Startup intentionally auto-recovers only the two rollback phases; PREPARED, ORIGINAL_MOVED, RESTORE_INSTALLED and COMMITTED remain fail-closed pending candidate validation and transaction orchestration. MainActivity currently exposes backup export only, not restore.
+- Added `docs/RESTORE_TRANSACTION_DESIGN.md` describing the required forward state machine, restart behavior, Room post-validation/pre-publication handoff, and deterministic fault-injection acceptance matrix.
+- Documentation-only workflow [#49142619748](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49142619748) passed on design commit `a924f8f53827fcaec8376022e902139aec547f80`.
+- No live database replacement or restore UI was wired. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+### Next engineering gate
+
+Implement the transaction coordinator and a narrow post-validation/pre-publication hook in the Room session handoff, then add process-restart fault-injection tests for every journal and file-move boundary. Keep restore UI disabled until API 26/API 35 and real-device acceptance gates pass.
