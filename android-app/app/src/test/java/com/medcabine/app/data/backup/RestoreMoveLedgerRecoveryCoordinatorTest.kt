@@ -183,14 +183,16 @@ class RestoreMoveLedgerRecoveryCoordinatorTest {
                 if (leg == RestoreMoveLeg.ROLLBACK_TO_LIVE) 1 else 0,
                 store.writeCount
             )
-            assertEquals(
-                if (leg == RestoreMoveLeg.ROLLBACK_TO_LIVE) {
-                    DatabaseFileMoveLedger.Status.MOVED
-                } else {
-                    DatabaseFileMoveLedger.Status.MOVED
-                },
-                store.value!!.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.status
-            )
+            val expected = if (leg == RestoreMoveLeg.ROLLBACK_TO_LIVE) {
+                initial.getValue(leg).copy(entries = initial.getValue(leg).entries.map { entry ->
+                    if (entry.member == DatabaseFileSet.Member.DATABASE) {
+                        entry.copy(status = DatabaseFileMoveLedger.Status.MOVED)
+                    } else entry
+                })
+            } else {
+                initial.getValue(leg)
+            }
+            assertEquals(expected, store.value)
         }
         assertEquals(
             RestoreLedgerRecoveryAction.PERSIST_ROLLED_BACK_PHASE,
