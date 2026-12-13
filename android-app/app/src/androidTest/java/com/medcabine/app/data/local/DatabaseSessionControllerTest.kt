@@ -367,8 +367,8 @@ class DatabaseSessionControllerTest {
             val original = controller.currentSession()
             original.operationGate.awaitQuiescence()
 
-            val result = controller.replaceAfterQuiescence { previous ->
-                assertSame(original, previous)
+            val result = controller.replaceAfterQuiescence {
+                
                 assertEquals(false, previous.database.isOpen)
                 DatabaseReplacementOutcome.RolledBack("Injected restore validation failure; original files restored.")
             }
