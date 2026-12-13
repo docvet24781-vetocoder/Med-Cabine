@@ -22,26 +22,28 @@ class SafBackupImporterTest {
     private val source = Uri.parse("content://backup-test/existing-document")
 
     @Test
-    fun importsValidArchiveAndCloseRemovesOnlyPrivateStagingFiles() = runBlocking {
-        val root = Files.createTempDirectory("saf-import-success").toFile()
-        val archive = archiveFor(byteArrayOf(1, 2, 3, 4))
-        val store = TrackingInputStore(archive)
-        val importer = SafBackupImporter(store, root, 7)
+    fun importsValidArchiveAndCloseRemovesOnlyPrivateStagingFiles() {
+        runBlocking {
+            val root = Files.createTempDirectory("saf-import-success").toFile()
+            val archive = archiveFor(byteArrayOf(1, 2, 3, 4))
+            val store = TrackingInputStore(archive)
+            val importer = SafBackupImporter(store, root, 7)
 
-        val imported = importer.importFromDocument(source)
-        try {
-            assertEquals(source, store.requestedUri)
-            assertTrue(store.input.wasClosed)
-            assertEquals(7, imported.backup.metadata.schemaVersion)
-            assertArrayEquals(byteArrayOf(1, 2, 3, 4), imported.backup.databaseFile.readBytes())
-            assertTrue(imported.backup.databaseFile.isFile)
-            assertEquals(1, root.listFiles()!!.size)
-        } finally {
-            imported.close()
+            val imported = importer.importFromDocument(source)
+            try {
+                assertEquals(source, store.requestedUri)
+                assertTrue(store.input.wasClosed)
+                assertEquals(7, imported.backup.metadata.schemaVersion)
+                assertArrayEquals(byteArrayOf(1, 2, 3, 4), imported.backup.databaseFile.readBytes())
+                assertTrue(imported.backup.databaseFile.isFile)
+                assertEquals(1, root.listFiles()!!.size)
+            } finally {
+                imported.close()
+            }
+
+            assertEquals(0, root.listFiles()!!.size)
+            root.deleteRecursively()
         }
-
-        assertEquals(0, root.listFiles()!!.size)
-        root.deleteRecursively()
     }
 
     @Test
