@@ -96,11 +96,13 @@ class RestoreMoveLedgerReconcilerTest {
         val inventory = inventories(
             RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
                 liveName(), journal.rollbackDatabaseName, true, false
-            ),
-            RestoreMoveLeg.STAGED_TO_LIVE to endpoint(
-                journal.stagedDatabaseName, liveName(), false, false
             )
-        )
+        ).toMutableMap().apply {
+            put(
+                RestoreMoveLeg.STAGED_TO_LIVE,
+                endpoint(journal.stagedDatabaseName, liveName(), false, false)
+            )
+        }
         assertThrows(IOException::class.java) {
             RestoreMoveLedgerReconciler.reconcile(journal, emptyList(), inventory)
         }
@@ -125,12 +127,17 @@ class RestoreMoveLedgerReconcilerTest {
     private fun inventories(
         vararg overrides: Pair<RestoreMoveLeg, RestoreMoveLedgerReconciler.Endpoints>
     ): Map<RestoreMoveLeg, RestoreMoveLedgerReconciler.Endpoints> {
-        val replacements = overrides.toMap()
+        val shared = linkedMapOf<String, DatabaseFileSet.Snapshot>()
+        for ((_, endpoints) in overrides) {
+            shared[endpoints.source.databaseName] = endpoints.source
+            shared[endpoints.destination.databaseName] = endpoints.destination
+        }
         return RestoreMoveLeg.entries.associateWith { leg ->
-            replacements[leg] ?: run {
-                val (source, destination) = names(leg)
-                endpoint(source, destination, false, false)
-            }
+            val (sourceName, destinationName) = names(leg)
+            RestoreMoveLedgerReconciler.Endpoints(
+                shared[sourceName] ?: snapshot(sourceName, false),
+                shared[destinationName] ?: snapshot(destinationName, false)
+            )
         }
     }
 
