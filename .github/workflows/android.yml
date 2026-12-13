@@ -92,6 +92,7 @@ jobs:
           database_file_move_executor_cases = []
           database_file_move_fault_matrix_cases = []
           database_file_move_ledger_codec_cases = []
+          restore_move_ledger_set_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -134,6 +135,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseFileMoveLedgerCodecTest")
                   )
+                  restore_move_ledger_set_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RestoreMoveLedgerSetTest")
+                  )
 
           codec_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
@@ -149,6 +154,7 @@ jobs:
           print("DatabaseFileMoveExecutorTest cases:", len(database_file_move_executor_cases))
           print("DatabaseFileMoveExecutorFaultMatrixTest cases:", len(database_file_move_fault_matrix_cases))
           print("DatabaseFileMoveLedgerCodecTest cases:", len(database_file_move_ledger_codec_cases))
+          print("RestoreMoveLedgerSetTest cases:", len(restore_move_ledger_set_cases))
           if len(codec_cases) < 8:
               print(f"::error::Expected all 8 backup codec tests; found {len(codec_cases)}.")
               sys.exit(1)
@@ -211,6 +217,16 @@ jobs:
               sys.exit(1)
           if len(database_file_move_ledger_codec_cases) != 4:
               print(f"::error::Expected exactly 4 move ledger codec tests; found {len(database_file_move_ledger_codec_cases)}.")
+              sys.exit(1)
+          if len(restore_move_ledger_set_cases) != 5:
+              print(f"::error::Expected exactly 5 restore move-ledger binding tests; found {len(restore_move_ledger_set_cases)}.")
+              sys.exit(1)
+          restore_move_ledger_set_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in restore_move_ledger_set_cases
+          )
+          if restore_move_ledger_set_failures:
+              print(f"::error::Restore move-ledger binding tests contain {restore_move_ledger_set_failures} failed, errored, or skipped cases.")
               sys.exit(1)
           database_file_move_ledger_codec_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
