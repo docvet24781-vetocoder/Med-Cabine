@@ -442,8 +442,8 @@ jobs:
 
           print("Android instrumentation totals:", totals)
           print("Android restore startup inspector cases:", len(android_restore_startup_inspector_cases))
-          if len(android_restore_startup_inspector_cases) != 6:
-              print(f"::error::Expected exactly 6 Android restore startup inspector tests; found {len(android_restore_startup_inspector_cases)}.")
+          if len(android_restore_startup_inspector_cases) != 7:
+              print(f"::error::Expected exactly 7 Android restore startup inspector tests; found {len(android_restore_startup_inspector_cases)}.")
               sys.exit(1)
           startup_inspector_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
