@@ -1,11 +1,18 @@
 package com.medcabine.app
 
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import com.medcabine.app.data.backup.BackupArchiveService
+import com.medcabine.app.data.backup.BackupArchiveWriter
+import com.medcabine.app.data.backup.ContentResolverBackupDocumentStore
+import com.medcabine.app.data.backup.RoomOwnedSqliteSnapshotter
+import com.medcabine.app.data.backup.SafBackupExporter
 import com.medcabine.app.ui.DashboardViewModel
 import com.medcabine.app.ui.DashboardViewModelFactory
 import com.medcabine.app.ui.CatalogueViewModel
@@ -22,8 +29,49 @@ import com.medcabine.app.ui.OperationHistoryViewModelFactory
 import com.medcabine.app.ui.WorkspaceViewModel
 import com.medcabine.app.ui.WorkspaceViewModelFactory
 import com.medcabine.app.ui.theme.MedCabineTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val backupStatus = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private val createBackupDocument = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { destination ->
+        if (destination == null) {
+            backupStatus.value = "Export annulé. Aucune sauvegarde n'a été créée."
+        } else {
+            lifecycleScope.launch {
+                backupStatus.value = "Création de la sauvegarde en cours…"
+                try {
+                    val app = application as MedCabineApplication
+                    val session = app.databaseSessionController.currentSession()
+                    val archiveService = BackupArchiveService(
+                        snapshotter = RoomOwnedSqliteSnapshotter(session.database, applicationContext),
+                        schemaVersion = 7,
+                        appVersion = BuildConfig.VERSION_NAME
+                    )
+                    val exporter = SafBackupExporter(
+                        documentStore = ContentResolverBackupDocumentStore(contentResolver),
+                        archiveWriter = BackupArchiveWriter { output, createdAt ->
+                            archiveService.writeArchive(output, createdAt)
+                        }
+                    )
+                    val metadata = exporter.exportToNewDocument(destination, System.currentTimeMillis())
+                    backupStatus.value =
+                        "Sauvegarde créée avec succès. Version du schéma : ${metadata.schemaVersion}."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    backupStatus.value = "Échec de la sauvegarde : ${failure.message ?: "erreur inconnue"}"
+                }
+            }
+        }
+    }
+
+    private fun requestBackupDocument() {
+        createBackupDocument.launch("med-cabine-backup-${System.currentTimeMillis()}.zip")
+    }
+
     private val presentationHost get() = (application as MedCabineApplication).sessionPresentationLifecycleHost
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,7 +108,9 @@ class MainActivity : ComponentActivity() {
                     paymentViewModel = paymentViewModel,
                     operationEntryViewModel = operationEntryViewModel,
                     operationHistoryViewModel = operationHistoryViewModel,
-                    dashboardViewModel = dashboardViewModel
+                    dashboardViewModel = dashboardViewModel,
+                    onCreateBackup = { requestBackupDocument() },
+                    backupStatus = backupStatus.value
                     )
                 }
             }
