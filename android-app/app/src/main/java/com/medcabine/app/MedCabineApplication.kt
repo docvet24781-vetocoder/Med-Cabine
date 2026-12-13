@@ -61,9 +61,11 @@ class MedCabineApplication : Application() {
 
     /** Existing same-file handoff retained for callers that do not replace files. */
     suspend fun reopenDatabaseSession(): MedCabineDatabaseSession =
-        replaceDatabaseSession {
-            com.medcabine.app.data.local.DatabaseReplacementOutcome.Installed
-        }.session
+        replaceDatabaseSession(
+            replaceFiles = {
+                com.medcabine.app.data.local.DatabaseReplacementOutcome.Installed
+            }
+        ).session
 
     /** Resume only after every lease from the aborted pre-close attempt has drained. */
     suspend fun abortDatabaseQuiescence() {
