@@ -26,8 +26,8 @@ class RestoreJournalRecordTest {
     @Test fun versionOneJournalMigratesDeterministicMoveIds() {
         val versionOne = record.encode().lineSequence()
             .filterNot { it.startsWith("originalMoveOperationId=") || it.startsWith("installMoveOperationId=") }
-            .joinToString("\\n")
-            .replace("formatVersion=2", "formatVersion=1") + "\\n"
+            .joinToString("\n")
+            .replace("formatVersion=2", "formatVersion=1") + "\n"
         val migrated = RestoreJournalRecord.decode(versionOne)
         assertEquals(record.operationId, migrated.operationId)
         assertEquals(record.originalMoveOperationId, migrated.originalMoveOperationId)
