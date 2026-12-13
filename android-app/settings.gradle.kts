@@ -20,7 +20,14 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        google()
+        // Use the independent Google-hosted Maven Central mirror for runtime and
+        // test dependencies too. Plugin-only mirroring left ordinary artifacts
+        // exposed to Maven Central rate limiting on parallel API matrix jobs.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        mavenCentral()
+    }
 }
 rootProject.name = "MedCabine"
 include(":app")
