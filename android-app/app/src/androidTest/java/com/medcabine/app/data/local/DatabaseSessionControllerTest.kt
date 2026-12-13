@@ -376,7 +376,20 @@ class DatabaseSessionControllerTest {
             assertTrue(result.outcome is DatabaseReplacementOutcome.RolledBack)
             assertEquals(original.generation + 1L, result.session.generation)
             assertNotSame(original, result.session)
-            assertTrue(result.session.database.isOpen)
+            val restoredWorkspace = WorkspaceEntity(
+                id = "rollback-session-" + UUID.randomUUID().toString(),
+                name = "Validated original database",
+                iconKey = "wallet",
+                colorKey = "green",
+                currencyCode = "DZD",
+                createdAt = 1_800_000_000_000L,
+                updatedAt = 1_800_000_000_000L
+            )
+            result.session.database.workspaceDao().insert(restoredWorkspace)
+            assertEquals(
+                restoredWorkspace,
+                result.session.database.workspaceDao().getById(restoredWorkspace.id)
+            )
             assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
             assertEquals(DatabaseOperationGate.State.OPEN, result.session.operationGate.snapshot().state)
             assertSame(result.session, controller.currentSession())
