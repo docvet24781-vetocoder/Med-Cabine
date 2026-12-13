@@ -488,8 +488,8 @@ class DatabaseSessionControllerTest {
                 },
                 validateDatabase = { database ->
                     if (database !== openedDatabases.first()) {
-                        // Cancellation is already pending when candidate validation begins.
-                        database.useReaderConnection { }
+                        // A suspending validation point observes cancellation after file replacement.
+                        allowCallbackToFinish.await()
                     }
                 }
             )
