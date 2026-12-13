@@ -106,7 +106,8 @@ class DatabaseSessionController internal constructor(
      * before a new repository graph is published.
      */
     suspend fun replaceAfterQuiescence(
-        replaceFiles: suspend () -> DatabaseReplacementOutcome
+        replaceFiles: suspend () -> DatabaseReplacementOutcome,
+        beforePublish: suspend (DatabaseReplacementResult) -> Unit = {}
     ): DatabaseReplacementResult {
         transitionMutex.lock()
         return try {
@@ -134,12 +135,22 @@ class DatabaseSessionController internal constructor(
                 val outcome = withContext(NonCancellable) { replaceFiles() }
                 val nextGeneration = Math.addExact(previous.generation, 1L)
                 val next = openValidatedSession(nextGeneration)
+                val result = DatabaseReplacementResult(next, outcome)
+
+                // The caller may durably commit its restore journal here. Room is open
+                // and validated, but the new repository graph is not yet observable.
+                try {
+                    beforePublish(result)
+                } catch (failure: Throwable) {
+                    closeAfterConstructionFailure(next.database, failure)
+                    throw failure
+                }
 
                 synchronized(lock) {
                     activeSession = next
                     controllerState = ControllerState.ACTIVE
                 }
-                DatabaseReplacementResult(next, outcome)
+                result
             } catch (failure: Throwable) {
                 synchronized(lock) {
                     // Callback exceptions, cancellation, close/open failures and failed
