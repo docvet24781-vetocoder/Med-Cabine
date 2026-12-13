@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import com.medcabine.app.data.local.WorkspaceEntity
 import com.medcabine.app.data.readString
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,7 +33,7 @@ class SafBackupExportIntegrationTest {
     }
 
     @Test
-    fun roomArchiveIsExportedThroughSafBoundaryAndCanBeValidatedAndReopened() {
+    fun roomArchiveIsExportedThroughSafBoundaryAndCanBeValidatedAndReopened() = runBlocking {
         val liveName = "saf-export-live-${UUID.randomUUID()}.db".also(databaseNames::add)
         val liveDatabase = MedCabineDatabaseFactory.create(context, liveName)
         val workspace = WorkspaceEntity(
