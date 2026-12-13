@@ -132,12 +132,10 @@ class ValidatedRestoreDatabaseStager(
             }
             faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_ATOMIC_PUBLICATION)
 
-            try {
-                Os.unlink(temporary.absolutePath)
-                temporaryCreated = false
-            } catch (failure: Exception) {
-                throw IOException("Could not remove the temporary restore copy after publication.", failure)
+            if (!temporary.delete()) {
+                throw IOException("Could not remove the temporary restore copy after publication.")
             }
+            temporaryCreated = false
             faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_TEMPORARY_REMOVAL)
 
             faultInjector.onCheckpoint(RestoreDatabaseStagingCheckpoint.BEFORE_DIRECTORY_FSYNC)
@@ -172,7 +170,7 @@ class ValidatedRestoreDatabaseStager(
         }
     }
 
-    private fun validatePublishedDatabase(databaseName: String) {
+    private suspend fun validatePublishedDatabase(databaseName: String) {
         val database = MedCabineDatabaseFactory.create(appContext, databaseName)
         try {
             database.useReaderConnection { reader ->
