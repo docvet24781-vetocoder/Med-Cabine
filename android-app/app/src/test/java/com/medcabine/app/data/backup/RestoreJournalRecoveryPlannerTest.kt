@@ -5,6 +5,7 @@ class RestoreJournalRecoveryPlannerTest {
  private val base=RestoreJournalRecord("123e4567-e89b-42d3-a456-426614174000",RestoreJournalPhase.PREPARED,1800000000000L,"med-cabine-restore-123e4567-e89b-42d3-a456-426614174000.db","med-cabine-rollback-123e4567-e89b-42d3-a456-426614174000.db")
  private fun a(p:RestoreJournalPhase?=RestoreJournalPhase.PREPARED,l:Boolean=false,s:Boolean=false,r:Boolean=false)=RestoreJournalRecoveryPlanner.decide(RestoreRecoverySnapshot(p?.let{base.copy(phase=it)},l,s,r)).action
  @Test fun emptyNoJournal(){assertEquals(RestoreRecoveryAction.NO_PENDING_RESTORE,a(p=null))}
+ @Test fun existingLiveDatabaseWithoutRestoreArtifactsIsNormalStartup(){assertEquals(RestoreRecoveryAction.NO_PENDING_RESTORE,a(p=null,l=true))}
  @Test fun orphanFilesPreserved(){assertEquals(RestoreRecoveryAction.PRESERVE_FILES_AND_REQUIRE_REVIEW,a(p=null,l=true,s=true))}
  @Test fun preparedOriginalIntact(){assertEquals(RestoreRecoveryAction.ABORT_PREPARED_RESTORE,a(l=true,s=true))}
  @Test fun preparedStageMissing(){assertEquals(RestoreRecoveryAction.ABORT_PREPARED_RESTORE,a(l=true))}
