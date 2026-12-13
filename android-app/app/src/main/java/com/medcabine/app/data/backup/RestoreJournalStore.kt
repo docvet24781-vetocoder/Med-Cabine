@@ -35,6 +35,14 @@ internal fun interface RestoreJournalFaultInjector {
     }
 }
 
+internal interface RestoreJournalPersistence {
+    @Throws(IOException::class)
+    fun read(): RestoreJournalRecord?
+
+    @Throws(IOException::class)
+    fun write(record: RestoreJournalRecord)
+}
+
 class RestoreJournalStore internal constructor(
     directory: File,
     private val faultInjector: RestoreJournalFaultInjector = RestoreJournalFaultInjector.NONE
@@ -48,7 +56,7 @@ class RestoreJournalStore internal constructor(
     }
 
     @Throws(IOException::class)
-    fun write(record: RestoreJournalRecord) {
+    override fun write(record: RestoreJournalRecord) {
         val body = record.encode().toByteArray(StandardCharsets.UTF_8)
         val checksum = sha256(body)
         val payload = body + "sha256=$checksum\n".toByteArray(StandardCharsets.UTF_8)
@@ -83,7 +91,7 @@ class RestoreJournalStore internal constructor(
      * callers must fail closed rather than silently treating corruption as no restore.
      */
     @Throws(IOException::class, IllegalArgumentException::class)
-    fun read(): RestoreJournalRecord? = synchronized(PROCESS_LOCK) {
+    override fun read(): RestoreJournalRecord? = synchronized(PROCESS_LOCK) {
         ensurePrivateDirectory()
         requireSafeChild(journalFile)
         if (!journalFile.exists()) return@synchronized null
