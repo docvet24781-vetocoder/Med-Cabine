@@ -146,6 +146,58 @@ class RestoreMoveLedgerRecoveryCoordinatorTest {
         assertFalse(decision.reason.isBlank())
     }
 
+    @Test
+    fun reconcilesOnlyCurrentRollbackLegAndPreservesHistoricalLedgerEvidence() {
+        val initial = mapOf(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to ledger(
+                RestoreMoveLeg.ORIGINAL_TO_ROLLBACK,
+                DatabaseFileMoveLedger.Status.MOVED
+            ),
+            RestoreMoveLeg.STAGED_TO_LIVE to ledger(
+                RestoreMoveLeg.STAGED_TO_LIVE,
+                DatabaseFileMoveLedger.Status.MOVED
+            ),
+            RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to ledger(
+                RestoreMoveLeg.FAILED_INSTALL_TO_STAGING,
+                DatabaseFileMoveLedger.Status.MOVED
+            ),
+            RestoreMoveLeg.ROLLBACK_TO_LIVE to ledger(
+                RestoreMoveLeg.ROLLBACK_TO_LIVE,
+                DatabaseFileMoveLedger.Status.MOVE_INTENT
+            )
+        )
+        val stores = RestoreMoveLeg.entries.associateWith { leg ->
+            MemoryLedgerStore(initial[leg])
+        }
+
+        val evidence = RestoreMoveLedgerRecoveryCoordinator.reconcileAndPersist(
+            journal,
+            stores,
+            inventories(live = true, staged = true, rollback = false)
+        )
+
+        for (leg in RestoreMoveLeg.entries) {
+            val store = stores.getValue(leg)
+            assertTrue("every ledger must be reread after reconciliation: $leg", store.readCount >= 2)
+            assertEquals(
+                if (leg == RestoreMoveLeg.ROLLBACK_TO_LIVE) 1 else 0,
+                store.writeCount
+            )
+            assertEquals(
+                if (leg == RestoreMoveLeg.ROLLBACK_TO_LIVE) {
+                    DatabaseFileMoveLedger.Status.MOVED
+                } else {
+                    DatabaseFileMoveLedger.Status.MOVED
+                },
+                store.value!!.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.status
+            )
+        }
+        assertEquals(
+            RestoreLedgerRecoveryAction.PERSIST_ROLLED_BACK_PHASE,
+            RestoreLedgerRecoveryPlanner.decide(journal, evidence).action
+        )
+    }
+
     private fun stores(
         original: DatabaseFileMoveLedger? = null
     ): Map<RestoreMoveLeg, MemoryLedgerStore> =
@@ -194,8 +246,20 @@ class RestoreMoveLedgerRecoveryCoordinatorTest {
             journal.rollbackDatabaseName to ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
     }
 
-    private fun ledger(status: DatabaseFileMoveLedger.Status): DatabaseFileMoveLedger {
-        val source = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
+    private fun ledger(status: DatabaseFileMoveLedger.Status): DatabaseFileMoveLedger =
+        ledger(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK, status)
+
+    private fun ledger(
+        leg: RestoreMoveLeg,
+        status: DatabaseFileMoveLedger.Status
+    ): DatabaseFileMoveLedger {
+        val (source, destination) = names(leg)
+        val operationId = when (leg) {
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK -> journal.originalMoveOperationId
+            RestoreMoveLeg.STAGED_TO_LIVE -> journal.installMoveOperationId
+            RestoreMoveLeg.FAILED_INSTALL_TO_STAGING -> journal.failedInstallMoveOperationId
+            RestoreMoveLeg.ROLLBACK_TO_LIVE -> journal.rollbackMoveOperationId
+        }
         val snapshot = DatabaseFileSet.Snapshot(
             source,
             DatabaseFileSet.Member.entries.map { member ->
@@ -208,9 +272,9 @@ class RestoreMoveLedgerRecoveryCoordinatorTest {
             }
         )
         return DatabaseFileMoveLedger.fromSnapshot(
-            journal.originalMoveOperationId,
+            operationId,
             source,
-            journal.rollbackDatabaseName,
+            destination,
             snapshot
         ).copy(entries = DatabaseFileSet.Member.entries.map { member ->
             DatabaseFileMoveLedger.Entry(
