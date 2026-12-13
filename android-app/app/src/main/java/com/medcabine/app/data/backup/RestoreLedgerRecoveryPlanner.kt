@@ -44,9 +44,7 @@ internal object RestoreLedgerRecoveryPlanner {
             return preserve("A failed-install move exists without its prerequisite install ledger.")
         }
 
-        if (journal.phase == RestoreJournalPhase.FAILED_INSTALL_STAGED &&
-            installedCandidateMayExist && failedInstall == null
-        ) {
+        if (journal.phase == RestoreJournalPhase.FAILED_INSTALL_STAGED && failedInstall == null) {
             return preserve("Journal says failed install was staged, but its durable move ledger is missing.")
         }
 
