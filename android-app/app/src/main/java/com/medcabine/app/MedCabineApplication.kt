@@ -43,7 +43,7 @@ class MedCabineApplication : Application() {
         databaseSessionTransitionMutex.lock()
         try {
             beginDatabaseQuiescence()
-            val result = databaseSessionController.replaceAfterQuiescence(replaceFiles)
+            val result = databaseSessionController.replaceAfterQuiescence(replaceFiles = replaceFiles)
             // Both the installed database and a confirmed rollback get a fresh Room
             // generation. Rebind Compose/ViewModels only after validation succeeds.
             withContext(NonCancellable + Dispatchers.Main.immediate) {
