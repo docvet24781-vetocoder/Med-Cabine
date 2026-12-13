@@ -8,7 +8,21 @@ package com.medcabine.app.data.backup
  * deletion. It only chooses the next recoverable move or journal transition.
  */
 internal object RestoreLedgerRecoveryPlanner {
+    /**
+     * Production entry point: decisions require evidence returned only after the
+     * coordinator has reconciled and reread every durable move-ledger store.
+     */
     fun decide(
+        journal: RestoreJournalRecord,
+        persisted: PersistedRestoreMoveLedgers
+    ): RestoreLedgerRecoveryDecision {
+        if (journal.operationId != persisted.restoreOperationId) {
+            return preserve("Persisted move-ledger evidence belongs to another restore operation.")
+        }
+        return decideReconciled(journal, persisted.ledgers)
+    }
+
+    internal fun decideReconciled(
         journal: RestoreJournalRecord,
         ledgers: Collection<DatabaseFileMoveLedger>
     ): RestoreLedgerRecoveryDecision {
