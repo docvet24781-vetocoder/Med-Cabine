@@ -97,6 +97,7 @@ jobs:
           restore_move_ledger_coordinator_cases = []
           unified_restore_recovery_planner_cases = []
           restore_startup_gate_cases = []
+          restore_ledger_executor_cases = []
           for report in reports:
               suite_root = ET.parse(report).getroot()
               suites = [suite_root] if suite_root.tag == "testsuite" else list(suite_root.iter("testsuite"))
@@ -159,6 +160,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("RestoreStartupRecoveryGateTest")
                   )
+                  restore_ledger_executor_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RestoreLedgerRecoveryExecutorTest")
+                  )
 
           print("RestoreMoveLedgerReconcilerTest cases:", len(restore_move_ledger_reconciler_cases))
           if len(restore_move_ledger_reconciler_cases) != 12:
@@ -206,6 +211,18 @@ jobs:
           )
           if startup_gate_failures:
               print(f"::error::Startup restore recovery gate tests contain {startup_gate_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+
+          print("RestoreLedgerRecoveryExecutorTest cases:", len(restore_ledger_executor_cases))
+          if len(restore_ledger_executor_cases) != 4:
+              print(f"::error::Expected exactly 4 rollback recovery executor tests; found {len(restore_ledger_executor_cases)}.")
+              sys.exit(1)
+          restore_ledger_executor_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in restore_ledger_executor_cases
+          )
+          if restore_ledger_executor_failures:
+              print(f"::error::Rollback recovery executor tests contain {restore_ledger_executor_failures} failed, errored, or skipped cases.")
               sys.exit(1)
 
           codec_failures = sum(
