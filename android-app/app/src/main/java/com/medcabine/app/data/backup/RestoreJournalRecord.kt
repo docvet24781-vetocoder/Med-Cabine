@@ -77,8 +77,10 @@ data class RestoreJournalRecord(
         private val REQUIRED_KEYS = VERSION_2_KEYS + setOf("failedInstallMoveOperationId", "rollbackMoveOperationId")
         private val ALLOWED_TRANSITIONS = mapOf(
             RestoreJournalPhase.PREPARED to setOf(RestoreJournalPhase.ORIGINAL_MOVED, RestoreJournalPhase.ROLLED_BACK),
-            RestoreJournalPhase.ORIGINAL_MOVED to setOf(RestoreJournalPhase.RESTORE_INSTALLED, RestoreJournalPhase.ROLLED_BACK),
-            RestoreJournalPhase.RESTORE_INSTALLED to setOf(RestoreJournalPhase.COMMITTED, RestoreJournalPhase.ROLLED_BACK),
+            RestoreJournalPhase.ORIGINAL_MOVED to setOf(RestoreJournalPhase.RESTORE_INSTALLED, RestoreJournalPhase.ROLLBACK_STARTED, RestoreJournalPhase.ROLLED_BACK),
+            RestoreJournalPhase.RESTORE_INSTALLED to setOf(RestoreJournalPhase.COMMITTED, RestoreJournalPhase.ROLLBACK_STARTED),
+            RestoreJournalPhase.ROLLBACK_STARTED to setOf(RestoreJournalPhase.FAILED_INSTALL_STAGED, RestoreJournalPhase.ROLLED_BACK),
+            RestoreJournalPhase.FAILED_INSTALL_STAGED to setOf(RestoreJournalPhase.ROLLED_BACK),
             RestoreJournalPhase.COMMITTED to emptySet(),
             RestoreJournalPhase.ROLLED_BACK to emptySet()
         )
@@ -139,6 +141,8 @@ enum class RestoreJournalPhase {
     PREPARED,
     ORIGINAL_MOVED,
     RESTORE_INSTALLED,
+    ROLLBACK_STARTED,
+    FAILED_INSTALL_STAGED,
     COMMITTED,
     ROLLED_BACK
 }
