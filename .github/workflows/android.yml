@@ -483,6 +483,8 @@ jobs:
               "closeFailureLeavesControllerFailClosedWithoutPublishingANewGeneration",
               "openFailureAfterClosingOldRoomLeavesControllerFailClosed",
               "validationFailureClosesUnpublishedCandidateAndLeavesControllerFailClosed",
+              "replacementCallbackRunsOnlyAfterRoomCloseAndConfirmedRollbackReopensValidatedOriginal",
+              "uncertainFileReplacementFailureLeavesControllerFailClosed",
           }
           actual_session_failure_cases = {
               case.attrib.get("name")
