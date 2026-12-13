@@ -5,6 +5,7 @@ import androidx.paging.PagingState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +33,8 @@ class GatedPagingSourceTest {
         started.await()
         assertEquals(1, gate.snapshot().activeOperations)
         val quiescence = async { gate.awaitQuiescence() }
+        yield()
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
         assertTrue(!quiescence.isCompleted)
         release.complete(Unit)
         assertTrue(loading.await() is PagingSource.LoadResult.Page)

@@ -1,6 +1,7 @@
 package com.medcabine.app.data
 
 import com.medcabine.app.data.local.DatabaseOperationGate
+import com.medcabine.app.data.local.GatedPagingSource
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductCodeEntity
 import com.medcabine.app.data.local.ProductCodeDao
@@ -47,7 +48,7 @@ class CatalogueRepository(
                 maxSize = CATALOGUE_MAX_IN_MEMORY_ITEMS
             ),
             pagingSourceFactory = {
-                GatedPagingSource(
+                GatedPagingSource<Int, ProductEntity>(
                     upstream = productDao.pagingCatalogue(workspaceId, normalizedQuery, includeArchived),
                     gate = operationGate
                 )
