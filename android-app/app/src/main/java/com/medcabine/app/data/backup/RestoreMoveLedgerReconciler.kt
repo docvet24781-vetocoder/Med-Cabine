@@ -26,6 +26,7 @@ internal object RestoreMoveLedgerReconciler {
 
         val bindings = expectedBindings(journal)
         val validated = RestoreMoveLedgerSet.validate(journal, persistedLedgers)
+        val rollbackLegsToReconcile = rollbackLegsToReconcile(journal, validated)
         val reconciled = linkedMapOf<RestoreMoveLeg, DatabaseFileMoveLedger>()
         val observedInventories = linkedMapOf<String, DatabaseFileSet.Snapshot>()
 
@@ -50,6 +51,20 @@ internal object RestoreMoveLedgerReconciler {
             }
 
             val ledger = validated[leg]
+            if (rollbackLegsToReconcile != null && leg !in rollbackLegsToReconcile) {
+                // Later move legs reuse the same live/staged/rollback paths. Once a
+                // successor leg starts, earlier MOVED ledgers are historical proof,
+                // not current endpoint assertions. Never reconcile them against the
+                // successor's new layout, but reject any superseded unresolved intent.
+                if (ledger?.entries?.any {
+                        it.status == DatabaseFileMoveLedger.Status.MOVE_INTENT
+                    } == true
+                ) {
+                    throw IOException("A superseded move leg still contains an unresolved move intent.")
+                }
+                if (ledger != null) reconciled[leg] = ledger
+                continue
+            }
             if (ledger == null) {
                 // The rollback name is unique to this restore and starts empty. For
                 // other legs, the destination may legitimately contain a database
@@ -81,6 +96,49 @@ internal object RestoreMoveLedgerReconciler {
             reconciled[leg] = next
         }
         return reconciled.toMap()
+    }
+
+    /**
+     * During rollback, only the latest in-flight leg may be reconciled against the
+     * current filesystem. Completed earlier legs are historical: later legs reuse
+     * their endpoints and naturally invalidate their old source/destination layout.
+     *
+     * A null result preserves the generic all-legs reconciliation used outside the
+     * rollback phases. An empty set means all rollback ledgers are historical and
+     * the next planner action will start the rollback-to-live leg.
+     */
+    private fun rollbackLegsToReconcile(
+        journal: RestoreJournalRecord,
+        ledgers: RestoreMoveLedgerSet
+    ): Set<RestoreMoveLeg>? {
+        if (journal.phase != RestoreJournalPhase.ROLLBACK_STARTED &&
+            journal.phase != RestoreJournalPhase.FAILED_INSTALL_STAGED
+        ) return null
+
+        val install = ledgers[RestoreMoveLeg.STAGED_TO_LIVE]
+        val failedInstall = ledgers[RestoreMoveLeg.FAILED_INSTALL_TO_STAGING]
+        val rollback = ledgers[RestoreMoveLeg.ROLLBACK_TO_LIVE]
+
+        if (failedInstall != null && install == null) {
+            throw IOException("A failed-install move exists without its prerequisite install ledger.")
+        }
+        if (failedInstall != null && !failedInstall.isComplete &&
+            rollback?.entries?.any {
+                it.status == DatabaseFileMoveLedger.Status.MOVED ||
+                    it.status == DatabaseFileMoveLedger.Status.MOVE_INTENT
+            } == true
+        ) {
+            throw IOException("Rollback-to-live began before the failed install was fully staged.")
+        }
+
+        return when {
+            failedInstall != null && !failedInstall.isComplete ->
+                setOf(RestoreMoveLeg.FAILED_INSTALL_TO_STAGING)
+            rollback != null -> setOf(RestoreMoveLeg.ROLLBACK_TO_LIVE)
+            failedInstall != null -> emptySet()
+            install != null -> setOf(RestoreMoveLeg.STAGED_TO_LIVE)
+            else -> setOf(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK)
+        }
     }
 
     private fun hasCompleteMemberSet(snapshot: DatabaseFileSet.Snapshot): Boolean =
