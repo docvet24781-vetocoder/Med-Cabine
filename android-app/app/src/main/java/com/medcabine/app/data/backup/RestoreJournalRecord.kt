@@ -88,11 +88,15 @@ data class RestoreJournalRecord(
                     "Restore journal contains an unknown or duplicate property."
                 }
             }
-            require(values.keys == REQUIRED_KEYS && values.values.none(String::isBlank)) {
-                "Restore journal is incomplete."
+            val version = values.getValue("formatVersion").toIntOrNull()
+                ?: throw IllegalArgumentException("Restore journal format version is invalid.")
+            val expectedKeys = when (version) {
+                1 -> VERSION_1_KEYS
+                FORMAT_VERSION -> REQUIRED_KEYS
+                else -> throw IllegalArgumentException("Restore journal format version is unsupported.")
             }
-            require(values.getValue("formatVersion").toIntOrNull() == FORMAT_VERSION) {
-                "Restore journal format version is unsupported."
+            require(values.keys == expectedKeys && values.values.none(String::isBlank)) {
+                "Restore journal is incomplete or contains unknown properties."
             }
             val phase = runCatching {
                 RestoreJournalPhase.valueOf(values.getValue("phase"))
@@ -103,7 +107,11 @@ data class RestoreJournalRecord(
                 createdAtEpochMillis = values.getValue("createdAtEpochMillis").toLongOrNull()
                     ?: throw IllegalArgumentException("Restore journal timestamp is invalid."),
                 stagedDatabaseName = values.getValue("stagedDatabaseName"),
-                rollbackDatabaseName = values.getValue("rollbackDatabaseName")
+                rollbackDatabaseName = values.getValue("rollbackDatabaseName"),
+                originalMoveOperationId = values["originalMoveOperationId"]
+                    ?: derivedMoveId(values.getValue("operationId"), "original"),
+                installMoveOperationId = values["installMoveOperationId"]
+                    ?: derivedMoveId(values.getValue("operationId"), "install")
             )
         }
     }
