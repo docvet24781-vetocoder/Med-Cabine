@@ -565,8 +565,9 @@ jobs:
           if snapshotter_failures:
               print(f"::error::Production snapshotter tests contain {snapshotter_failures} failed, errored, or skipped cases.")
               sys.exit(1)
-          if len(archive_service_cases) != 2:
-              print(f"::error::Expected exactly 2 BackupArchiveServiceTest cases; found {len(archive_service_cases)}.")
+          # Includes the Room-operation lease/quiescence regression test.
+          if len(archive_service_cases) != 3:
+              print(f"::error::Expected exactly 3 BackupArchiveServiceTest cases; found {len(archive_service_cases)}.")
               sys.exit(1)
           archive_service_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
