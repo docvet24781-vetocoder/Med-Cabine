@@ -505,3 +505,19 @@ At each resume: read this file, verify branch/PR/latest CI, then inspect source.
 - The test cancels while a newly opened Room candidate is blocked in validation, after the previous Room instance has closed. It requires the candidate to close, the old generation to remain CLOSED, and `currentSession()` to remain unavailable.
 - CI exact gate increased to 12 controller tests. Validation on API 26 and API 35 is pending; no claim of acceptance is made until both reports pass.
 - This is a session-lifecycle safety test only. Live database file replacement, rollback cleanup, SAF and restore UI remain blocked. PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## ADR-040 validation — verified (2026-12-13)
+
+- Verified on commit `d47d9d153ddce356b7cca4e1169b7af748f360a3`, Android quality run [#49140126421](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49140126421).
+- API 26 and API 35 both passed the full Android quality workflow. Downloaded and manually inspected both API-specific XML artifacts: each contains **102 Android instrumentation tests + 181 JVM unit tests**, with **0 failures, 0 errors and 0 skipped**.
+- `DatabaseSessionControllerTest` is exactly **13/13** on each API, including cancellation during durable file replacement. `AndroidRestoreStartupInspectorTest` is **10/10** on each API. APK assembly, instrumentation compilation, emulator execution, strict XML validation and report upload all passed.
+- The cancellation case proves the durable file callback finishes under `NonCancellable`, then cancellation propagates before any candidate Room instance is opened or a new session is published; the controller remains fail-closed.
+- This closes the post-close/file-callback cancellation test gate only. It does not authorize connecting live database replacement to the restore workflow, deleting rollback files, or claiming power-loss durability.
+- PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+### Next controlled phase — restore orchestration design review
+
+- Audit the existing importer, preflight validator, four-leg durable move ledgers, restore journal, startup inspector and Room session controller as one end-to-end state machine.
+- Define and document the exact forward/rollback transitions, cancellation boundaries, process-death recovery and candidate validation requirements before wiring any live database path.
+- Add deterministic fault-injection coverage for every cross-component boundary, then API 26/API 35 runtime coverage. Do not expose a restore action or delete any rollback candidate until this proof is complete.
