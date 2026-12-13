@@ -161,8 +161,8 @@ jobs:
                   )
 
           print("RestoreMoveLedgerReconcilerTest cases:", len(restore_move_ledger_reconciler_cases))
-          if len(restore_move_ledger_reconciler_cases) != 9:
-              print(f"::error::Expected exactly 9 restore move-ledger reconciler tests; found {len(restore_move_ledger_reconciler_cases)}.")
+          if len(restore_move_ledger_reconciler_cases) != 11:
+              print(f"::error::Expected exactly 11 restore move-ledger reconciler tests; found {len(restore_move_ledger_reconciler_cases)}.")
               sys.exit(1)
           restore_move_ledger_reconciler_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
@@ -173,8 +173,8 @@ jobs:
               sys.exit(1)
 
           print("RestoreMoveLedgerRecoveryCoordinatorTest cases:", len(restore_move_ledger_coordinator_cases))
-          if len(restore_move_ledger_coordinator_cases) != 8:
-              print(f"::error::Expected exactly 8 durable restore move-ledger coordinator tests; found {len(restore_move_ledger_coordinator_cases)}.")
+          if len(restore_move_ledger_coordinator_cases) != 9:
+              print(f"::error::Expected exactly 9 durable restore move-ledger coordinator tests; found {len(restore_move_ledger_coordinator_cases)}.")
               sys.exit(1)
           restore_move_ledger_coordinator_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
