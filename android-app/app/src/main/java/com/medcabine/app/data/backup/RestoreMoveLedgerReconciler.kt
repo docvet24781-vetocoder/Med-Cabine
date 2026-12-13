@@ -27,6 +27,7 @@ internal object RestoreMoveLedgerReconciler {
         val bindings = expectedBindings(journal)
         val validated = RestoreMoveLedgerSet.validate(journal, persistedLedgers)
         val reconciled = linkedMapOf<RestoreMoveLeg, DatabaseFileMoveLedger>()
+        val observedInventories = linkedMapOf<String, DatabaseFileSet.Snapshot>()
 
         for (leg in RestoreMoveLeg.entries) {
             val binding = bindings.getValue(leg)
@@ -36,9 +37,16 @@ internal object RestoreMoveLedgerReconciler {
 
             if (source.databaseName != binding.source ||
                 destination.databaseName != binding.destination ||
+                !hasCompleteMemberSet(source) || !hasCompleteMemberSet(destination) ||
                 !source.isSafe || !destination.isSafe
             ) {
                 throw IOException("Move-leg inventory is unsafe or does not match its journal-declared endpoints.")
+            }
+            for (snapshot in listOf(source, destination)) {
+                val previous = observedInventories.putIfAbsent(snapshot.databaseName, snapshot)
+                if (previous != null && previous != snapshot) {
+                    throw IOException("The same database endpoint produced inconsistent inventories across move legs.")
+                }
             }
 
             val ledger = validated[leg]
@@ -71,6 +79,9 @@ internal object RestoreMoveLedgerReconciler {
         }
         return reconciled.toMap()
     }
+
+    private fun hasCompleteMemberSet(snapshot: DatabaseFileSet.Snapshot): Boolean =
+        snapshot.entries.map { it.member } == DatabaseFileSet.Member.entries
 
     private fun presence(
         snapshot: DatabaseFileSet.Snapshot,
