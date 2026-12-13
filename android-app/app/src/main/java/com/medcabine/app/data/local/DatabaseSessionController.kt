@@ -104,7 +104,7 @@ class DatabaseSessionController internal constructor(
      * before a new repository graph is published.
      */
     suspend fun replaceAfterQuiescence(
-        replaceFiles: suspend (previous: MedCabineDatabaseSession) -> DatabaseReplacementOutcome
+        replaceFiles: suspend () -> DatabaseReplacementOutcome
     ): DatabaseReplacementResult {
         transitionMutex.lock()
         return try {
@@ -129,7 +129,7 @@ class DatabaseSessionController internal constructor(
                 previous.operationGate.markClosed()
 
                 // No Room instance or repository graph may be used inside this callback.
-                val outcome = replaceFiles(previous)
+                val outcome = replaceFiles()
                 val nextGeneration = Math.addExact(previous.generation, 1L)
                 val next = openValidatedSession(nextGeneration)
 
