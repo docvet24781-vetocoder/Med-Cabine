@@ -106,8 +106,8 @@ class DatabaseSessionController internal constructor(
      * before a new repository graph is published.
      */
     suspend fun replaceAfterQuiescence(
-        replaceFiles: suspend () -> DatabaseReplacementOutcome,
-        beforePublish: suspend (DatabaseReplacementResult) -> Unit = {}
+        beforePublish: suspend (DatabaseReplacementResult) -> Unit = {},
+        replaceFiles: suspend () -> DatabaseReplacementOutcome
     ): DatabaseReplacementResult {
         transitionMutex.lock()
         return try {
