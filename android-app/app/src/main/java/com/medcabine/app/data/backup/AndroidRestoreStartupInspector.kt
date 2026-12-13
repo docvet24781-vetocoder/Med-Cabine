@@ -32,8 +32,11 @@ internal class AndroidRestoreStartupInspector(
     }
 
     private fun inspectOnIoDispatcher(): UnifiedRestoreRecoveryDecision {
+        if (!databaseDirectory.exists() && !databaseDirectory.mkdirs()) {
+            throw IOException("The private database directory could not be created for first startup.")
+        }
         if (!databaseDirectory.isDirectory || java.nio.file.Files.isSymbolicLink(databaseDirectory.toPath())) {
-            throw IOException("The private database directory is missing or unsafe.")
+            throw IOException("The private database directory is unsafe.")
         }
 
         val journalStore = RestoreJournalStore(databaseDirectory)
