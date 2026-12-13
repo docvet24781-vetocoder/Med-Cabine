@@ -91,6 +91,21 @@ class RestoreMoveLedgerReconcilerTest {
         }
     }
 
+    @Test
+    fun rejectsConflictingInventoriesForTheSameLiveDatabaseEndpoint() {
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
+                liveName(), journal.rollbackDatabaseName, true, false
+            ),
+            RestoreMoveLeg.STAGED_TO_LIVE to endpoint(
+                journal.stagedDatabaseName, liveName(), false, false
+            )
+        )
+        assertThrows(IOException::class.java) {
+            RestoreMoveLedgerReconciler.reconcile(journal, emptyList(), inventory)
+        }
+    }
+
     private fun newLedger(
         leg: RestoreMoveLeg,
         databaseStatus: DatabaseFileMoveLedger.Status
