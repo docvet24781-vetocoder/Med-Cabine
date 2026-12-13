@@ -16,15 +16,23 @@ data class RestoreJournalRecord(
     val stagedDatabaseName: String,
     val rollbackDatabaseName: String,
     val originalMoveOperationId: String = derivedMoveId(operationId, "original"),
-    val installMoveOperationId: String = derivedMoveId(operationId, "install")
+    val installMoveOperationId: String = derivedMoveId(operationId, "install"),
+    val failedInstallMoveOperationId: String = derivedMoveId(operationId, "failed-install"),
+    val rollbackMoveOperationId: String = derivedMoveId(operationId, "rollback")
 ) {
     init {
         require(UUID_PATTERN.matches(operationId)) { "Restore operation ID must be a UUID." }
         require(UUID_PATTERN.matches(originalMoveOperationId)) { "Original move operation ID must be a UUID." }
         require(UUID_PATTERN.matches(installMoveOperationId)) { "Install move operation ID must be a UUID." }
-        require(originalMoveOperationId != installMoveOperationId &&
-            originalMoveOperationId != operationId && installMoveOperationId != operationId
-        ) { "Restore and file-move operation IDs must be distinct." }
+        require(UUID_PATTERN.matches(failedInstallMoveOperationId)) { "Failed-install move operation ID must be a UUID." }
+        require(UUID_PATTERN.matches(rollbackMoveOperationId)) { "Rollback move operation ID must be a UUID." }
+        val moveOperationIds = setOf(
+            originalMoveOperationId, installMoveOperationId,
+            failedInstallMoveOperationId, rollbackMoveOperationId
+        )
+        require(moveOperationIds.size == 4 && operationId !in moveOperationIds) {
+            "Restore and all four file-move operation IDs must be distinct."
+        }
         require(createdAtEpochMillis > 0L) { "Restore journal timestamp must be positive." }
         require(stagedDatabaseName == "med-cabine-restore-$operationId.db") {
             "Restore staged database name must belong to this operation."
@@ -49,7 +57,9 @@ data class RestoreJournalRecord(
         "stagedDatabaseName=$stagedDatabaseName",
         "rollbackDatabaseName=$rollbackDatabaseName",
         "originalMoveOperationId=$originalMoveOperationId",
-        "installMoveOperationId=$installMoveOperationId"
+        "installMoveOperationId=$installMoveOperationId",
+        "failedInstallMoveOperationId=$failedInstallMoveOperationId",
+        "rollbackMoveOperationId=$rollbackMoveOperationId"
     ).joinToString("\n", postfix = "\n")
 
     companion object {
@@ -63,7 +73,8 @@ data class RestoreJournalRecord(
             "stagedDatabaseName",
             "rollbackDatabaseName"
         )
-        private val REQUIRED_KEYS = VERSION_1_KEYS + setOf("originalMoveOperationId", "installMoveOperationId")
+        private val VERSION_2_KEYS = VERSION_1_KEYS + setOf("originalMoveOperationId", "installMoveOperationId")
+        private val REQUIRED_KEYS = VERSION_2_KEYS + setOf("failedInstallMoveOperationId", "rollbackMoveOperationId")
         private val ALLOWED_TRANSITIONS = mapOf(
             RestoreJournalPhase.PREPARED to setOf(RestoreJournalPhase.ORIGINAL_MOVED, RestoreJournalPhase.ROLLED_BACK),
             RestoreJournalPhase.ORIGINAL_MOVED to setOf(RestoreJournalPhase.RESTORE_INSTALLED, RestoreJournalPhase.ROLLED_BACK),
@@ -94,6 +105,7 @@ data class RestoreJournalRecord(
                 ?: throw IllegalArgumentException("Restore journal format version is invalid.")
             val expectedKeys = when (version) {
                 1 -> VERSION_1_KEYS
+                2 -> VERSION_2_KEYS
                 FORMAT_VERSION -> REQUIRED_KEYS
                 else -> throw IllegalArgumentException("Restore journal format version is unsupported.")
             }
@@ -113,7 +125,11 @@ data class RestoreJournalRecord(
                 originalMoveOperationId = values["originalMoveOperationId"]
                     ?: derivedMoveId(values.getValue("operationId"), "original"),
                 installMoveOperationId = values["installMoveOperationId"]
-                    ?: derivedMoveId(values.getValue("operationId"), "install")
+                    ?: derivedMoveId(values.getValue("operationId"), "install"),
+                failedInstallMoveOperationId = values["failedInstallMoveOperationId"]
+                    ?: derivedMoveId(values.getValue("operationId"), "failed-install"),
+                rollbackMoveOperationId = values["rollbackMoveOperationId"]
+                    ?: derivedMoveId(values.getValue("operationId"), "rollback")
             )
         }
     }
