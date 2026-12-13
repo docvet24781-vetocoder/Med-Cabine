@@ -61,7 +61,9 @@ internal object RestoreMoveLedgerReconciler {
                 continue
             }
 
-            var next = ledger
+            // Keep the non-null invariant explicit: the validated ledger is known to
+            // exist after the null branch above, and every reconciliation returns a ledger.
+            var next: DatabaseFileMoveLedger = ledger
             for (member in DatabaseFileSet.Member.entries) {
                 val sourcePresence = presence(source, member)
                 val destinationPresence = presence(destination, member)
