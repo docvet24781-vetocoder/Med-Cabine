@@ -161,8 +161,8 @@ jobs:
                   )
 
           print("RestoreMoveLedgerReconcilerTest cases:", len(restore_move_ledger_reconciler_cases))
-          if len(restore_move_ledger_reconciler_cases) != 11:
-              print(f"::error::Expected exactly 11 restore move-ledger reconciler tests; found {len(restore_move_ledger_reconciler_cases)}.")
+          if len(restore_move_ledger_reconciler_cases) != 12:
+              print(f"::error::Expected exactly 12 restore move-ledger reconciler tests; found {len(restore_move_ledger_reconciler_cases)}.")
               sys.exit(1)
           restore_move_ledger_reconciler_failures = sum(
               len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
