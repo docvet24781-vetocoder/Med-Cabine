@@ -1,0 +1,163 @@
+package com.medcabine.app.data.backup
+
+import java.io.File
+import java.io.IOException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class RestoreMoveLedgerReconcilerTest {
+    private val journal = RestoreJournalRecord(
+        operationId = "123e4567-e89b-42d3-a456-426614174000",
+        phase = RestoreJournalPhase.ORIGINAL_MOVED,
+        createdAtEpochMillis = 1800000000000L,
+        stagedDatabaseName = "med-cabine-restore-123e4567-e89b-42d3-a456-426614174000.db",
+        rollbackDatabaseName = "med-cabine-rollback-123e4567-e89b-42d3-a456-426614174000.db"
+    )
+
+    @Test
+    fun permitsUnstartedLegsOnlyWhenEveryDestinationIsEmpty() {
+        val result = RestoreMoveLedgerReconciler.reconcile(journal, emptyList(), inventories())
+        assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun rejectsFilesAtDestinationWhenItsLedgerIsMissing() {
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
+                liveName(), journal.rollbackDatabaseName, false, true
+            )
+        )
+        assertThrows(IOException::class.java) {
+            RestoreMoveLedgerReconciler.reconcile(journal, emptyList(), inventory)
+        }
+    }
+
+    @Test
+    fun pendingLedgerRemainsPendingWhenSourceExistsAndDestinationIsEmpty() {
+        val ledger = newLedger(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK, DatabaseFileMoveLedger.Status.PENDING)
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
+                liveName(), journal.rollbackDatabaseName, true, false
+            )
+        )
+        val result = RestoreMoveLedgerReconciler.reconcile(journal, listOf(ledger), inventory)
+        assertEquals(
+            DatabaseFileMoveLedger.Status.PENDING,
+            result.getValue(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK).entries
+                .single { it.member == DatabaseFileSet.Member.DATABASE }.status
+        )
+    }
+
+    @Test
+    fun resolvesMoveIntentAfterAtomicRenameWhenOnlyDestinationExists() {
+        val ledger = newLedger(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK, DatabaseFileMoveLedger.Status.MOVE_INTENT)
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
+                liveName(), journal.rollbackDatabaseName, false, true
+            )
+        )
+        val result = RestoreMoveLedgerReconciler.reconcile(journal, listOf(ledger), inventory)
+        assertEquals(
+            DatabaseFileMoveLedger.Status.MOVED,
+            result.getValue(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK).entries
+                .single { it.member == DatabaseFileSet.Member.DATABASE }.status
+        )
+    }
+
+    @Test
+    fun preservesAmbiguousMoveIntentWhenBothSidesExist() {
+        val ledger = newLedger(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK, DatabaseFileMoveLedger.Status.MOVE_INTENT)
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
+                liveName(), journal.rollbackDatabaseName, true, true
+            )
+        )
+        assertThrows(IOException::class.java) {
+            RestoreMoveLedgerReconciler.reconcile(journal, listOf(ledger), inventory)
+        }
+    }
+
+    @Test
+    fun rejectsInventoryWhoseDatabaseNameDoesNotMatchJournalBinding() {
+        val inventory = inventories(
+            RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to endpoint(
+                "unexpected.db", journal.rollbackDatabaseName, true, false
+            )
+        )
+        assertThrows(IOException::class.java) {
+            RestoreMoveLedgerReconciler.reconcile(journal, emptyList(), inventory)
+        }
+    }
+
+    private fun newLedger(
+        leg: RestoreMoveLeg,
+        databaseStatus: DatabaseFileMoveLedger.Status
+    ): DatabaseFileMoveLedger {
+        val (source, destination) = names(leg)
+        val initial = DatabaseFileMoveLedger.fromSnapshot(
+            operationId = operationId(leg),
+            sourceDatabaseName = source,
+            destinationDatabaseName = destination,
+            snapshot = snapshot(source, databasePresent = true)
+        )
+        return initial.copy(entries = initial.entries.map {
+            if (it.member == DatabaseFileSet.Member.DATABASE) it.copy(status = databaseStatus) else it
+        })
+    }
+
+    private fun inventories(
+        vararg overrides: Pair<RestoreMoveLeg, RestoreMoveLedgerReconciler.Endpoints>
+    ): Map<RestoreMoveLeg, RestoreMoveLedgerReconciler.Endpoints> {
+        val replacements = overrides.toMap()
+        return RestoreMoveLeg.entries.associateWith { leg ->
+            replacements[leg] ?: run {
+                val (source, destination) = names(leg)
+                endpoint(source, destination, false, false)
+            }
+        }
+    }
+
+    private fun endpoint(
+        source: String,
+        destination: String,
+        sourceHasDatabase: Boolean,
+        destinationHasDatabase: Boolean
+    ) = RestoreMoveLedgerReconciler.Endpoints(
+        snapshot(source, sourceHasDatabase),
+        snapshot(destination, destinationHasDatabase)
+    )
+
+    private fun snapshot(name: String, databasePresent: Boolean): DatabaseFileSet.Snapshot =
+        DatabaseFileSet.Snapshot(
+            databaseName = name,
+            entries = DatabaseFileSet.Member.entries.map { member ->
+                DatabaseFileSet.Entry(
+                    member = member,
+                    file = File("/test/" + name + member.suffix),
+                    presence = if (member == DatabaseFileSet.Member.DATABASE && databasePresent) {
+                        DatabaseFileSet.Presence.REGULAR_FILE
+                    } else {
+                        DatabaseFileSet.Presence.ABSENT
+                    }
+                )
+            }
+        )
+
+    private fun names(leg: RestoreMoveLeg): Pair<String, String> = when (leg) {
+        RestoreMoveLeg.ORIGINAL_TO_ROLLBACK -> liveName() to journal.rollbackDatabaseName
+        RestoreMoveLeg.STAGED_TO_LIVE -> journal.stagedDatabaseName to liveName()
+        RestoreMoveLeg.FAILED_INSTALL_TO_STAGING -> liveName() to journal.stagedDatabaseName
+        RestoreMoveLeg.ROLLBACK_TO_LIVE -> journal.rollbackDatabaseName to liveName()
+    }
+
+    private fun liveName() = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
+
+    private fun operationId(leg: RestoreMoveLeg): String = when (leg) {
+        RestoreMoveLeg.ORIGINAL_TO_ROLLBACK -> journal.originalMoveOperationId
+        RestoreMoveLeg.STAGED_TO_LIVE -> journal.installMoveOperationId
+        RestoreMoveLeg.FAILED_INSTALL_TO_STAGING -> journal.failedInstallMoveOperationId
+        RestoreMoveLeg.ROLLBACK_TO_LIVE -> journal.rollbackMoveOperationId
+    }
+}
