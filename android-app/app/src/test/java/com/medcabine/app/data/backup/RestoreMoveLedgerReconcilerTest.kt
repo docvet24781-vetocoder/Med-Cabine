@@ -17,7 +17,7 @@ class RestoreMoveLedgerReconcilerTest {
     )
 
     @Test
-    fun permitsUnstartedLegsOnlyWhenEveryDestinationIsEmpty() {
+    fun acceptsFourConsistentEmptyInventoriesWhenNoMoveHasStarted() {
         val result = RestoreMoveLedgerReconciler.reconcile(journal, emptyList(), inventories())
         assertTrue(result.isEmpty())
     }
@@ -127,18 +127,24 @@ class RestoreMoveLedgerReconcilerTest {
     private fun inventories(
         vararg overrides: Pair<RestoreMoveLeg, RestoreMoveLedgerReconciler.Endpoints>
     ): Map<RestoreMoveLeg, RestoreMoveLedgerReconciler.Endpoints> {
+        // Share snapshots by their observed database name so overlapping move legs
+        // see one consistent inventory. Then apply each leg's explicit override
+        // directly; this is essential for tests that intentionally supply a wrong
+        // endpoint name and verify that journal binding validation rejects it.
         val shared = linkedMapOf<String, DatabaseFileSet.Snapshot>()
         for ((_, endpoints) in overrides) {
             shared[endpoints.source.databaseName] = endpoints.source
             shared[endpoints.destination.databaseName] = endpoints.destination
         }
-        return RestoreMoveLeg.entries.associateWith { leg ->
+        val result = RestoreMoveLeg.entries.associateWith { leg ->
             val (sourceName, destinationName) = names(leg)
             RestoreMoveLedgerReconciler.Endpoints(
                 shared[sourceName] ?: snapshot(sourceName, false),
                 shared[destinationName] ?: snapshot(destinationName, false)
             )
-        }
+        }.toMutableMap()
+        overrides.forEach { (leg, endpoints) -> result[leg] = endpoints }
+        return result
     }
 
     private fun endpoint(
