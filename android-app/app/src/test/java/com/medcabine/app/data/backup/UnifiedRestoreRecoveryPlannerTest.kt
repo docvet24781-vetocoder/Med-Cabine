@@ -47,7 +47,7 @@ class UnifiedRestoreRecoveryPlannerTest {
 
     @Test fun mismatchedOperationEvidencePreservesFiles() {
         val evidence = evidence(journal, originalLedger)
-        val other = journal("123e4567-e89b-42d3-a456-426614174001", RestoreJournalPhase.ROLLBACK_STARTED)
+        val other = journal(RestoreJournalPhase.ROLLBACK_STARTED, "123e4567-e89b-42d3-a456-426614174001")
         val result = UnifiedRestoreRecoveryPlanner.decide(snapshot(other), evidence)
         assertEquals(UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW, result.route)
         assertEquals(
