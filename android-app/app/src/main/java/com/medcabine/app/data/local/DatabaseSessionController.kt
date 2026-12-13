@@ -6,6 +6,8 @@ import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.DashboardRepository
 import com.medcabine.app.data.OperationRepository
 import com.medcabine.app.data.WorkspaceRepository
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 
 /**
@@ -129,7 +131,7 @@ class DatabaseSessionController internal constructor(
                 previous.operationGate.markClosed()
 
                 // No Room instance or repository graph may be used inside this callback.
-                val outcome = replaceFiles()
+                val outcome = withContext(NonCancellable) { replaceFiles() }
                 val nextGeneration = Math.addExact(previous.generation, 1L)
                 val next = openValidatedSession(nextGeneration)
 
