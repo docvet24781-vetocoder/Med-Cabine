@@ -56,7 +56,7 @@ data class StagedRestoreDatabase internal constructor(
  * link creation fails atomically when the destination already exists. The temporary
  * file is fsynced before publication and the directory is fsynced afterwards.
  */
-class ValidatedRestoreDatabaseStager(
+class ValidatedRestoreDatabaseStager internal constructor(
     context: Context,
     private val faultInjector: RestoreDatabaseStagingFaultInjector =
         RestoreDatabaseStagingFaultInjector.NONE,
