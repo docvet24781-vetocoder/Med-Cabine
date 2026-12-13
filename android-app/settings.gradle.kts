@@ -9,7 +9,14 @@ pluginManagement {
             }
         }
     }
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        google()
+        // Google-hosted Maven Central mirror provides an independent route for
+        // Kotlin/Compose plugin artifacts when repo.maven.apache.org is flaky.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        mavenCentral()
+        gradlePluginPortal()
+    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
