@@ -1,6 +1,7 @@
 package com.medcabine.app.data.local
 
 import androidx.test.core.app.ActivityScenario
+import androidx.room.useReaderConnection
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.lifecycle.Lifecycle
@@ -526,11 +527,16 @@ class DatabaseSessionControllerTest {
         val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
         val databaseName = "session-before-publish-" + UUID.randomUUID().toString() + ".db"
         val opened = mutableListOf<MedCabineDatabase>()
+        val validated = mutableListOf<MedCabineDatabase>()
         val controller = DatabaseSessionController(
             application,
             DatabaseSessionDependencies(
                 openDatabase = { context ->
                     MedCabineDatabaseFactory.create(context, databaseName).also(opened::add)
+                },
+                validateDatabase = { database ->
+                    validated.add(database)
+                    database.useReaderConnection { }
                 }
             )
         )
@@ -546,7 +552,8 @@ class DatabaseSessionControllerTest {
             beforePublish = { candidate ->
                 assertEquals(2, opened.size)
                 assertSame(opened[1], candidate.session.database)
-                assertTrue(candidate.session.database.isOpen)
+                assertEquals(1, validated.size)
+                assertSame(validated.single(), candidate.session.database)
                 assertThrows(IllegalStateException::class.java) { controller.currentSession() }
                 hookCompleted = true
             }
@@ -590,7 +597,8 @@ class DatabaseSessionControllerTest {
 
         assertEquals(2, opened.size)
         assertEquals(false, opened[1].isOpen)
-        assertEquals(1, closeCalls.get())
+        // One close for the old active Room instance and one for the rejected candidate.
+        assertEquals(2, closeCalls.get())
         assertEquals(DatabaseOperationGate.State.CLOSED, original.operationGate.snapshot().state)
         assertThrows(IllegalStateException::class.java) { controller.currentSession() }
         Unit
