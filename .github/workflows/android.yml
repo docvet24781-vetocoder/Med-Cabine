@@ -152,8 +152,8 @@ jobs:
           if len(codec_cases) < 8:
               print(f"::error::Expected all 8 backup codec tests; found {len(codec_cases)}.")
               sys.exit(1)
-          if len(restore_journal_cases) < 12:
-              print(f"::error::Expected all 12 restore journal record tests; found {len(restore_journal_cases)}.")
+          if len(restore_journal_cases) != 15:
+              print(f"::error::Expected exactly 15 restore journal record tests; found {len(restore_journal_cases)}.")
               sys.exit(1)
           if len(recovery_planner_cases) != 18:
               print(f"::error::Expected exactly 18 recovery planner tests; found {len(recovery_planner_cases)}.")
