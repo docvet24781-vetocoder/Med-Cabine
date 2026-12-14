@@ -58,6 +58,8 @@ class ProductionRestoreWorkflowProcessDeathTest {
             )
             assertTrue("The isolated database path must stay under its operation-owned root.",
                 isolatedDatabasePath.parentFile.canonicalFile.parentFile == root)
+            assertTrue("Restore journal and archive staging must stay under the same operation-owned root.",
+                isolated.noBackupFilesDir.canonicalFile.parentFile == root)
 
             val original = MedCabineDatabaseFactory.create(isolated)
             try {
