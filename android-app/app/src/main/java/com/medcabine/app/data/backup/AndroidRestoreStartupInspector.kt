@@ -245,12 +245,18 @@ internal class AndroidRestoreStartupInspector(
             DatabaseFileSet.Presence.REGULAR_FILE
 
     private fun rejectUnexpectedRestoreArtifacts(journal: RestoreJournalRecord) {
-        val expectedLedgerNames = setOf(
-            DatabaseFileMoveLedgerStore.fileName(journal.originalMoveOperationId),
-            DatabaseFileMoveLedgerStore.fileName(journal.installMoveOperationId),
-            DatabaseFileMoveLedgerStore.fileName(journal.failedInstallMoveOperationId),
-            DatabaseFileMoveLedgerStore.fileName(journal.rollbackMoveOperationId)
+        val ledgerOperationIds = setOf(
+            journal.originalMoveOperationId,
+            journal.installMoveOperationId,
+            journal.failedInstallMoveOperationId,
+            journal.rollbackMoveOperationId
         )
+        val expectedLedgerNames = ledgerOperationIds.map(DatabaseFileMoveLedgerStore::fileName).toSet()
+        val expectedLedgerTemporaryNames = if (journal.phase in setOf(
+                RestoreJournalPhase.COMMITTED,
+                RestoreJournalPhase.ROLLED_BACK
+            )
+        ) ledgerOperationIds.map(DatabaseFileMoveLedgerStore::temporaryFileName).toSet() else emptySet()
         val artifacts = databaseDirectory.listFiles().orEmpty()
         for (file in artifacts) {
             if (file.name.startsWith(STAGED_PREFIX) && !belongsTo(file.name, journal.stagedDatabaseName)) {
@@ -259,10 +265,10 @@ internal class AndroidRestoreStartupInspector(
             if (file.name.startsWith(ROLLBACK_PREFIX) && !belongsTo(file.name, journal.rollbackDatabaseName)) {
                 throw IOException("An unrelated rollback candidate exists.")
             }
-            if (file.name.startsWith(LEDGER_PREFIX)) {
-                if (file.name.endsWith(".tmp") || file.name !in expectedLedgerNames) {
-                    throw IOException("An unexpected or incomplete move-ledger artifact exists.")
-                }
+            if (file.name.startsWith(LEDGER_PREFIX) &&
+                file.name !in expectedLedgerNames && file.name !in expectedLedgerTemporaryNames
+            ) {
+                throw IOException("An unexpected or incomplete move-ledger artifact exists.")
             }
         }
     }
