@@ -8,6 +8,9 @@ import com.medcabine.app.data.local.DatabaseReplacementOutcome
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -195,6 +198,88 @@ class RestoreWorkflowTest {
             importDirectory.deleteRecursively()
             stagedDirectory.deleteRecursively()
             context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun concurrentRestoreRequestsAreSerializedAcrossTheEntireWorkflow() = runBlocking {
+        val firstReplacementEntered = CompletableDeferred<Unit>()
+        val releaseFirstReplacement = CompletableDeferred<Unit>()
+        val secondRequestStarted = CompletableDeferred<Unit>()
+        val importCount = java.util.concurrent.atomic.AtomicInteger()
+        val replacementOrder = mutableListOf<String>()
+        val stagedFiles = mutableListOf<File>()
+        val importDirectories = mutableListOf<File>()
+        val preflightFiles = mutableListOf<File>()
+        val operationIds = listOf(UUID.randomUUID().toString(), UUID.randomUUID().toString())
+        val operationIndex = java.util.concurrent.atomic.AtomicInteger()
+
+        val workflow = RestoreWorkflow(
+            importBackup = { uri ->
+                importCount.incrementAndGet()
+                val directory = newDirectory("workflow-concurrent-import")
+                importDirectories += directory
+                val extracted = File(directory, "validated-database.sqlite").apply { writeText("archive") }
+                ImportedBackup(ValidatedBackup(metadata, extracted), directory)
+            },
+            validateBackup = {
+                val name = "restore-workflow-concurrent-${UUID.randomUUID()}.db"
+                val file = context.getDatabasePath(name).apply { writeText("preflight") }
+                preflightFiles += file
+                ValidatedRestoreDatabase(file, metadata, context, name)
+            },
+            stageDatabase = { _, id ->
+                val directory = newDirectory("workflow-concurrent-staged")
+                val file = File(directory, ValidatedRestoreDatabaseStager.stagedDatabaseName(id))
+                    .apply { writeText("candidate") }
+                stagedFiles += file
+                StagedRestoreDatabase(id, file, metadata)
+            },
+            replaceSession = { replaceFiles, beforePublish ->
+                val id = operationIds[replacementOrder.size]
+                replacementOrder += id
+                if (replacementOrder.size == 1) {
+                    firstReplacementEntered.complete(Unit)
+                    releaseFirstReplacement.await()
+                }
+                val outcome = replaceFiles()
+                beforePublish(outcome)
+                outcome
+            },
+            installCandidate = { DatabaseReplacementOutcome.Installed },
+            commitCandidate = { },
+            operationIdFactory = {
+                operationIds[operationIndex.getAndIncrement()]
+            }
+        )
+
+        try {
+            val first = async { workflow.restore(Uri.parse("content://test/first")) }
+            firstReplacementEntered.await()
+
+            val second = launch {
+                secondRequestStarted.complete(Unit)
+                workflow.restore(Uri.parse("content://test/second"))
+            }
+            secondRequestStarted.await()
+
+            // The second caller has started, but the first still owns the workflow lock.
+            // It must not even import/allocate resources until the first transaction exits.
+            assertEquals(1, importCount.get())
+            assertEquals(1, replacementOrder.size)
+
+            releaseFirstReplacement.complete(Unit)
+            assertEquals(DatabaseReplacementOutcome.Installed, first.await())
+            second.join()
+
+            assertEquals(2, importCount.get())
+            assertEquals(operationIds, replacementOrder)
+            assertEquals(2, operationIndex.get())
+        } finally {
+            if (!releaseFirstReplacement.isCompleted) releaseFirstReplacement.complete(Unit)
+            importDirectories.forEach { it.deleteRecursively() }
+            preflightFiles.forEach { context.deleteDatabase(it.name) }
+            stagedFiles.mapNotNull { it.parentFile }.distinct().forEach { it.deleteRecursively() }
         }
     }
 
