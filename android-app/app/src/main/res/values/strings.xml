@@ -22,7 +22,7 @@
     <string name="open_workspace">Ouvrir cet espace</string>
     <string name="active">Actif</string>
     <string name="create_workspace">Créer un espace</string>
-    <string name="workspace_name">Nom de l'espace</string>
+    <string name="workspace_name">"Nom de l'espace"</string>
     <string name="workspace_name_hint">Ex. : Commerce, Personnel…</string>
     <string name="create">Créer</string>
     <string name="cancel">Annuler</string>
