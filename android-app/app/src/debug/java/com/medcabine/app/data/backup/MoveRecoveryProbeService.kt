@@ -43,6 +43,10 @@ class MoveRecoveryProbeService : Service() {
         // same MOVE_AND_CRASH intent, replaying setup over a partially moved file set.
         Handler(Looper.getMainLooper()).post {
             val isProductionRestoreWorkflowProbe = action == ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH
+            if (isProductionRestoreWorkflowProbe) {
+                Thread({ productionRestoreWorkflowAfterCommitAndCrash(operationId, instrumentationPid) }, "restore-workflow-probe").start()
+                return@post
+            }
             val isRestoreTransactionProbe = action == ACTION_RESTORE_TRANSACTION_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH ||
@@ -67,8 +71,6 @@ class MoveRecoveryProbeService : Service() {
                 ACTION_ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH -> roomValidatedBeforePublishAndCrash(
                     directory, operationId, instrumentationPid
                 )
-                ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH ->
-                    productionRestoreWorkflowAfterCommitAndCrash(operationId, instrumentationPid)
                 ACTION_RESTORE_TRANSACTION_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH,
