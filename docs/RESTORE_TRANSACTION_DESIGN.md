@@ -184,3 +184,17 @@ The safe harness should compose the existing production collaborators directly t
 7. Delete only the test-owned device-protected directory and source archive after all assertions; cleanup must never call broad application database cleanup.
 
 The helper must not simulate the commit by writing a hand-built journal record or fixture database: the workflow, coordinator, journal store, file-move protocol, stager, and Room validation must be the production implementations. The only test substitutions are the read-only archive input boundary, isolated storage context, and process-death checkpoint immediately after the real durable commit. If the context adapter cannot prove path isolation on both API 26 and API 35, abort the test before creating or moving any database files.
+
+
+## Verified production workflow crash boundaries — 2026-12-14
+
+The isolated production workflow harness is now implemented and CI-verified. It uses an operation-scoped `ContextWrapper` whose `applicationContext`, Room path, no-backup staging path and cache/files paths remain within a unique test namespace. The test proves the isolated Room database path is not the application's real database path and compares SHA-256 inventories of the real application database and its sidecars before/after. It never invokes `deleteDatabase` on the real application context.
+
+The helper process composes the actual production importer, restore validator, database stager, restore coordinator, Room session controller, journal store and startup inspector. A production backup archive is created from a seeded Room database. The only test-specific substitutions are the read-only file-backed `BackupInputDocumentStore` and the isolated test-owned session controller. The helper process runs the actual workflow and dies at one of two points:
+
+- **After Room validation, before COMMITTED:** the session controller has opened and independently validated the candidate, but its `beforePublish` callback terminates the helper before `commitAfterSessionValidation`. The journal remains `RESTORE_INSTALLED`. A fresh startup inspector returns `VALIDATE_INSTALLED_DATABASE` without opening Room; both live candidate and rollback original remain present. Since this is not a terminal action, the existing MainActivity startup gate blocks normal startup.
+- **After durable COMMITTED, before session publication:** the real `RestoreJournalStore` has durably persisted and reread `COMMITTED`; the helper then dies before the session controller publishes the new graph. Fresh startup inspection independently validates the live Room database and returns `FINALIZE_COMMITTED_RESTORE`. An independent reopen confirms restored data, while the rollback original remains preserved.
+
+Both tests are mandatory by exact-name CI guard. API 26 and API 35 each passed 199 JVM and 145 Android instrumentation tests with zero failures, errors or skips in run [#49351761078](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49351761078). The report recorded exactly two production workflow process-death cases.
+
+This evidence closes the specific process-death gap around Room validation and the durable COMMITTED boundary. It does not imply that all restore crash points, all filesystem/device behaviors, or release acceptance are complete. Keep non-terminal journal states fail-closed and retain the remaining release acceptance matrix.
