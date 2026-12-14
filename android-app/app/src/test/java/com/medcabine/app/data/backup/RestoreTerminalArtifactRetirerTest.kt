@@ -171,6 +171,61 @@ class RestoreTerminalArtifactRetirerTest {
         }
     }
 
+
+    @Test
+    fun preservesOnlyTheCurrentRestoreCandidateWhileRetiringPreviousTerminalArtifacts() {
+        val directory = Files.createTempDirectory("restore-terminal-next-candidate-").toFile()
+        try {
+            val previous = record()
+            val nextOperationId = "123e4567-e89b-42d3-a456-426614174099"
+            val nextName = ValidatedRestoreDatabaseStager.stagedDatabaseName(nextOperationId)
+            val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
+                .apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val previousRollback = File(directory, previous.rollbackDatabaseName)
+                .apply { writeBytes(byteArrayOf(4, 5, 6)) }
+            val nextCandidateBytes = byteArrayOf(7, 8, 9)
+            val nextCandidate = File(directory, nextName).apply { writeBytes(nextCandidateBytes) }
+            var syncCount = 0
+
+            RestoreTerminalArtifactRetirer(directory) { syncCount++ }.retire(previous, nextOperationId)
+
+            assertTrue(live.isFile)
+            assertFalse(previousRollback.exists())
+            assertTrue("The next operation's staged candidate must be preserved.", nextCandidate.isFile)
+            assertArrayEquals(nextCandidateBytes, nextCandidate.readBytes())
+            assertTrue(syncCount == 1)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refusesToPreserveAnUnsafeOrSidecarBearingNextCandidate() {
+        val directory = Files.createTempDirectory("restore-terminal-next-unsafe-").toFile()
+        try {
+            val previous = record()
+            val nextOperationId = "123e4567-e89b-42d3-a456-426614174099"
+            val nextName = ValidatedRestoreDatabaseStager.stagedDatabaseName(nextOperationId)
+            File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).writeBytes(byteArrayOf(1))
+            File(directory, previous.rollbackDatabaseName).writeBytes(byteArrayOf(2))
+            File(directory, nextName).writeBytes(byteArrayOf(3))
+            File(directory, "$nextName-wal").writeBytes(byteArrayOf(4))
+
+            var observed: IOException? = null
+            try {
+                RestoreTerminalArtifactRetirer(directory) {}.retire(previous, nextOperationId)
+            } catch (failure: IOException) {
+                observed = failure
+            }
+
+            assertTrue("Unexpected sidecars must fail closed.", observed != null)
+            assertTrue(File(directory, previous.rollbackDatabaseName).isFile)
+            assertTrue(File(directory, nextName).isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun refusesNonTerminalJournal() {
         val directory = Files.createTempDirectory("restore-terminal-phase-").toFile()
