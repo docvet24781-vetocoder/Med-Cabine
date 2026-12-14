@@ -92,12 +92,12 @@ class RestoreWorkflow internal constructor(
             context: Context,
             application: MedCabineApplication,
             documentStore: BackupInputDocumentStore
-        ): RestoreWorkflow = from(context, documentStore) { replaceFiles, beforePublish ->
+        ): RestoreWorkflow = from(context, documentStore, replaceSession = { replaceFiles, beforePublish ->
             application.replaceDatabaseSession(
                 replaceFiles = replaceFiles,
                 beforePublish = { result -> beforePublish(result.outcome) }
             ).outcome
-        }
+        })
 
         /**
          * Builds the production importer, validator, stager and transaction coordinator.
