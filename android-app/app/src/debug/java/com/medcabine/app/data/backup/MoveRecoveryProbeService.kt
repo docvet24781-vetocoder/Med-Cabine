@@ -566,8 +566,8 @@ class MoveRecoveryProbeService : Service() {
                 throw IOException("Unexpected journal phase for production startup probe: ${journal.phase}.")
             }
             resultFile.writeText(
-                operationId + "\\n" + journal.phase.name + "\\n" + probePid + "\\n" +
-                    decision.journalDecision?.action?.name + "\\n" + validationCalls.get() + "\\n" + integrity
+                operationId + "\n" + journal.phase.name + "\n" + probePid + "\n" +
+                    decision.journalDecision?.action?.name + "\n" + validationCalls.get() + "\n" + integrity
             )
         } catch (failure: Exception) {
             errorFile.writeText(failure.stackTraceToString())
