@@ -1,7 +1,7 @@
 # Restore transaction design and release gates
 
-Status: design review only — live database replacement is NOT enabled.
-Reviewed against branch commit `c2c57780ae5be7cd9d66a2c57954c4cb6933e589` (2026-12-13).
+Status: restore transaction and startup-recovery foundations are implemented and CI-verified; live database replacement is NOT enabled and no restore UI is exposed.
+Reviewed against branch commit `65cd5e1300c867f8c0c13ec33b9e769c1ddfd41a` (2026-12-14).
 
 ## 1. Verified components
 
@@ -12,21 +12,24 @@ Reviewed against branch commit `c2c57780ae5be7cd9d66a2c57954c4cb6933e589` (2026-
 - `RestoreJournalStore` persists checksummed journal state using temp-file fsync, atomic rename, and directory fsync.
 - `DatabaseFileMoveLedgerStore`, `DatabaseFileMoveExecutor`, `ScopedDatabaseFileOperations`, and `RestoreMoveLedgerRecoveryCoordinator` provide operation-scoped, per-member write-ahead move tracking and reconciliation.
 - `RestoreLedgerRecoveryExecutor` can complete rollback legs before Room startup. It never opens Room or deletes candidates.
+- `RestoreTransactionCoordinator` now journals the forward file swap, validates the installed candidate, rolls back on failure, and exposes a commit hook intended for the session controller's `beforePublish` callback.
+- `RestoreDatabaseIntegrityValidator` independently opens a selected database through Room and checks SQLite integrity, foreign keys, and the current schema version. Terminal COMMITTED/ROLLED_BACK startup states are independently validated before startup is allowed.
 - `DatabaseSessionController.replaceAfterQuiescence` closes the current Room session after leases drain, executes a non-cancellable file callback, then opens and validates a new Room session before publishing it.
 
 ## 2. Confirmed missing integration
 
-There is currently no production restore transaction coordinator connecting the existing SAF importer, preflight validation, journaled file replacement, candidate validation, rollback, and the Room session handoff. `MainActivity` wires backup export only; the importer and restore path are not exposed through the UI. The startup inspector is a recovery gate, not the forward restore coordinator.
+The forward `RestoreTransactionCoordinator` now exists, but end-to-end production integration is still incomplete: `MainActivity` currently wires backup export only; SAF import, preflight-to-operation staging handoff, restore mutex/quiescence orchestration, and the coordinator's `beforePublish` hook are not yet connected to a user-facing restore flow. Do not expose restore UI until that orchestration and its process-restart matrix are complete.
 
-The startup inspector deliberately auto-recovers only `ROLLBACK_STARTED` and `FAILED_INSTALL_STAGED`. Other journal phases are planned but not executed:
-- `PREPARED` → `ABORT_PREPARED_RESTORE`
+The startup inspector deliberately auto-recovers only the journal-authorized rollback phases `ROLLBACK_STARTED` and `FAILED_INSTALL_STAGED`. It independently validates the live database for terminal `COMMITTED` and `ROLLED_BACK` states. Other forward/intermediate phases remain fail-closed and are not auto-continued yet:
+- `PREPARED` → abort only after fresh file/ledger evidence proves no move began
 - `ORIGINAL_MOVED` → validate staged candidate or restore original
 - `RESTORE_INSTALLED` → validate installed candidate or roll back
-- `COMMITTED` / `ROLLED_BACK` → finalize only after their evidence is rechecked
 
-`MainActivity` correctly blocks startup for those unresolved decisions. Do not weaken that gate to make startup appear successful.
+`MainActivity` blocks startup for unresolved decisions. Do not weaken that gate to make startup appear successful.
 
-## 3. Required forward transaction
+## 3. Forward transaction contract and implementation status
+
+The coordinator implements the durable journaled file-swap and rollback core. The following orchestration requirements remain release gates before any UI or live replacement is enabled:
 
 All steps run under one application-level restore mutex. No UI, repository, or other consumer may access the database while the transition is active.
 
@@ -97,7 +100,7 @@ For every injected interruption, recreate the inspector/controller as a new proc
 
 ## 7. Acceptance gates
 
-- No restore UI or live replacement wiring until the complete transaction coordinator and restart matrix pass.
+- No restore UI or live replacement wiring until SAF import/staging, application mutex and quiescence, session-controller handoff, and the complete transaction-level restart matrix are integrated and pass.
 - API 26 and API 35: all existing tests plus new end-to-end restore instrumentation tests, zero failures/errors/skips.
 - At least one device-level acceptance run on real Android hardware before declaring restore production-ready.
 - PR #1 remains Draft/open/unmerged; `main` is untouched.
