@@ -14,7 +14,7 @@ import java.util.Locale
 class WorkspaceLocalizationResourcesTest {
 
     @Test
-    fun workspaceShellProvidesFrenchAndArabicResourcesWithExpectedDirection() {
+    fun workspaceShellProvidesFrenchEnglishAndArabicResourcesWithExpectedDirection() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
 
         val frenchConfiguration = Configuration(base.resources.configuration).apply {
@@ -24,6 +24,18 @@ class WorkspaceLocalizationResourcesTest {
         assertEquals("Bonjour 👋", frenchContext.getString(R.string.greeting))
         assertEquals("Nom de l'espace", frenchContext.getString(R.string.workspace_name))
         assertEquals(View.LAYOUT_DIRECTION_LTR, frenchContext.resources.configuration.layoutDirection)
+
+        val englishConfiguration = Configuration(base.resources.configuration).apply {
+            setLocale(Locale.ENGLISH)
+        }
+        val englishContext = base.createConfigurationContext(englishConfiguration)
+        assertEquals("Hello 👋", englishContext.getString(R.string.greeting))
+        assertEquals("Workspace name", englishContext.getString(R.string.workspace_name))
+        assertEquals(
+            "Expenses, income, and transfers",
+            englishContext.getString(R.string.expenses_income_transfers)
+        )
+        assertEquals(View.LAYOUT_DIRECTION_LTR, englishContext.resources.configuration.layoutDirection)
 
         val arabicConfiguration = Configuration(base.resources.configuration).apply {
             setLocale(Locale("ar"))
