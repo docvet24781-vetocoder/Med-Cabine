@@ -126,10 +126,10 @@ class RestoreTransactionCoordinatorTest {
             f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, original)
             f.write(record.stagedDatabaseName, candidate)
             var validations = 0
-            val coordinator = f.coordinator {
+            val coordinator = f.coordinator(validate = {
                 validations++
                 if (validations == 1) throw IOException("Injected candidate validation failure.")
-            }
+            })
 
             val outcome = coordinator.installStagedCandidate(OPERATION_ID)
 
