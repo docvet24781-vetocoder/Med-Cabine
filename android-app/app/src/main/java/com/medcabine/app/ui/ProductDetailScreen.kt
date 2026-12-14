@@ -231,7 +231,7 @@ fun ProductDetailScreen(
                         }
                     },
                     enabled = !isSaving
-                ) { Text("Supprimer") }
+                ) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = { TextButton(onClick = { codeToRemove = null }, enabled = !isSaving) { Text(stringResource(R.string.cancel)) } }
         )
@@ -305,7 +305,7 @@ private fun AddProductCodeDialog(
                 enabled = !isSaving && value.isNotBlank()
             ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.add)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Annuler") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
