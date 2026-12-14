@@ -39,6 +39,7 @@ class ProductionRestoreWorkflowProcessDeathTest {
         val isolated = IsolatedRestoreProbeContext(context, operationId)
         val root = isolated.rootDirectory()
         val realDatabasePath = context.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME).canonicalFile
+        assertFalse("A new operation must not reuse an earlier probe directory.", root.exists())
         val isolatedDatabasePath = isolated.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME).canonicalFile
         val originalAppDatabaseInventory = databaseInventory(realDatabasePath)
         val oldWorkspace = workspace("before-restore-$operationId", "Original workspace")
@@ -57,7 +58,6 @@ class ProductionRestoreWorkflowProcessDeathTest {
             )
             assertTrue("The isolated database path must stay under its operation-owned root.",
                 isolatedDatabasePath.parentFile.canonicalFile.parentFile == root)
-            assertTrue("A new operation must not reuse an earlier probe directory.", !root.exists())
 
             val original = MedCabineDatabaseFactory.create(isolated)
             try {
