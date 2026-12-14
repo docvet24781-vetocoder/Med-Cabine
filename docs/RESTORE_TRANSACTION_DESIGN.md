@@ -198,3 +198,22 @@ The helper process composes the actual production importer, restore validator, d
 Both tests are mandatory by exact-name CI guard. API 26 and API 35 each passed 199 JVM and 145 Android instrumentation tests with zero failures, errors or skips in run [#49351761078](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49351761078). The report recorded exactly two production workflow process-death cases.
 
 This evidence closes the specific process-death gap around Room validation and the durable COMMITTED boundary. It does not imply that all restore crash points, all filesystem/device behaviors, or release acceptance are complete. Keep non-terminal journal states fail-closed and retain the remaining release acceptance matrix.
+
+
+## Shared production factory and expanded process-death verification — 2026-12-14
+
+The production workflow and its process-death harness now share the same `RestoreWorkflow.from(context, documentStore, replaceSession, operationIdFactory)` factory. The application-scoped overload delegates to this factory using the real `MedCabineApplication.replaceDatabaseSession` adapter. The factory itself constructs the production `SafBackupImporter`, `BackupRestoreValidator`, `ValidatedRestoreDatabaseStager`, `RestoreTransactionCoordinator`, and `coordinator::commitAfterSessionValidation` callback. This removes the previous test-only manual composition drift at the workflow layer.
+
+The helper-process test supplies a disposable isolated context, a read-only file-backed archive input, and a test-owned `DatabaseSessionController` replacement adapter. It does **not** claim to exercise the application's presentation lifecycle host, presentation collectors, or their pause/quiescence integration. The production Room session controller, candidate validation, durable journal commit callback, file-move coordinator, startup inspector, and isolated storage path checks remain real production implementations.
+
+The current exact-name-guarded process-death coverage includes three production restore workflow scenarios:
+
+1. Candidate Room validation completes, then the helper dies before the `beforePublish` COMMITTED callback; the durable state remains `RESTORE_INSTALLED` and startup remains fail-closed.
+2. The helper dies during a Room-backed rollback move; fresh recovery restores and validates the original database while preserving the failed candidate in staged storage.
+3. The real journal store durably persists and rereads `COMMITTED`, then the helper dies before the Room session is published; fresh startup inspection validates the live database and the restored sentinel survives an independent Room reopen.
+
+Android quality run [#49379607700](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49379607700), commit `af8b6f0de3cfff6a194737dea0b12188521b93f4`, passed on API 26 and API 35. Both downloaded instrumentation XML reports were manually inspected: **146 instrumentation tests**, **0 failures, 0 errors, 0 skipped** on each API. The matching JVM reports contain **199 tests**, also with zero failures/errors/skips, giving **345 tests per API**. CI's report guard confirms 18 startup-inspector cases, 8 move-process-recovery cases, 1 Room session process-death case, 3 production restore workflow process-death cases, and 15 session-controller cases.
+
+### Evidence boundary and remaining release gates
+
+This closes the shared-factory composition gap and verifies the three named helper-process boundaries. It does not prove application presentation lifecycle pause/quiescence, process death at every journal fsync/rename/directory-fsync or individual file-member boundary, complete idempotence for every journal/ledger inventory, physical Android device behavior, or OEM/filesystem variation. Keep non-terminal startup states fail-closed. Do not enable restore UI or call restore production-ready until the complete fault-injection matrix, presentation lifecycle integration, and real-device acceptance have passed review.
