@@ -395,6 +395,7 @@ class MoveRecoveryProbeService : Service() {
                             throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
                         }
                         Process.killProcess(probePid)
+                    throw IOException("Process-death signal returned before the helper terminated; refusing session publication.")
                     }
 
                     coordinator.commitAfterSessionValidation(outcome)
