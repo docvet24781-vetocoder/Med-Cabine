@@ -42,6 +42,21 @@ internal class RestoreTerminalArtifactRetirer(
             throw IOException("An incomplete restore journal prevents terminal artifact retirement.")
         }
 
+        val live = inspectDatabaseSet(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, root)
+        if (live.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.presence !=
+            DatabaseFileSet.Presence.REGULAR_FILE
+        ) {
+            throw IOException("The live database is missing; terminal artifacts cannot be retired.")
+        }
+        val staged = inspectDatabaseSet(record.stagedDatabaseName, root)
+        val rollback = inspectDatabaseSet(record.rollbackDatabaseName, root)
+        if (record.phase == RestoreJournalPhase.COMMITTED && !staged.isEmpty) {
+            throw IOException("A committed restore still has staged candidate files; preserve all artifacts.")
+        }
+        if (record.phase == RestoreJournalPhase.ROLLED_BACK && !rollback.isEmpty) {
+            throw IOException("A rolled-back restore still has rollback files; preserve all artifacts.")
+        }
+
         for (file in root.listFiles().orEmpty()) {
             if (file.name.startsWith(STAGED_PREFIX) && !belongsTo(file.name, record.stagedDatabaseName)) {
                 throw IOException("An unrelated staged restore candidate prevents retirement.")
@@ -65,11 +80,22 @@ internal class RestoreTerminalArtifactRetirer(
         syncDirectory(root)
     }
 
-    private fun deleteDatabaseSet(databaseName: String, root: File) {
+    private fun inspectDatabaseSet(databaseName: String, root: File): DatabaseFileSet.Snapshot {
         val snapshot = DatabaseFileSet.inDirectory(root, databaseName).inspect()
         if (!snapshot.isSafe) {
             throw IOException("Terminal database artifact set is unsafe: $databaseName")
         }
+        if (!snapshot.isEmpty &&
+            snapshot.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.presence !=
+                DatabaseFileSet.Presence.REGULAR_FILE
+        ) {
+            throw IOException("Terminal database sidecars exist without a main database: $databaseName")
+        }
+        return snapshot
+    }
+
+    private fun deleteDatabaseSet(databaseName: String, root: File) {
+        val snapshot = inspectDatabaseSet(databaseName, root)
         for (entry in snapshot.entries) {
             if (entry.presence == DatabaseFileSet.Presence.ABSENT) continue
             if (entry.presence != DatabaseFileSet.Presence.REGULAR_FILE) {
