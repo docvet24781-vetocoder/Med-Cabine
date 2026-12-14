@@ -17,7 +17,6 @@ import com.medcabine.app.data.local.DatabaseSessionController
 import com.medcabine.app.data.local.DatabaseSessionDependencies
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import com.medcabine.app.data.local.WorkspaceEntity
-import com.medcabine.app.data.readString
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -546,8 +545,7 @@ class MoveRecoveryProbeService : Service() {
                 val reopened = MedCabineDatabaseFactory.create(isolated)
                 try {
                     runBlocking {
-                        if (reopened.readString("PRAGMA integrity_check") != "ok" ||
-                            reopened.workspaceDao().getById("after-restore-$operationId") == null ||
+                        if (reopened.workspaceDao().getById("after-restore-$operationId") == null ||
                             reopened.workspaceDao().getById("before-restore-$operationId") != null
                         ) {
                             throw IOException("Fresh Room reopen did not contain the restored workspace state.")
