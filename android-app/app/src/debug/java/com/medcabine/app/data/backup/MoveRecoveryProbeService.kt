@@ -50,6 +50,12 @@ class MoveRecoveryProbeService : Service() {
                 }, "room-backed-rollback-probe").start()
                 return@post
             }
+            if (action == ACTION_VERIFY_PRODUCTION_RESTORE_STARTUP) {
+                Thread({
+                    productionRestoreStartupInspection(operationId, instrumentationPid)
+                }, "restore-startup-probe").start()
+                return@post
+            }
             if (isProductionRestoreWorkflowProbe) {
                 Thread({
                     productionRestoreWorkflowAndCrash(
@@ -501,6 +507,74 @@ class MoveRecoveryProbeService : Service() {
         }
     }
 
+    /**
+     * Runs startup inspection and, for a terminal COMMITTED journal, independent Room
+     * validation from a newly created helper process after the restore process has died.
+     * The instrumentation process only reads this process's durable result marker.
+     */
+    private fun productionRestoreStartupInspection(operationId: String, instrumentationPid: Int) {
+        val isolated = IsolatedRestoreProbeContext(applicationContext, operationId)
+        val directory = isolated.databaseDirectory()
+        val pidFile = File(isolated.noBackupFilesDir, "production-startup-probe.pid")
+        val resultFile = File(isolated.noBackupFilesDir, "production-startup-result.txt")
+        val errorFile = File(isolated.noBackupFilesDir, "production-startup-error.txt")
+        try {
+            val probePid = Process.myPid()
+            if (instrumentationPid <= 0 || probePid == instrumentationPid) {
+                throw IOException("Startup recovery must run outside the instrumentation process.")
+            }
+            pidFile.writeText(probePid.toString())
+            val journal = RestoreJournalStore(directory).read()
+                ?: throw IOException("Fresh startup process could not read the durable restore journal.")
+            if (journal.operationId != operationId) {
+                throw IOException("Fresh startup process found a different restore operation.")
+            }
+            val validationCalls = java.util.concurrent.atomic.AtomicInteger()
+            val decision = runBlocking {
+                AndroidRestoreStartupInspector(directory) { databaseName ->
+                    validationCalls.incrementAndGet()
+                    RestoreDatabaseIntegrityValidator.validate(isolated, directory, databaseName)
+                }.inspect()
+            }
+            val integrity = if (journal.phase == RestoreJournalPhase.COMMITTED) {
+                if (decision.journalDecision?.action != RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE ||
+                    validationCalls.get() != 1
+                ) {
+                    throw IOException("Fresh startup did not independently validate the COMMITTED live database.")
+                }
+                val reopened = MedCabineDatabaseFactory.create(isolated)
+                try {
+                    if (reopened.readString("PRAGMA integrity_check") != "ok" ||
+                        reopened.workspaceDao().getById("after-restore-$operationId") == null ||
+                        reopened.workspaceDao().getById("before-restore-$operationId") != null
+                    ) {
+                        throw IOException("Fresh Room reopen did not contain the restored workspace state.")
+                    }
+                    "ok"
+                } finally {
+                    reopened.close()
+                }
+            } else if (journal.phase == RestoreJournalPhase.RESTORE_INSTALLED) {
+                if (decision.journalDecision?.action != RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE ||
+                    validationCalls.get() != 0
+                ) {
+                    throw IOException("Fresh startup must fail closed without opening Room for RESTORE_INSTALLED.")
+                }
+                "not-opened"
+            } else {
+                throw IOException("Unexpected journal phase for production startup probe: ${journal.phase}.")
+            }
+            resultFile.writeText(
+                operationId + "\\n" + journal.phase.name + "\\n" + probePid + "\\n" +
+                    decision.journalDecision?.action?.name + "\\n" + validationCalls.get() + "\\n" + integrity
+            )
+        } catch (failure: Exception) {
+            errorFile.writeText(failure.stackTraceToString())
+        } finally {
+            stopSelf()
+        }
+    }
+
     private fun recover(directory: File, operationId: String, startId: Int) {
         try {
             val store = DatabaseFileMoveLedgerStore(directory, operationId)
@@ -530,6 +604,8 @@ class MoveRecoveryProbeService : Service() {
             "com.medcabine.app.test.PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH"
         const val ACTION_PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH =
             "com.medcabine.app.test.PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH"
+        const val ACTION_VERIFY_PRODUCTION_RESTORE_STARTUP =
+            "com.medcabine.app.test.VERIFY_PRODUCTION_RESTORE_STARTUP"
         const val ACTION_ROOM_BACKED_ROLLBACK_DURING_MOVE_AND_CRASH =
             "com.medcabine.app.test.ROOM_BACKED_ROLLBACK_DURING_MOVE_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
