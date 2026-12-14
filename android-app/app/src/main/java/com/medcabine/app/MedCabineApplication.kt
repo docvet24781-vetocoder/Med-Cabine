@@ -2,6 +2,7 @@ package com.medcabine.app
 
 import android.app.Application
 import com.medcabine.app.data.local.DatabaseSessionController
+import com.medcabine.app.data.backup.RestoreWorkflow
 import com.medcabine.app.data.local.MedCabineDatabaseSession
 import com.medcabine.app.ui.SessionPresentationLifecycleHost
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,9 @@ class MedCabineApplication : Application() {
         SessionPresentationLifecycleHost()
     }
     private val databaseSessionTransitionMutex = Mutex()
+    val restoreWorkflow: RestoreWorkflow by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RestoreWorkflow.from(applicationContext, this)
+    }
 
     /** Stop UI Flow collectors first, then wait until every database lease drains. */
     suspend fun beginDatabaseQuiescence() {
