@@ -173,4 +173,62 @@ class RestoreJournalStoreTest {
         }
     }
 
+    @Test
+    fun clearsOnlyTheExactTerminalJournalAndFsyncsDirectory() {
+        val directory = newDirectory()
+        try {
+            val terminal = record(RestoreJournalPhase.COMMITTED)
+            val store = RestoreJournalStore(directory)
+            store.write(terminal)
+
+            store.clearTerminal(terminal)
+
+            assertNull(store.read())
+            assertFalse(File(directory, RestoreJournalStore.JOURNAL_FILE_NAME).exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refusesToClearNonTerminalOrChangedJournal() {
+        val directory = newDirectory()
+        try {
+            val prepared = record()
+            val store = RestoreJournalStore(directory)
+            store.write(prepared)
+
+            assertThrows(IOException::class.java) { store.clearTerminal(prepared) }
+            assertEquals(prepared, store.read())
+
+            val committed = prepared.transitionTo(RestoreJournalPhase.ROLLED_BACK)
+            assertThrows(IOException::class.java) { store.clearTerminal(committed) }
+            assertEquals(prepared, store.read())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reportsUnconfirmedDurabilityWhenTerminalJournalRemovalDirectoryFsyncFails() {
+        val directory = newDirectory()
+        try {
+            val terminal = record(RestoreJournalPhase.COMMITTED)
+            RestoreJournalStore(directory).write(terminal)
+            val failingStore = RestoreJournalStore(
+                directory,
+                directorySyncAction = { throw IOException("injected directory fsync failure") }
+            )
+
+            val failure = assertThrows(DurablePersistenceWriteException::class.java) {
+                failingStore.clearTerminal(terminal)
+            }
+
+            assertFalse(failure.durabilityConfirmed)
+            assertNull(RestoreJournalStore(directory).read())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
