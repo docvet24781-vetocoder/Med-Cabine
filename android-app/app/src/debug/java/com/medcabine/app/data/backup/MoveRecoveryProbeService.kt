@@ -37,7 +37,8 @@ class MoveRecoveryProbeService : Service() {
         Handler(Looper.getMainLooper()).post {
             val isRestoreTransactionProbe = action == ACTION_RESTORE_TRANSACTION_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH ||
-                action == ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH
+                action == ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH ||
+                action == ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH
             val directoryPrefix = if (isRestoreTransactionProbe) "restore-transaction-probe-" else "move-recovery-probe-"
             val directory = File(noBackupFilesDir, directoryPrefix + operationId)
             when (action) {
@@ -50,7 +51,8 @@ class MoveRecoveryProbeService : Service() {
                 ACTION_RECOVER -> recover(directory, operationId, startId)
                 ACTION_RESTORE_TRANSACTION_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH,
-                ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH -> restoreTransactionAndCrash(
+                ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH,
+                ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH -> restoreTransactionAndCrash(
                     directory,
                     operationId,
                     instrumentationPid,
@@ -59,8 +61,11 @@ class MoveRecoveryProbeService : Service() {
                         ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH -> DatabaseFileOperationCheckpoint.AFTER_DIRECTORY_FSYNC
                         else -> null
                     },
-                    crashAfterOriginalMovedJournal =
-                        action == ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH
+                    crashAfterJournalPhase = when (action) {
+                        ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH -> RestoreJournalPhase.ORIGINAL_MOVED
+                        ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH -> RestoreJournalPhase.RESTORE_INSTALLED
+                        else -> null
+                    }
                 )
                 else -> stopSelf(startId)
             }
@@ -136,7 +141,7 @@ class MoveRecoveryProbeService : Service() {
         operationId: String,
         instrumentationPid: Int,
         crashCheckpoint: DatabaseFileOperationCheckpoint?,
-        crashAfterOriginalMovedJournal: Boolean
+        crashAfterJournalPhase: RestoreJournalPhase?
     ) {
         try {
             if (!directory.mkdirs() && !directory.isDirectory) {
@@ -161,7 +166,7 @@ class MoveRecoveryProbeService : Service() {
             val coordinator = RestoreTransactionCoordinator(
                 journalPersistence = run {
                     val durableStore = RestoreJournalStore(directory)
-                    if (!crashAfterOriginalMovedJournal) {
+                    if (crashAfterJournalPhase == null) {
                         durableStore
                     } else {
                         object : RestoreJournalPersistence {
@@ -169,7 +174,7 @@ class MoveRecoveryProbeService : Service() {
 
                             override fun write(record: RestoreJournalRecord) {
                                 durableStore.write(record)
-                                if (record.phase == RestoreJournalPhase.ORIGINAL_MOVED &&
+                                if (record.phase == crashAfterJournalPhase &&
                                     killed.compareAndSet(false, true)
                                 ) {
                                     val currentPid = Process.myPid()
@@ -243,6 +248,8 @@ class MoveRecoveryProbeService : Service() {
             "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH =
             "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH"
+        const val ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH =
+            "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH"
         const val EXTRA_OPERATION_ID = "operation_id"
         const val EXTRA_CRASH_AFTER_MEMBER = "crash_after_member"
         const val EXTRA_INSTRUMENTATION_PID = "instrumentation_pid"
