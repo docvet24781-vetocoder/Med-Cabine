@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -31,16 +32,16 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
     var saving by remember { mutableStateOf(false) }
     Scaffold(topBar = {
         Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Versements", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.payments), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             TextButton(onClick = onBack) { Text("Retour") }
         }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text("Chaque versement réduit uniquement le solde de l'achat sélectionné.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text(stringResource(R.string.payment_balance_note), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (purchases.isEmpty()) item {
                 Card { Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("Aucun achat impayé", fontWeight = FontWeight.SemiBold)
-                    Text("Tous les achats sont réglés, ou aucun achat n'a encore été saisi.")
+                    Text(stringResource(R.string.no_unpaid_purchases), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.all_purchases_paid))
                 } }
             }
             items(purchases, key = { it.purchaseOperationId }) { p ->
@@ -57,7 +58,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                             amount = MoneyAmount.formatMinorUnits(p.outstandingAmountMinor)
                             note = ""
                             feedback = null
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Ajouter un versement") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_payment)) }
                     }
                 }
             }
@@ -69,13 +70,13 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
         val valid = parsed != null && parsed > 0 && parsed <= p.outstandingAmountMinor
         AlertDialog(
             onDismissRequest = { if (!saving) selected = null },
-            title = { Text("Enregistrer un versement") },
+            title = { Text(stringResource(R.string.record_payment)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Solde : " + MoneyAmount.formatMinorUnits(p.outstandingAmountMinor) + " " + workspace.currencyCode)
-                    OutlinedTextField(amount, { amount = it.take(24) }, label = { Text("Montant versé") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(note, { note = it.take(2_000) }, label = { Text("Note (facultative)") }, minLines = 2)
-                    if (parsed != null && parsed > p.outstandingAmountMinor) Text("Le montant dépasse le solde restant.", color = MaterialTheme.colorScheme.error)
+                    OutlinedTextField(amount, { amount = it.take(24) }, label = { Text(stringResource(R.string.amount_paid)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(note, { note = it.take(2_000) }, label = { Text(stringResource(R.string.note_optional)) }, minLines = 2)
+                    if (parsed != null && parsed > p.outstandingAmountMinor) Text(stringResource(R.string.payment_exceeds_balance), color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
@@ -89,7 +90,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                             feedback = "Versement enregistré : " + MoneyAmount.formatMinorUnits(it.amountMinor) + " " + workspace.currencyCode
                         }.onFailure { feedback = it.message ?: "Impossible d'enregistrer le versement." }
                     }
-                }) { Text(if (saving) "Enregistrement…" else "Confirmer") }
+                }) { Text(if (saving) stringResource(R.string.saving) else stringResource(R.string.confirm)) }
             },
             dismissButton = { TextButton(enabled = !saving, onClick = { selected = null }) { Text("Annuler") } }
         )
