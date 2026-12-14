@@ -35,7 +35,8 @@ class MoveRecoveryProbeService : Service() {
         // yet observed the return value and may recreate the started service with the
         // same MOVE_AND_CRASH intent, replaying setup over a partially moved file set.
         Handler(Looper.getMainLooper()).post {
-            val directory = File(noBackupFilesDir, "move-recovery-probe-$operationId")
+            val directoryPrefix = if (action == ACTION_RESTORE_TRANSACTION_AND_CRASH) "restore-transaction-probe-" else "move-recovery-probe-"
+            val directory = File(noBackupFilesDir, directoryPrefix + operationId)
             when (action) {
                 ACTION_MOVE_AND_CRASH -> moveAndCrash(
                     directory,
