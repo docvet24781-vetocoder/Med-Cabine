@@ -55,7 +55,8 @@ class RestoreTransactionCoordinatorTest {
         fun coordinator(
             validate: suspend (String) -> Unit = {},
             fileOperationsFactory: ((String) -> DatabaseFileOperations)? = null,
-            retireTerminalArtifacts: suspend (RestoreJournalRecord) -> Unit = {}
+            retireTerminalArtifacts: suspend (RestoreJournalRecord) -> Unit = {},
+            clock: () -> Long = { 1_800_000_000_000L }
         ) = RestoreTransactionCoordinator(
             journalPersistence = journal,
             fileOperationsFactory = fileOperationsFactory ?: { operationId ->
@@ -66,7 +67,7 @@ class RestoreTransactionCoordinatorTest {
             },
             validateDatabase = validate,
             retireTerminalArtifacts = retireTerminalArtifacts,
-            clock = { 1_800_000_000_000L }
+            clock = clock
         )
 
         fun write(name: String, bytes: ByteArray) {
@@ -405,7 +406,8 @@ class RestoreTransactionCoordinatorTest {
                     assertEquals(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, databaseName)
                     liveValidationCount++
                 },
-                retireTerminalArtifacts = { record -> retiredRecord = record }
+                retireTerminalArtifacts = { record -> retiredRecord = record },
+                clock = { next.createdAtEpochMillis }
             )
 
             val outcome = coordinator.installStagedCandidate(OPERATION_ID)
