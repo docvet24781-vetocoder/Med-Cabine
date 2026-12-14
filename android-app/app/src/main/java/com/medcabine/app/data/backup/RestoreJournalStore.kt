@@ -41,6 +41,10 @@ interface RestoreJournalPersistence {
 
     @Throws(IOException::class)
     fun write(record: RestoreJournalRecord)
+
+    /** Remove only the exact, independently validated terminal transaction record. */
+    @Throws(IOException::class)
+    fun clearTerminal(record: RestoreJournalRecord)
 }
 
 class RestoreJournalStore internal constructor(
@@ -88,6 +92,30 @@ class RestoreJournalStore internal constructor(
                     cause = failure
                 )
             }
+        }
+    }
+
+    override fun clearTerminal(record: RestoreJournalRecord) = synchronized(PROCESS_LOCK) {
+        val current = read()
+            ?: throw IOException("Restore journal disappeared before terminal retirement.")
+        if (current != record || current.phase !in setOf(
+                RestoreJournalPhase.COMMITTED,
+                RestoreJournalPhase.ROLLED_BACK
+            )
+        ) {
+            throw IOException("Only the exact durable terminal restore journal can be retired.")
+        }
+        try {
+            if (!journalFile.delete()) {
+                throw IOException("Could not remove the terminal restore journal.")
+            }
+            syncDirectory()
+        } catch (failure: Exception) {
+            throw DurablePersistenceWriteException(
+                "Could not confirm durable terminal restore-journal retirement.",
+                durabilityConfirmed = false,
+                cause = failure
+            )
         }
     }
 
