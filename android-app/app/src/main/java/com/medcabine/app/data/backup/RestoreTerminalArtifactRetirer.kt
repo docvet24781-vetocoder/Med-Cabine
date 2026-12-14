@@ -48,14 +48,9 @@ internal class RestoreTerminalArtifactRetirer(
         ) {
             throw IOException("The live database is missing; terminal artifacts cannot be retired.")
         }
-        val staged = inspectDatabaseSet(record.stagedDatabaseName, root)
-        val rollback = inspectDatabaseSet(record.rollbackDatabaseName, root)
-        if (record.phase == RestoreJournalPhase.COMMITTED && !staged.isEmpty) {
-            throw IOException("A committed restore still has staged candidate files; preserve all artifacts.")
-        }
-        if (record.phase == RestoreJournalPhase.ROLLED_BACK && !rollback.isEmpty) {
-            throw IOException("A rolled-back restore still has rollback files; preserve all artifacts.")
-        }
+        // Terminal cleanup is intentionally idempotent: a process may die after
+        // deleting only part of a database file set. The terminal journal remains
+        // authoritative until all remaining owned files have been removed and fsynced.
 
         for (file in root.listFiles().orEmpty()) {
             if (file.name.startsWith(STAGED_PREFIX) && !belongsTo(file.name, record.stagedDatabaseName)) {
@@ -64,17 +59,16 @@ internal class RestoreTerminalArtifactRetirer(
             if (file.name.startsWith(ROLLBACK_PREFIX) && !belongsTo(file.name, record.rollbackDatabaseName)) {
                 throw IOException("An unrelated rollback candidate prevents retirement.")
             }
-            if (file.name.startsWith(LEDGER_PREFIX) && file.name !in expectedLedgers) {
-                throw IOException("An unrelated or incomplete move ledger prevents retirement.")
-            }
-            if (file.name in expectedLedgerTemporaries) {
-                throw IOException("An incomplete terminal move-ledger write prevents retirement.")
+            if (file.name.startsWith(LEDGER_PREFIX) &&
+                file.name !in expectedLedgers && file.name !in expectedLedgerTemporaries
+            ) {
+                throw IOException("An unrelated move ledger prevents retirement.")
             }
         }
 
         deleteDatabaseSet(record.stagedDatabaseName, root)
         deleteDatabaseSet(record.rollbackDatabaseName, root)
-        for (name in expectedLedgers) {
+        for (name in expectedLedgers + expectedLedgerTemporaries) {
             deleteRegularChild(File(root, name), root)
         }
         syncDirectory(root)
@@ -85,12 +79,8 @@ internal class RestoreTerminalArtifactRetirer(
         if (!snapshot.isSafe) {
             throw IOException("Terminal database artifact set is unsafe: $databaseName")
         }
-        if (!snapshot.isEmpty &&
-            snapshot.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.presence !=
-                DatabaseFileSet.Presence.REGULAR_FILE
-        ) {
-            throw IOException("Terminal database sidecars exist without a main database: $databaseName")
-        }
+        // Missing main files with remaining regular sidecars are permitted here:
+        // they can be the result of an interrupted prior cleanup and are safe to finish.
         return snapshot
     }
 
