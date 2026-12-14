@@ -103,7 +103,11 @@ class RestoreMoveLedgerRecoveryCoordinatorTest {
         val store = stores.getValue(RestoreMoveLeg.ORIGINAL_TO_ROLLBACK)
         store.writeBehavior = { next ->
             store.value = next
-            throw IOException("injected after atomic durable commit")
+            throw DurablePersistenceWriteException(
+                "injected after atomic durable commit",
+                durabilityConfirmed = true,
+                cause = IOException("injected after atomic durable commit")
+            )
         }
 
         val evidence = RestoreMoveLedgerRecoveryCoordinator.reconcileAndPersist(
