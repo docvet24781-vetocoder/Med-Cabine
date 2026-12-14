@@ -64,6 +64,10 @@ class ProductionRestoreWorkflowProcessDeathTest {
             } finally {
                 candidate.close()
             }
+            assertTrue("The original Room database must be created inside the isolated namespace.",
+                isolated.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME).isFile)
+            assertTrue("The staged Room database must be created inside the isolated namespace.",
+                isolated.getDatabasePath(stagedName).isFile)
 
             context.startService(
                 Intent(context, MoveRecoveryProbeService::class.java)
@@ -160,12 +164,10 @@ class ProductionRestoreWorkflowProcessDeathTest {
             }
 
             var startupValidationCalls = 0
-            val startup = runBlocking {
-                AndroidRestoreStartupInspector(directory) { databaseName ->
-                    startupValidationCalls++
-                    RestoreDatabaseIntegrityValidator.validate(isolated, directory, databaseName)
-                }.inspect()
-            }
+            val startup = AndroidRestoreStartupInspector(directory) { databaseName ->
+                startupValidationCalls++
+                RestoreDatabaseIntegrityValidator.validate(isolated, directory, databaseName)
+            }.inspect()
             assertEquals(RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE, startup.journalDecision?.action)
             assertEquals(1, startupValidationCalls)
             assertTrue(
