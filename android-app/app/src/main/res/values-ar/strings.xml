@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_tagline">إدارة واضحة، وحسابات منفصلة</string>
+    <string name="greeting">مرحباً 👋</string>
+    <string name="choose_or_create_workspace">اختر مساحة أو أنشئ مساحة جديدة.</string>
+    <string name="your_workspaces">مساحاتك</string>
+    <string name="create_another_workspace">إنشاء مساحة أخرى</string>
+    <string name="first_workspace_title">مساحتك الأولى تبدأ من هنا</string>
+    <string name="first_workspace_description">أنشئ مساحة لتجارتك أو لمصاريفك الشخصية أو لأي نشاط آخر. ستحتفظ كل مساحة ببياناتها الخاصة.</string>
+    <string name="create_first_workspace">إنشاء مساحتي الأولى</string>
+    <string name="active_workspace">المساحة النشطة</string>
+    <string name="workspace_overview_description">سجّل مشترياتك وتابع عمليات هذه المساحة من مكان واحد.</string>
+    <string name="record_purchase">تسجيل عملية شراء</string>
+    <string name="expenses_income_transfers">المصاريف والإيرادات والتحويلات</string>
+    <string name="dashboard_and_statistics">لوحة القيادة والإحصائيات</string>
+    <string name="operation_history">سجل العمليات</string>
+    <string name="manage_payments">إدارة التسديدات</string>
+    <string name="open_catalogue">فتح الكتالوج</string>
+    <string name="create_backup">إنشاء نسخة احتياطية</string>
+    <string name="new_workspace">مساحة جديدة</string>
+    <string name="workspace_selected">المساحة المحددة</string>
+    <string name="open_workspace">فتح هذه المساحة</string>
+    <string name="active">نشطة</string>
+    <string name="create_workspace">إنشاء مساحة</string>
+    <string name="workspace_name">اسم المساحة</string>
+    <string name="workspace_name_hint">مثال: التجارة، المصاريف الشخصية…</string>
+    <string name="create">إنشاء</string>
+    <string name="cancel">إلغاء</string>
+</resources>
