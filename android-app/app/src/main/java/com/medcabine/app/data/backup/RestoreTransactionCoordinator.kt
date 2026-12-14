@@ -24,6 +24,7 @@ internal class RestoreTransactionCoordinator(
     private val fileOperationsFactory: (String) -> DatabaseFileOperations,
     private val ledgerPersistenceFactory: (String) -> DatabaseFileMoveLedgerPersistence,
     private val validateDatabase: suspend (String) -> Unit,
+    private val retireTerminalArtifacts: suspend (RestoreJournalRecord) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val transactionMutex = Mutex()
@@ -32,6 +33,7 @@ internal class RestoreTransactionCoordinator(
         transactionMutex.withLock {
             withContext(Dispatchers.IO) {
                 requireCanonicalOperationId(operationId)
+                retirePreviousTerminalTransaction()
                 val journal = prepareJournal(operationId)
                 try {
                     executeMove(journal, RestoreMoveLeg.ORIGINAL_TO_ROLLBACK)
@@ -117,6 +119,21 @@ internal class RestoreTransactionCoordinator(
                 }
             }
         }
+
+    /**
+     * A terminal journal is retained until another restore is actually requested.
+     * Before replacing it, independently validate the current live DB, retire only
+     * that transaction's scoped artifacts, then durably clear the exact terminal record.
+     */
+    private suspend fun retirePreviousTerminalTransaction() {
+        val previous = journalPersistence.read() ?: return
+        if (previous.phase !in setOf(RestoreJournalPhase.COMMITTED, RestoreJournalPhase.ROLLED_BACK)) {
+            throw IOException("A non-terminal restore journal exists; refusing to start another transaction.")
+        }
+        validateDatabase(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
+        retireTerminalArtifacts(previous)
+        journalPersistence.clearTerminal(previous)
+    }
 
     private fun prepareJournal(operationId: String): RestoreJournalRecord {
         if (journalPersistence.read() != null) {
@@ -365,6 +382,9 @@ internal class RestoreTransactionCoordinator(
                 },
                 validateDatabase = { databaseName ->
                     RestoreDatabaseIntegrityValidator.validate(appContext, directory, databaseName)
+                },
+                retireTerminalArtifacts = { record ->
+                    RestoreTerminalArtifactRetirer(directory).retire(record)
                 }
             )
         }
