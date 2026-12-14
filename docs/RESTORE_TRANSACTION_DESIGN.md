@@ -1,3 +1,14 @@
+## 2026-12-14 rollback process-death coverage update
+
+- Added two production-coordinator rollback interruption tests: after durable `ROLLBACK_STARTED`, and after the first rollback-to-live atomic rename with the ledger still at `MOVE_INTENT` in `FAILED_INSTALL_STAGED`.
+- Each test kills the isolated helper process, inspects the persisted journal/ledger and five database-member file inventories, then invokes a fresh startup inspector to complete rollback. The assertions cover byte-identical original members restored live, failed candidate bytes preserved in staging, completed rollback ledger, and terminal validation callback invocation.
+- Android run [#49322828759](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49322828759): API 26 and API 35 each passed **141 instrumentation tests, 0 failures, 0 errors, 0 skipped**. Exactly eight process-recovery test cases were discovered.
+- Important boundary: the two rollback process-death probes use byte fixtures and a validation callback counter. They do not exercise actual SQLite/Room open or integrity validation after process death. Production Room integration/session tests are separate.
+- The eight cases comprise six production coordinator crash checkpoints (four forward and two rollback) plus two generic helper/service checks. CI guard commit `306067c731542839b77da5a1380135c03a2c6e2d` now asserts the exact eight test names, not merely a count; this guard commit still requires its own CI run.
+- Remaining gaps: process death around actual candidate Room validation and the controller's validated-but-unpublished `beforePublish` commit, additional journal/ledger boundaries, complete startup idempotence, and physical-device acceptance. Restore UI remains disabled.
+
+---
+
 ## 2026-12-14 production process-death coverage update
 
 - Added a fourth isolated helper-process crash probe at the durable `RESTORE_INSTALLED` journal transition. The helper dies after the journal write and before the coordinator proceeds to independent Room validation.
