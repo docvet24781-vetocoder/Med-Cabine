@@ -160,3 +160,10 @@ For every injected interruption, recreate the inspector/controller as a new proc
 - API 26 and API 35: all existing tests plus new end-to-end restore instrumentation tests, zero failures/errors/skips.
 - At least one device-level acceptance run on real Android hardware before declaring restore production-ready.
 - PR #1 remains Draft/open/unmerged; `main` is untouched.
+
+
+## Current evidence boundary — 2026-12-14
+
+The added `RestoreWorkflowTest.journalCommitFailurePreventsSessionPublicationAndPreservesStagedCandidate` verifies callback ordering and that a failed journal-commit callback prevents publication while preserving the staged candidate. It is an exception-injection test, not a process-death test and not a direct `RestoreJournalStore` durability test. The existing Room helper-process test and restore-coordinator helper-process tests remain separate layers; neither alone proves the combined production workflow boundary.
+
+The remaining end-to-end gate is therefore unchanged: use disposable isolated storage to execute the actual production restore workflow through archive validation, staging, coordinator file replacement, production Room validation, and the `beforePublish` journal commit; terminate the helper process at the COMMITTED persistence boundary; then run fresh-process startup inspection and verify the only acceptable database selection, preserved artifacts, and fail-closed behavior. The test seam must not point at the user's live database. Do not enable restore UI until this gate and the rest of the documented matrix pass.
