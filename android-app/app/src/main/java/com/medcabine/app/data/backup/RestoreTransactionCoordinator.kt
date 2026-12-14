@@ -24,7 +24,7 @@ internal class RestoreTransactionCoordinator(
     private val fileOperationsFactory: (String) -> DatabaseFileOperations,
     private val ledgerPersistenceFactory: (String) -> DatabaseFileMoveLedgerPersistence,
     private val validateDatabase: suspend (String) -> Unit,
-    private val retireTerminalArtifacts: suspend (RestoreJournalRecord) -> Unit = {},
+    private val retireTerminalArtifacts: suspend (RestoreJournalRecord, String) -> Unit = { _, _ -> },
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val transactionMutex = Mutex()
@@ -33,7 +33,7 @@ internal class RestoreTransactionCoordinator(
         transactionMutex.withLock {
             withContext(Dispatchers.IO) {
                 requireCanonicalOperationId(operationId)
-                retirePreviousTerminalTransaction()
+                retirePreviousTerminalTransaction(operationId)
                 val journal = prepareJournal(operationId)
                 try {
                     executeMove(journal, RestoreMoveLeg.ORIGINAL_TO_ROLLBACK)
@@ -125,13 +125,13 @@ internal class RestoreTransactionCoordinator(
      * Before replacing it, independently validate the current live DB, retire only
      * that transaction's scoped artifacts, then durably clear the exact terminal record.
      */
-    private suspend fun retirePreviousTerminalTransaction() {
+    private suspend fun retirePreviousTerminalTransaction(nextOperationId: String) {
         val previous = journalPersistence.read() ?: return
         if (previous.phase !in setOf(RestoreJournalPhase.COMMITTED, RestoreJournalPhase.ROLLED_BACK)) {
             throw IOException("A non-terminal restore journal exists; refusing to start another transaction.")
         }
         validateDatabase(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
-        retireTerminalArtifacts(previous)
+        retireTerminalArtifacts(previous, nextOperationId)
         journalPersistence.clearTerminal(previous)
     }
 
@@ -383,8 +383,8 @@ internal class RestoreTransactionCoordinator(
                 validateDatabase = { databaseName ->
                     RestoreDatabaseIntegrityValidator.validate(appContext, directory, databaseName)
                 },
-                retireTerminalArtifacts = { record ->
-                    RestoreTerminalArtifactRetirer(directory).retire(record)
+                retireTerminalArtifacts = { record, nextOperationId ->
+                    RestoreTerminalArtifactRetirer(directory).retire(record, nextOperationId)
                 }
             )
         }
