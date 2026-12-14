@@ -45,7 +45,11 @@ class MoveRecoveryProbeService : Service() {
                 action == ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_AFTER_ROLLBACK_STARTED_JOURNAL_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH
-            val directoryPrefix = if (isRestoreTransactionProbe) "restore-transaction-probe-" else "move-recovery-probe-"
+            val directoryPrefix = when {
+                isRestoreTransactionProbe -> "restore-transaction-probe-"
+                action == ACTION_ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH -> "room-session-probe-"
+                else -> "move-recovery-probe-"
+            }
             val directory = File(noBackupFilesDir, directoryPrefix + operationId)
             when (action) {
                 ACTION_MOVE_AND_CRASH -> moveAndCrash(
