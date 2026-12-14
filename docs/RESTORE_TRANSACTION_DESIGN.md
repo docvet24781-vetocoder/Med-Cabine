@@ -1,3 +1,13 @@
+## 2026-12-14 production process-death coverage update
+
+- Added a fourth isolated helper-process crash probe at the durable `RESTORE_INSTALLED` journal transition. The helper dies after the journal write and before the coordinator proceeds to independent Room validation.
+- Four production coordinator boundaries are now exercised by actual helper-process termination: first original-member atomic rename, first directory fsync, durable `ORIGINAL_MOVED`, and durable `RESTORE_INSTALLED`.
+- The RESTORE_INSTALLED test checks the completed original-to-rollback and staged-to-live ledgers, exact installed live candidate bytes, preserved original rollback bytes, consumed staged source, and fresh-inspector decision `VALIDATE_INSTALLED_DATABASE`; it also asserts no Room validation callback is invoked by startup inspection for this blocked state.
+- Android run [#49309000514](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49309000514), commit `92647367bfd7da480ffafa68fb497896477850f6`: API 26 and API 35 passed, each with **199 JVM + 139 instrumentation = 338 tests**, zero failures/errors/skips. The process-recovery test class executed exactly six cases, four of which exercise the production restore coordinator.
+- Still not covered by these process-death probes: interruption during/after actual isolated candidate Room validation; the interval after production Room session validation but before the `beforePublish` journal commit; rollback transition crash boundaries; complete startup recovery/idempotence matrix; physical-device acceptance. No restore UI is enabled.
+
+---
+
 ## 2026-12-14 startup coverage and CI correction
 
 - The CI exact-count guard for `AndroidRestoreStartupInspectorTest` was updated from 15 to 18 after adding persisted-state startup tests for `PREPARED`, `ORIGINAL_MOVED`, and `RESTORE_INSTALLED`. This changes only the expected count; all failure/skip assertions remain active.
