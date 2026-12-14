@@ -77,7 +77,7 @@ class RestoreTerminalArtifactRetirerTest {
     }
 
     @Test
-    fun refusesIncompleteMoveLedgerTemporaryFile() {
+    fun removesOwnedIncompleteMoveLedgerTemporaryFileDuringTerminalCleanup() {
         val directory = Files.createTempDirectory("restore-terminal-ledger-temp-").toFile()
         try {
             val journal = record()
@@ -86,17 +86,13 @@ class RestoreTerminalArtifactRetirerTest {
                 directory,
                 DatabaseFileMoveLedgerStore.temporaryFileName(journal.originalMoveOperationId)
             ).apply { writeBytes(byteArrayOf(2)) }
+            var syncCount = 0
 
-            var observed: IOException? = null
-            try {
-                RestoreTerminalArtifactRetirer(directory) {}.retire(journal)
-            } catch (failure: IOException) {
-                observed = failure
-            }
+            RestoreTerminalArtifactRetirer(directory) { syncCount++ }.retire(journal)
 
-            assertTrue(observed != null)
             assertTrue(live.isFile)
-            assertTrue(temporary.isFile)
+            assertFalse(temporary.exists())
+            assertTrue(syncCount == 1)
         } finally {
             directory.deleteRecursively()
         }
