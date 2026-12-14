@@ -14,6 +14,7 @@ import com.medcabine.app.data.local.DatabaseReplacementOutcome
 import com.medcabine.app.data.local.DatabaseSessionController
 import com.medcabine.app.data.local.DatabaseSessionDependencies
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
+import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -277,6 +278,16 @@ class MoveRecoveryProbeService : Service() {
                 )
             )
             val original = controller.currentSession()
+            val sentinel = WorkspaceEntity(
+                id = "room-process-death-$operationId",
+                name = "Room process-death sentinel",
+                iconKey = "wallet",
+                colorKey = "green",
+                currencyCode = "DZD",
+                createdAt = 1_800_000_000_000L,
+                updatedAt = 1_800_000_000_000L
+            )
+            runBlocking { original.database.workspaceDao().insert(sentinel) }
             runBlocking { original.operationGate.awaitQuiescence() }
             runBlocking {
                 controller.replaceAfterQuiescence(
@@ -284,10 +295,10 @@ class MoveRecoveryProbeService : Service() {
                     beforePublish = { candidate ->
                         // The default dependency has already executed the full production
                         // Room integrity_check, foreign_key_check and schema-version check.
-                        if (candidate.session.database.workspaceDao().countActive() < 0) {
-                            throw IOException("Unexpected negative workspace count.")
+                        if (candidate.session.database.workspaceDao().countActive() != 1) {
+                            throw IOException("Room candidate did not retain the process-death sentinel workspace.")
                         }
-                        File(directory, ROOM_VALIDATED_FILE).writeText(databaseName)
+                        File(directory, ROOM_VALIDATED_FILE).writeText(databaseName + "\n" + sentinel.id)
                         val currentPid = Process.myPid()
                         if (currentPid == instrumentationPid) {
                             throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
