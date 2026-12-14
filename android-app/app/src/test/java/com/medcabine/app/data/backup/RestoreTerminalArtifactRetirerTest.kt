@@ -27,7 +27,8 @@ class RestoreTerminalArtifactRetirerTest {
             val journal = record()
             val liveBytes = byteArrayOf(1, 2, 3, 4)
             File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).writeBytes(liveBytes)
-            File(directory, journal.stagedDatabaseName).writeBytes(byteArrayOf(5, 6))
+            // COMMITTED means the staged candidate has become live; only the
+            // previous database set remains as a rollback artifact.
             File(directory, journal.rollbackDatabaseName).writeBytes(byteArrayOf(7, 8))
             val ledgerNames = listOf(
                 journal.originalMoveOperationId,
@@ -43,7 +44,6 @@ class RestoreTerminalArtifactRetirerTest {
             RestoreTerminalArtifactRetirer(directory) { syncCount++ }.retire(journal)
 
             assertArrayEquals(liveBytes, File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).readBytes())
-            assertFalse(File(directory, journal.stagedDatabaseName).exists())
             assertFalse(File(directory, journal.rollbackDatabaseName).exists())
             ledgerNames.forEach { assertFalse(File(directory, it).exists()) }
             assertTrue("Directory fsync must follow artifact deletion.", syncCount == 1)
