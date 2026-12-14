@@ -272,8 +272,6 @@ class MoveRecoveryProbeService : Service() {
      * coordinator, rejects the already Room-validated candidate to enter rollback,
      * then dies after the first rollback-to-live atomic rename.
      */
-    private var candidateRejected = false
-
     private fun roomBackedRollbackAndCrash(
         operationId: String,
         instrumentationPid: Int
@@ -285,6 +283,7 @@ class MoveRecoveryProbeService : Service() {
         val checkpointFile = File(noBackup, "room-backed-rollback-checkpoint.txt")
         val errorFile = File(noBackup, "room-backed-rollback-error.txt")
         try {
+            var candidateRejected = false
             val probePid = Process.myPid()
             if (instrumentationPid <= 0 || probePid == instrumentationPid) {
                 throw IOException("Refusing Room-backed rollback probe in the instrumentation process.")
