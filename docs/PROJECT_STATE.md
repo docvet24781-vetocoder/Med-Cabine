@@ -1,3 +1,15 @@
+## Latest continuation — rollback process-death checkpoints and exact CI discovery (2026-12-14)
+
+- Added two real helper-process termination tests that drive the production `RestoreTransactionCoordinator` into rollback: death immediately after the durable `ROLLBACK_STARTED` journal transition, and death after the first rollback-to-live atomic rename while its ledger entry remains `MOVE_INTENT` in `FAILED_INSTALL_STAGED`.
+- A fresh `AndroidRestoreStartupInspector` then resumes the authorized rollback. The tests assert journal/ledger phase, all five database-member inventories and byte contents, preservation of the failed candidate, restoration of the original members, completion of the rollback ledger, and terminal validation callback invocation.
+- Android run [#49322828759](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49322828759), branch head `6cb2464a634b342c281c0fbecb280ae42142178f): API 26 and API 35 both passed. Each instrumentation report contains **141 tests, 0 failures, 0 errors, 0 skipped**. CI discovered exactly eight process-recovery tests.
+- Scope qualification: these two new rollback process-death tests use byte-array database-member fixtures and a validation callback counter. They prove process termination, durable file/ledger recovery and inspector control flow; they do **not** prove SQLite/Room validation after process death. The separate production Room restore integration and session-controller tests remain distinct evidence.
+- Strengthened `.github/workflows/android.yml` to assert the exact eight process-recovery test method names, not just their total count. CI guard commit: `306067c731542839b77da5a1380135c03a2c6e2d`. A fresh Android CI run is required to validate this guard change.
+- Process-death coverage now comprises six production coordinator checkpoints (four forward, two rollback) and two generic helper/service checks. Remaining gates include candidate Room-validation crash boundaries, the session controller's pre-publication commit boundary, broader journal/ledger boundary coverage, startup idempotence across all supported states, and physical-device acceptance. Restore UI remains disabled.
+- Changes remain on `feature/android-app-foundation`; `main` is untouched and PR #1 remains open/unmerged.
+
+---
+
 ## Latest continuation — production restore process-death coverage through RESTORE_INSTALLED (2026-12-14)
 
 - Added a fourth production-coordinator process-death probe. The isolated debug helper now terminates immediately after the durable `RESTORE_INSTALLED` journal write, before independent installed-candidate Room validation begins.
