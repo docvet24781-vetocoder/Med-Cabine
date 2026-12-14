@@ -55,7 +55,7 @@ class RestoreTransactionCoordinatorTest {
         fun coordinator(
             validate: suspend (String) -> Unit = {},
             fileOperationsFactory: ((String) -> DatabaseFileOperations)? = null,
-            retireTerminalArtifacts: suspend (RestoreJournalRecord) -> Unit = {},
+            retireTerminalArtifacts: suspend (RestoreJournalRecord, String) -> Unit = { _, _ -> },
             clock: () -> Long = { 1_800_000_000_000L }
         ) = RestoreTransactionCoordinator(
             journalPersistence = journal,
@@ -401,18 +401,23 @@ class RestoreTransactionCoordinatorTest {
             f.write(next.stagedDatabaseName, candidate)
             var liveValidationCount = 0
             var retiredRecord: RestoreJournalRecord? = null
+            var preservedOperationId: String? = null
             val coordinator = f.coordinator(
                 validate = { databaseName ->
                     assertEquals(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, databaseName)
                     liveValidationCount++
                 },
-                retireTerminalArtifacts = { record -> retiredRecord = record },
+                retireTerminalArtifacts = { record, nextOperationId ->
+                    retiredRecord = record
+                    preservedOperationId = nextOperationId
+                },
                 clock = { next.createdAtEpochMillis }
             )
 
             val outcome = coordinator.installStagedCandidate(OPERATION_ID)
 
             assertEquals(previous, retiredRecord)
+            assertEquals(OPERATION_ID, preservedOperationId)
             // The prior committed DB is validated before its artifacts are retired,
             // then the newly installed candidate is independently validated.
             assertEquals(2, liveValidationCount)
