@@ -1,5 +1,8 @@
 package com.medcabine.app.ui
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,6 +53,7 @@ fun ProductDetailScreen(
     viewModel: CatalogueViewModel,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val codes by viewModel.observeProductCodes(workspace.id, product.id)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var history by remember(workspace.id, product.id) { mutableStateOf<List<PriceHistoryEntity>>(emptyList()) }
@@ -66,7 +70,7 @@ fun ProductDetailScreen(
                 history = it
                 historyError = null
             }.onFailure {
-                historyError = it.message ?: "Impossible de charger l'historique des prix."
+                historyError = it.message ?: context.getString(R.string.price_history_load_error)
             }
         }
     }
@@ -78,9 +82,9 @@ fun ProductDetailScreen(
             result.onSuccess {
                 showAddCode = false
                 showScanner = false
-                feedback = "Identifiant ajouté au produit."
+                feedback = context.getString(R.string.identifier_added)
             }.onFailure {
-                feedback = it.message ?: "Impossible d'ajouter cet identifiant."
+                feedback = it.message ?: context.getString(R.string.identifier_add_error)
             }
         }
     }
@@ -91,7 +95,7 @@ fun ProductDetailScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                TextButton(onClick = onBack) { Text("Retour au catalogue") }
+                TextButton(onClick = onBack) { Text(stringResource(R.string.back_to_catalogue)) }
                 Text(product.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(workspace.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -108,31 +112,31 @@ fun ProductDetailScreen(
                         modifier = Modifier.fillMaxWidth().padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Informations du produit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        DetailValue("Unité", product.unit)
-                        DetailValue("Code interne", product.internalCode ?: "Non défini")
+                        Text(stringResource(R.string.product_information), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        DetailValue(stringResource(R.string.unit), product.unit)
+                        DetailValue(stringResource(R.string.internal_code), product.internalCode ?: stringResource(R.string.not_defined))
                         DetailValue(
-                            "Dernier prix d'achat",
-                            product.latestPurchasePriceMinor?.let { formatMoney(it, workspace.currencyCode) } ?: "Aucun achat enregistré"
+                            stringResource(R.string.latest_purchase_price),
+                            product.latestPurchasePriceMinor?.let { formatMoney(it, workspace.currencyCode) } ?: stringResource(R.string.no_purchase_recorded)
                         )
-                        product.latestPurchaseAt?.let { DetailValue("Date du dernier achat", formatDate(it)) }
+                        product.latestPurchaseAt?.let { DetailValue(stringResource(R.string.last_purchase_date), formatDate(it)) }
                         if (product.isArchived) {
-                            Text("Produit archivé", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.product_archived), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
             }
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Codes-barres et QR", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (!product.isArchived) Button(onClick = { showAddCode = true }) { Text("Ajouter") }
+                    Text(stringResource(R.string.barcodes_and_qr), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (!product.isArchived) Button(onClick = { showAddCode = true }) { Text(stringResource(R.string.add)) }
                 }
             }
             if (codes.isEmpty()) {
                 item {
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Text(
-                            "Aucun identifiant associé. Vous pouvez ajouter plusieurs codes au même produit.",
+                            stringResource(R.string.no_identifiers_associated),
                             modifier = Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -149,14 +153,14 @@ fun ProductDetailScreen(
                                 Text(code.value, fontWeight = FontWeight.SemiBold)
                                 Text(code.format, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (!product.isArchived) TextButton(onClick = { codeToRemove = code }) { Text("Supprimer") }
+                            if (!product.isArchived) TextButton(onClick = { codeToRemove = code }) { Text(stringResource(R.string.delete)) }
                         }
                     }
                 }
             }
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Historique des prix", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.price_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("${history.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -165,7 +169,7 @@ fun ProductDetailScreen(
                 item {
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Text(
-                            "Aucun historique d'achat pour le moment. Le prix actuel sera renseigné après le premier achat enregistré.",
+                            stringResource(R.string.no_price_history),
                             modifier = Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -176,7 +180,7 @@ fun ProductDetailScreen(
             }
             item {
                 Text(
-                    "L'historique est conservé séparément du dernier prix suggéré. La modification du nom ou de l'unité ne réécrit pas les anciens achats.",
+                    stringResource(R.string.price_history_explanation),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -199,12 +203,12 @@ fun ProductDetailScreen(
         Dialog(onDismissRequest = { if (!isSaving) showScanner = false }) {
             Surface(shape = RoundedCornerShape(22.dp), tonalElevation = 4.dp) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Scanner un identifiant", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.scan_identifier), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     OfflineBarcodeScanner(
                         onCodeDetected = { scanned -> addCode(scanned.value, scanned.format) },
                         onManualEntryRequested = { showScanner = false; showAddCode = true }
                     )
-                    TextButton(onClick = { showScanner = false }) { Text("Fermer") }
+                    TextButton(onClick = { showScanner = false }) { Text(stringResource(R.string.close)) }
                 }
             }
         }
@@ -212,8 +216,8 @@ fun ProductDetailScreen(
     codeToRemove?.let { code ->
         AlertDialog(
             onDismissRequest = { codeToRemove = null },
-            title = { Text("Supprimer cet identifiant ?") },
-            text = { Text("Le code « ${code.value} » sera dissocié du produit. Le produit et son historique resteront intacts.") },
+            title = { Text(stringResource(R.string.remove_identifier_title)) },
+            text = { Text(stringResource(R.string.remove_identifier_message, code.value)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -222,14 +226,14 @@ fun ProductDetailScreen(
                             isSaving = false
                             result.onSuccess {
                                 codeToRemove = null
-                                feedback = "Identifiant supprimé."
-                            }.onFailure { feedback = it.message ?: "Impossible de supprimer cet identifiant." }
+                                feedback = context.getString(R.string.identifier_removed)
+                            }.onFailure { feedback = it.message ?: context.getString(R.string.identifier_remove_error) }
                         }
                     },
                     enabled = !isSaving
                 ) { Text("Supprimer") }
             },
-            dismissButton = { TextButton(onClick = { codeToRemove = null }, enabled = !isSaving) { Text("Annuler") } }
+            dismissButton = { TextButton(onClick = { codeToRemove = null }, enabled = !isSaving) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }
@@ -248,7 +252,7 @@ private fun PriceHistoryRow(entry: PriceHistoryEntity, currencyCode: String) {
         Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(formatDate(entry.purchaseAt), fontWeight = FontWeight.SemiBold)
-                Text("Enregistré : ${formatDate(entry.recordedAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.recorded_date, formatDate(entry.recordedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(formatMoney(entry.priceMinor, currencyCode), fontWeight = FontWeight.Bold)
         }
@@ -268,17 +272,17 @@ private fun AddProductCodeDialog(
     var validationError by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ajouter un identifiant") },
+        title = { Text(stringResource(R.string.add_identifier)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = value,
                     onValueChange = { if (it.length <= ProductCodePolicy.MAX_CODE_LENGTH) { value = it; validationError = null } },
-                    label = { Text("Code-barres ou QR") },
+                    label = { Text(stringResource(R.string.barcode_or_qr)) },
                     singleLine = true
                 )
                 androidx.compose.foundation.layout.Box {
-                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Format : $format") }
+                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.format_value, format)) }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         ProductCodePolicy.supportedFormats.sorted().forEach { option ->
                             DropdownMenuItem(text = { Text(option) }, onClick = { format = option; expanded = false })
@@ -286,7 +290,7 @@ private fun AddProductCodeDialog(
                     }
                 }
                 OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth(), enabled = !isSaving) {
-                    Text("Scanner avec la caméra")
+                    Text(stringResource(R.string.scan_with_camera))
                 }
                 validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -299,7 +303,7 @@ private fun AddProductCodeDialog(
                     else validationError = normalized.exceptionOrNull()?.message
                 },
                 enabled = !isSaving && value.isNotBlank()
-            ) { Text(if (isSaving) "Enregistrement…" else "Ajouter") }
+            ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.add)) }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Annuler") } }
     )
