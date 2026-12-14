@@ -5,6 +5,7 @@ import android.system.OsConstants
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.UUID
 
 /**
  * Retires only the previous terminal transaction's private artifacts, and only after
@@ -20,13 +21,42 @@ internal class RestoreTerminalArtifactRetirer(
 ) {
     private val directory = directory.absoluteFile
 
-    fun retire(record: RestoreJournalRecord) {
+    fun retire(record: RestoreJournalRecord, nextOperationId: String? = null) {
         if (record.phase !in setOf(RestoreJournalPhase.COMMITTED, RestoreJournalPhase.ROLLED_BACK)) {
             throw IOException("Only terminal restore artifacts can be retired.")
         }
         val root = directory.canonicalFile
         if (!root.isDirectory || Files.isSymbolicLink(directory.toPath())) {
             throw IOException("Restore artifact directory is missing or unsafe.")
+        }
+
+        // A new candidate is durably staged before Room quiescence. During a second
+        // restore it legitimately coexists with the previous terminal journal, so
+        // preserve only the exact candidate derived from the caller's canonical UUID.
+        val nextStagedName = nextOperationId?.let { operationId ->
+            val parsed = try {
+                UUID.fromString(operationId)
+            } catch (failure: IllegalArgumentException) {
+                throw IOException("Next restore operation ID is not a UUID.", failure)
+            }
+            if (parsed.toString() != operationId) {
+                throw IOException("Next restore operation ID must use canonical lowercase UUID form.")
+            }
+            ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId).also { name ->
+                if (name == record.stagedDatabaseName) {
+                    throw IOException("Next restore candidate conflicts with the previous terminal journal.")
+                }
+                val candidate = inspectDatabaseSet(name, root)
+                if (candidate.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.presence !=
+                    DatabaseFileSet.Presence.REGULAR_FILE ||
+                    candidate.entries.any {
+                        it.member != DatabaseFileSet.Member.DATABASE &&
+                            it.presence != DatabaseFileSet.Presence.ABSENT
+                    }
+                ) {
+                    throw IOException("The next staged restore candidate is missing or contains unexpected sidecars.")
+                }
+            }
         }
 
         val ledgerIds = setOf(
@@ -69,7 +99,10 @@ internal class RestoreTerminalArtifactRetirer(
         // remains authoritative until remaining owned files are removed and fsynced.
 
         for (file in root.listFiles().orEmpty()) {
-            if (file.name.startsWith(STAGED_PREFIX) && !belongsTo(file.name, record.stagedDatabaseName)) {
+            if (file.name.startsWith(STAGED_PREFIX) &&
+                !belongsTo(file.name, record.stagedDatabaseName) &&
+                (nextStagedName == null || !belongsTo(file.name, nextStagedName))
+            ) {
                 throw IOException("An unrelated staged restore candidate prevents retirement.")
             }
             if (file.name.startsWith(ROLLBACK_PREFIX) && !belongsTo(file.name, record.rollbackDatabaseName)) {
