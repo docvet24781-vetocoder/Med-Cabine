@@ -411,7 +411,9 @@ class RestoreTransactionCoordinatorTest {
             val outcome = coordinator.installStagedCandidate(OPERATION_ID)
 
             assertEquals(previous, retiredRecord)
-            assertEquals(1, liveValidationCount)
+            // The prior committed DB is validated before its artifacts are retired,
+            // then the newly installed candidate is independently validated.
+            assertEquals(2, liveValidationCount)
             assertEquals(next.copy(phase = RestoreJournalPhase.RESTORE_INSTALLED), f.journal.value)
             assertEquals(DatabaseReplacementOutcome.Installed, outcome)
             assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(candidate))
