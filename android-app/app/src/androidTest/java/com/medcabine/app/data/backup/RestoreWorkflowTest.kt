@@ -283,6 +283,75 @@ class RestoreWorkflowTest {
         }
     }
 
+    @Test
+    fun journalCommitFailurePreventsSessionPublicationAndPreservesStagedCandidate() = runBlocking {
+        val operationId = UUID.randomUUID().toString()
+        val importDirectory = newDirectory("workflow-commit-failure-import")
+        val extracted = File(importDirectory, "validated-database.sqlite").apply { writeText("archive") }
+        val databaseName = "restore-workflow-commit-failure-${UUID.randomUUID()}.db"
+        val validatedFile = context.getDatabasePath(databaseName).apply { writeText("preflight") }
+        val stagedDirectory = newDirectory("workflow-commit-failure-staged")
+        val stagedFile = File(
+            stagedDirectory,
+            ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId)
+        ).apply { writeText("durable-candidate") }
+        val events = mutableListOf<String>()
+
+        try {
+            val workflow = RestoreWorkflow(
+                importBackup = {
+                    ImportedBackup(ValidatedBackup(metadata, extracted), importDirectory)
+                },
+                validateBackup = {
+                    ValidatedRestoreDatabase(validatedFile, metadata, context, databaseName)
+                },
+                stageDatabase = { _, id ->
+                    assertEquals(operationId, id)
+                    StagedRestoreDatabase(id, stagedFile, metadata)
+                },
+                replaceSession = { replaceFiles, beforePublish ->
+                    events += "close-room-and-install"
+                    val outcome = replaceFiles()
+                    events += "open-and-validate-room"
+                    beforePublish(outcome)
+                    events += "publish-session"
+                    outcome
+                },
+                installCandidate = { DatabaseReplacementOutcome.Installed },
+                commitCandidate = {
+                    events += "commit-journal"
+                    throw IOException("Injected durable COMMITTED journal failure.")
+                },
+                operationIdFactory = { operationId }
+            )
+
+            var observed: IOException? = null
+            try {
+                workflow.restore(Uri.parse("content://test/backup"))
+            } catch (failure: IOException) {
+                observed = failure
+            }
+
+            assertEquals("Injected durable COMMITTED journal failure.", observed?.message)
+            assertEquals(
+                listOf("close-room-and-install", "open-and-validate-room", "commit-journal"),
+                events
+            )
+            assertTrue(
+                "The staged candidate must remain available for startup reconciliation after an uncertain commit.",
+                stagedFile.isFile
+            )
+            assertTrue(
+                "The workflow must not delete the staged candidate after commit failure.",
+                stagedFile.readText() == "durable-candidate"
+            )
+        } finally {
+            importDirectory.deleteRecursively()
+            stagedDirectory.deleteRecursively()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     private fun newDirectory(prefix: String): File =
         File(context.noBackupFilesDir, "$prefix-${UUID.randomUUID()}").apply {
             check(mkdirs())
