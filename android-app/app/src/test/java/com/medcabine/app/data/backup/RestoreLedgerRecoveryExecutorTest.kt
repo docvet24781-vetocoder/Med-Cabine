@@ -14,13 +14,23 @@ class RestoreLedgerRecoveryExecutorTest {
         var value: RestoreJournalRecord
     ) : RestoreJournalPersistence {
         var failBeforeWrite = false
-        override fun read(): RestoreJournalRecord? = value
+        private var cleared = false
+        override fun read(): RestoreJournalRecord? = if (cleared) null else value
         override fun write(record: RestoreJournalRecord) {
             if (failBeforeWrite) {
                 failBeforeWrite = false
                 throw IOException("injected journal write failure")
             }
             value = record
+            cleared = false
+        }
+        override fun clearTerminal(record: RestoreJournalRecord) {
+            if (read() != record || record.phase !in setOf(
+                    RestoreJournalPhase.COMMITTED,
+                    RestoreJournalPhase.ROLLED_BACK
+                )
+            ) throw IOException("Unexpected terminal journal retirement.")
+            cleared = true
         }
     }
 
