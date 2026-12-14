@@ -156,8 +156,18 @@ internal class DatabaseFileMoveExecutor(
                 writeFailure.addSuppressed(readFailure)
                 throw IOException("Move ledger write outcome is uncertain and reread failed.", writeFailure)
             }
-            if (committed == next) return
-            throw IOException("Move ledger write was not confirmed by rereading durable state.", writeFailure)
+            if (committed == next &&
+                writeFailure is DurablePersistenceWriteException &&
+                writeFailure.durabilityConfirmed
+            ) return
+            throw IOException(
+                if (committed == next) {
+                    "Move ledger is readable, but directory fsync was not confirmed; refusing to move database files."
+                } else {
+                    "Move ledger write was not confirmed by rereading durable state."
+                },
+                writeFailure
+            )
         }
     }
 

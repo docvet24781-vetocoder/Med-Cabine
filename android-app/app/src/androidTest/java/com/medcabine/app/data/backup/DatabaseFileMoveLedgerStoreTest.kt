@@ -101,7 +101,8 @@ class DatabaseFileMoveLedgerStoreTest {
                 }
             }
 
-            assertThrows(IOException::class.java) { failing.write(next) }
+            val failure = assertThrows(DurablePersistenceWriteException::class.java) { failing.write(next) }
+            assertFalse(failure.durabilityConfirmed)
             assertEquals(next, fixture.store().read())
             assertFalse(File(fixture.directory,
                 DatabaseFileMoveLedgerStore.temporaryFileName(fixture.operationId)).exists())
@@ -140,7 +141,8 @@ class DatabaseFileMoveLedgerStoreTest {
                 }
             }
 
-            assertThrows(IOException::class.java) { failing.write(next) }
+            val failure = assertThrows(DurablePersistenceWriteException::class.java) { failing.write(next) }
+            assertTrue(failure.durabilityConfirmed)
             assertEquals(next, fixture.store().read())
             assertFalse(File(fixture.directory,
                 DatabaseFileMoveLedgerStore.temporaryFileName(fixture.operationId)).exists())

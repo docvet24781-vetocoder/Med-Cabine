@@ -150,9 +150,18 @@ internal class RestoreLedgerRecoveryExecutor(
                 writeFailure.addSuppressed(readFailure)
                 throw IOException("Journal transition outcome is uncertain and reread failed.", writeFailure)
             }
-            if (observed != next) {
-                throw IOException("Journal transition was not confirmed by rereading durable state.", writeFailure)
-            }
+            if (observed == next &&
+                writeFailure is DurablePersistenceWriteException &&
+                writeFailure.durabilityConfirmed
+            ) return next
+            throw IOException(
+                if (observed == next) {
+                    "Journal transition is readable, but directory fsync was not confirmed; recovery must remain blocked."
+                } else {
+                    "Journal transition was not confirmed by rereading durable state."
+                },
+                writeFailure
+            )
         }
         if (journalPersistence.read() != next) {
             throw IOException("Journal transition could not be verified after persistence.")

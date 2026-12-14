@@ -71,8 +71,18 @@ internal object RestoreMoveLedgerRecoveryCoordinator {
                 writeFailure.addSuppressed(readFailure)
                 throw IOException("Move-ledger write outcome is uncertain and reread failed.", writeFailure)
             }
-            if (actual == next) return
-            throw IOException("Move-ledger write was not confirmed by rereading durable state.", writeFailure)
+            if (actual == next &&
+                writeFailure is DurablePersistenceWriteException &&
+                writeFailure.durabilityConfirmed
+            ) return
+            throw IOException(
+                if (actual == next) {
+                    "Move ledger is readable, but directory fsync was not confirmed; recovery evidence is not durable."
+                } else {
+                    "Move-ledger write was not confirmed by rereading durable state."
+                },
+                writeFailure
+            )
         }
     }
 }

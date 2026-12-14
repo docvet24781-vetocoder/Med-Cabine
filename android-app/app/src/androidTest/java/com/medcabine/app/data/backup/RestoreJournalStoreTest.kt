@@ -144,7 +144,8 @@ class RestoreJournalStoreTest {
                 }
             }
 
-            assertThrows(IOException::class.java) { failingStore.write(moved) }
+            val failure = assertThrows(DurablePersistenceWriteException::class.java) { failingStore.write(moved) }
+            assertFalse(failure.durabilityConfirmed)
             assertEquals("Rename already committed the new phase; caller must reread", moved, RestoreJournalStore(directory).read())
             assertFalse(File(directory, RestoreJournalStore.TEMPORARY_FILE_NAME).exists())
         } finally {
@@ -163,7 +164,8 @@ class RestoreJournalStoreTest {
                 }
             }
 
-            assertThrows(IOException::class.java) { failingStore.write(moved) }
+            val failure = assertThrows(DurablePersistenceWriteException::class.java) { failingStore.write(moved) }
+            assertTrue(failure.durabilityConfirmed)
             assertEquals(moved, RestoreJournalStore(directory).read())
             assertFalse(File(directory, RestoreJournalStore.TEMPORARY_FILE_NAME).exists())
         } finally {

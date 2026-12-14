@@ -15,9 +15,18 @@ import org.junit.Test
 class RestoreTransactionCoordinatorTest {
     private class MemoryJournal : RestoreJournalPersistence {
         var value: RestoreJournalRecord? = null
+        var failNextWriteWithoutDurability = false
         override fun read(): RestoreJournalRecord? = value
         override fun write(record: RestoreJournalRecord) {
             value = record
+            if (failNextWriteWithoutDurability) {
+                failNextWriteWithoutDurability = false
+                throw DurablePersistenceWriteException(
+                    "Injected journal directory-fsync failure.",
+                    durabilityConfirmed = false,
+                    cause = IOException("Injected failure after atomic rename, before directory fsync.")
+                )
+            }
         }
     }
 
@@ -78,6 +87,36 @@ class RestoreTransactionCoordinatorTest {
             record.rollbackMoveOperationId
         ).associateWith { MemoryLedger() }
         return Fixture(directory, journal, ledgers)
+    }
+
+    @Test
+    fun doesNotMoveDatabaseWhenPreparedJournalRenameIsVisibleButNotDirectorySynced() = runBlocking {
+        val f = fixture()
+        try {
+            val record = RestoreJournalRecord(
+                operationId = OPERATION_ID,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = 1_800_000_000_000L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(OPERATION_ID),
+                rollbackDatabaseName = "med-cabine-rollback-$OPERATION_ID.db"
+            )
+            val original = byteArrayOf(91, 92, 93)
+            val candidate = byteArrayOf(81, 82, 83)
+            f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, original)
+            f.write(record.stagedDatabaseName, candidate)
+            f.journal.failNextWriteWithoutDurability = true
+
+            assertThrows(IOException::class.java) {
+                f.coordinator().installStagedCandidate(OPERATION_ID)
+            }
+
+            assertEquals(RestoreJournalPhase.PREPARED, f.journal.value?.phase)
+            assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
+            assertTrue(f.read(record.stagedDatabaseName).contentEquals(candidate))
+            assertFalse(f.exists(record.rollbackDatabaseName))
+        } finally {
+            f.cleanup()
+        }
     }
 
     @Test

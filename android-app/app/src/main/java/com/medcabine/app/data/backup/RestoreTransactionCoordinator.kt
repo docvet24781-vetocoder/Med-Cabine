@@ -275,9 +275,18 @@ internal class RestoreTransactionCoordinator(
                 writeFailure.addSuppressed(readFailure)
                 throw IOException("Restore journal write outcome is uncertain and reread failed.", writeFailure)
             }
-            if (observed != record) {
-                throw IOException("Restore journal write was not confirmed by rereading durable state.", writeFailure)
-            }
+            if (observed == record &&
+                writeFailure is DurablePersistenceWriteException &&
+                writeFailure.durabilityConfirmed
+            ) return
+            throw IOException(
+                if (observed == record) {
+                    "Restore journal is readable, but directory fsync was not confirmed; refusing to advance the transaction."
+                } else {
+                    "Restore journal write was not confirmed by rereading durable state."
+                },
+                writeFailure
+            )
         }
         if (journalPersistence.read() != record) {
             throw IOException("Restore journal did not match the requested durable state after writing.")

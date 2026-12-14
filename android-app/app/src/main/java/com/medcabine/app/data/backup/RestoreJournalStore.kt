@@ -67,6 +67,7 @@ class RestoreJournalStore internal constructor(
             requireSafeChild(journalFile)
             requireSafeChild(temporaryFile)
 
+            var directorySyncCompleted = false
             try {
                 faultInjector.onCheckpoint(RestoreJournalWriteCheckpoint.BEFORE_TEMPORARY_WRITE)
                 FileOutputStream(temporaryFile, false).use { output ->
@@ -78,10 +79,14 @@ class RestoreJournalStore internal constructor(
                 Os.rename(temporaryFile.absolutePath, journalFile.absolutePath)
                 faultInjector.onCheckpoint(RestoreJournalWriteCheckpoint.AFTER_ATOMIC_RENAME)
                 syncDirectory()
+                directorySyncCompleted = true
                 faultInjector.onCheckpoint(RestoreJournalWriteCheckpoint.AFTER_DIRECTORY_FSYNC)
             } catch (failure: Exception) {
-                if (failure is IOException) throw failure
-                throw IOException("Could not durably persist the restore journal.", failure)
+                throw DurablePersistenceWriteException(
+                    "Could not confirm durable restore-journal persistence.",
+                    durabilityConfirmed = directorySyncCompleted,
+                    cause = failure
+                )
             }
         }
     }

@@ -58,6 +58,7 @@ internal class DatabaseFileMoveLedgerStore(
         val payload = DatabaseFileMoveLedgerCodec.encode(ledger)
         synchronized(PROCESS_LOCK) {
             ensureSafeFiles()
+            var directorySyncCompleted = false
             try {
                 faultInjector.onCheckpoint(DatabaseFileMoveLedgerStoreCheckpoint.BEFORE_TEMPORARY_WRITE)
                 FileOutputStream(temporaryFile, false).use { output ->
@@ -69,10 +70,14 @@ internal class DatabaseFileMoveLedgerStore(
                 Os.rename(temporaryFile.absolutePath, ledgerFile.absolutePath)
                 faultInjector.onCheckpoint(DatabaseFileMoveLedgerStoreCheckpoint.AFTER_ATOMIC_RENAME)
                 directorySyncAction()
+                directorySyncCompleted = true
                 faultInjector.onCheckpoint(DatabaseFileMoveLedgerStoreCheckpoint.AFTER_DIRECTORY_FSYNC)
             } catch (failure: Exception) {
-                if (failure is IOException) throw failure
-                throw IOException("Could not durably write the database move ledger.", failure)
+                throw DurablePersistenceWriteException(
+                    "Could not confirm durable database move-ledger persistence.",
+                    durabilityConfirmed = directorySyncCompleted,
+                    cause = failure
+                )
             }
         }
     }

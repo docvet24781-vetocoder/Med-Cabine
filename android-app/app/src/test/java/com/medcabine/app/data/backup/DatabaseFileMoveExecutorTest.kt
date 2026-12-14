@@ -17,6 +17,7 @@ class DatabaseFileMoveExecutorTest {
         var current: DatabaseFileMoveLedger? = null
         var failBeforeNextWrite = false
         var failAfterNextWrite = false
+        var failAfterNextWriteDurabilityConfirmed = true
         var failNextRead = false
 
         override fun read(): DatabaseFileMoveLedger? {
@@ -35,7 +36,11 @@ class DatabaseFileMoveExecutorTest {
             current = ledger
             if (failAfterNextWrite) {
                 failAfterNextWrite = false
-                throw IOException("injected failure after commit")
+                throw DurablePersistenceWriteException(
+                    "injected failure after commit",
+                    durabilityConfirmed = failAfterNextWriteDurabilityConfirmed,
+                    cause = IOException("injected failure after commit")
+                )
             }
         }
     }
@@ -199,6 +204,30 @@ class DatabaseFileMoveExecutorTest {
 
             assertTrue(result.isComplete)
             assertTrue(persistence.current!!.isComplete)
+        } finally {
+            fixture.cleanup()
+        }
+    }
+
+    @Test
+    fun refusesToMoveWhenLedgerRenameIsVisibleButDirectoryFsyncIsUnconfirmed(): Unit {
+        val fixture = fixture("")
+        try {
+            val persistence = MemoryPersistence().apply {
+                current = fixture.ledger
+                failAfterNextWrite = true
+                failAfterNextWriteDurabilityConfirmed = false
+            }
+
+            assertThrows(IOException::class.java) {
+                DatabaseFileMoveExecutor(fixture.operations(), persistence).execute(fixture.ledger)
+            }
+            assertEquals(
+                DatabaseFileMoveLedger.Status.MOVE_INTENT,
+                persistence.current!!.entries.single().status
+            )
+            assertTrue(File(fixture.directory, fixture.source).isFile)
+            assertFalse(File(fixture.directory, fixture.destination).exists())
         } finally {
             fixture.cleanup()
         }
