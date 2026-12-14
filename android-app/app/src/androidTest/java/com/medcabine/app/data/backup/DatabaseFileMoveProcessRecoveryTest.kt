@@ -179,7 +179,8 @@ class DatabaseFileMoveProcessRecoveryTest {
     fun productionRestoreCoordinatorProcessDeathAfterFirstAtomicRenameBlocksStartupAndPreservesCandidates(): Unit = runBlocking {
         assertProductionRestoreCoordinatorProcessDeath(
             MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AND_CRASH,
-            "the first atomic rename"
+            "the first atomic rename",
+            RestoreJournalPhase.PREPARED
         )
     }
 
@@ -187,11 +188,25 @@ class DatabaseFileMoveProcessRecoveryTest {
     fun productionRestoreCoordinatorProcessDeathAfterFirstDirectoryFsyncBlocksStartupAndPreservesCandidates(): Unit = runBlocking {
         assertProductionRestoreCoordinatorProcessDeath(
             MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH,
-            "the first directory fsync"
+            "the first directory fsync",
+            RestoreJournalPhase.PREPARED
         )
     }
 
-    private suspend fun assertProductionRestoreCoordinatorProcessDeath(action: String, boundary: String) {
+    @Test
+    fun productionRestoreCoordinatorProcessDeathAfterOriginalMovedJournalBlocksBeforeCandidateInstall(): Unit = runBlocking {
+        assertProductionRestoreCoordinatorProcessDeath(
+            MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH,
+            "the durable ORIGINAL_MOVED journal transition",
+            RestoreJournalPhase.ORIGINAL_MOVED
+        )
+    }
+
+    private suspend fun assertProductionRestoreCoordinatorProcessDeath(
+        action: String,
+        boundary: String,
+        expectedPhase: RestoreJournalPhase
+    ) {
         val operationId = UUID.randomUUID().toString()
         val directory = File(
             targetContext.noBackupFilesDir,
@@ -224,20 +239,34 @@ class DatabaseFileMoveProcessRecoveryTest {
 
             val journal = RestoreJournalStore(directory).read()
             assertNotNull("PREPARED journal must survive helper-process death at $boundary", journal)
-            assertEquals(RestoreJournalPhase.PREPARED, journal!!.phase)
+            assertEquals(expectedPhase, journal!!.phase)
             val originalLedger = DatabaseFileMoveLedgerStore(directory, journal.originalMoveOperationId).read()
             assertNotNull("original-to-rollback MOVE_INTENT ledger must survive process death at $boundary", originalLedger)
             val interruptedMember = DatabaseFileSet.Member.entries.first()
-            assertEquals(
-                DatabaseFileMoveLedger.Status.MOVE_INTENT,
-                originalLedger!!.entries.single { it.member == interruptedMember }.status
-            )
+            if (expectedPhase == RestoreJournalPhase.ORIGINAL_MOVED) {
+                assertTrue("original-to-rollback ledger must be complete before the next leg", originalLedger!!.isComplete)
+            } else {
+                assertEquals(
+                    DatabaseFileMoveLedger.Status.MOVE_INTENT,
+                    originalLedger!!.entries.single { it.member == interruptedMember }.status
+                )
+            }
 
             val liveMain = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + interruptedMember.suffix)
             val rollbackMain = File(directory, journal.rollbackDatabaseName + interruptedMember.suffix)
-            assertFalse("renamed original member must no longer exist at the live path at $boundary", liveMain.exists())
-            assertTrue("renamed original member must remain in rollback storage at $boundary", rollbackMain.isFile)
-            assertArrayEquals(byteArrayOf(0, 11, 29, 47), rollbackMain.readBytes())
+            if (expectedPhase == RestoreJournalPhase.ORIGINAL_MOVED) {
+                DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
+                    val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + member.suffix)
+                    val rollback = File(directory, journal.rollbackDatabaseName + member.suffix)
+                    assertFalse("original member $member must be absent from live after ORIGINAL_MOVED", live.exists())
+                    assertTrue("original member $member must be retained in rollback after ORIGINAL_MOVED", rollback.isFile)
+                    assertArrayEquals(byteArrayOf(index.toByte(), 11, 29, 47), rollback.readBytes())
+                }
+            } else {
+                assertFalse("renamed original member must no longer exist at the live path at $boundary", liveMain.exists())
+                assertTrue("renamed original member must remain in rollback storage at $boundary", rollbackMain.isFile)
+                assertArrayEquals(byteArrayOf(0, 11, 29, 47), rollbackMain.readBytes())
+            }
 
             val stagedName = journal.stagedDatabaseName
             DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
@@ -253,12 +282,17 @@ class DatabaseFileMoveProcessRecoveryTest {
 
             var roomValidationCalls = 0
             val startup = AndroidRestoreStartupInspector(directory) { roomValidationCalls++ }.inspect()
-            assertEquals(
-                UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW,
-                startup.route
-            )
+            if (expectedPhase == RestoreJournalPhase.ORIGINAL_MOVED) {
+                assertEquals(UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT, startup.route)
+                assertEquals(RestoreRecoveryAction.VALIDATE_STAGED_DATABASE, startup.journalDecision?.action)
+            } else {
+                assertEquals(
+                    UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW,
+                    startup.route
+                )
+            }
             assertEquals(0, roomValidationCalls)
-            assertEquals(RestoreJournalPhase.PREPARED, RestoreJournalStore(directory).read()?.phase)
+            assertEquals(expectedPhase, RestoreJournalStore(directory).read()?.phase)
             assertTrue("startup must preserve the rollback main file", rollbackMain.isFile)
             assertTrue("startup must preserve the staged candidate", File(directory, stagedName + interruptedMember.suffix).isFile)
         } finally {
