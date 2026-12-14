@@ -106,9 +106,13 @@ class RestoreTransactionCoordinatorTest {
             f.write(record.stagedDatabaseName, candidate)
             f.journal.failNextWriteWithoutDurability = true
 
-            assertThrows(IOException::class.java) {
+            var observedFailure: IOException? = null
+            try {
                 f.coordinator().installStagedCandidate(OPERATION_ID)
+            } catch (failure: IOException) {
+                observedFailure = failure
             }
+            assertTrue("An unconfirmed journal directory fsync must block restore.", observedFailure != null)
 
             assertEquals(RestoreJournalPhase.PREPARED, f.journal.value?.phase)
             assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
