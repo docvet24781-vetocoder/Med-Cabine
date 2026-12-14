@@ -169,6 +169,7 @@ private fun FinancialBarChart(months: List<DashboardMonth>) {
         MaterialTheme.colorScheme.error,
         MaterialTheme.colorScheme.secondary
     )
+    val chartBaselineColor = MaterialTheme.colorScheme.outlineVariant
     Canvas(Modifier.fillMaxWidth().height(MedCabineControlSize.chartHeight)) {
         val values = months.flatMap { listOf(it.incomeAmountMinor, it.purchaseAmountMinor, it.expenseAmountMinor, it.paymentAmountMinor) }
         val maximum = (values.maxOrNull() ?: 0L).coerceAtLeast(1L).toDouble()
@@ -191,7 +192,7 @@ private fun FinancialBarChart(months: List<DashboardMonth>) {
             }
         }
         drawLine(
-            color = MaterialTheme.colorScheme.outlineVariant,
+            color = chartBaselineColor,
             start = Offset(0f, baseline),
             end = Offset(size.width, baseline),
             strokeWidth = 1.dp.toPx()
