@@ -535,6 +535,7 @@ jobs:
           expected_production_restore_process_death_cases = {
               "processDeathAfterDurableCommittedJournalBeforeSessionPublicationRecoversValidatedLiveDatabase",
               "processDeathAfterRoomValidationBeforeCommittedJournalKeepsStartupFailClosed",
+              "processDeathDuringRoomBackedRollbackMoveRecoversOriginalDatabase",
           }
           actual_production_restore_process_death_cases = {
               case.attrib.get("name") for case in production_restore_workflow_process_death_cases
