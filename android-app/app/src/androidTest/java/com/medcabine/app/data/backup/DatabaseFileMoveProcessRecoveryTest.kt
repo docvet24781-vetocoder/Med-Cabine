@@ -211,6 +211,120 @@ class DatabaseFileMoveProcessRecoveryTest {
         )
     }
 
+    @Test
+    fun productionRestoreCoordinatorProcessDeathAfterRollbackStartedJournalRecoversOriginal(): Unit = runBlocking {
+        assertProductionRollbackProcessDeath(
+            MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AFTER_ROLLBACK_STARTED_JOURNAL_AND_CRASH,
+            "the durable ROLLBACK_STARTED journal transition",
+            RestoreJournalPhase.ROLLBACK_STARTED
+        )
+    }
+
+    @Test
+    fun productionRestoreCoordinatorProcessDeathDuringRollbackMoveRecoversOriginal(): Unit = runBlocking {
+        assertProductionRollbackProcessDeath(
+            MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH,
+            "the first rollback-to-live atomic rename",
+            RestoreJournalPhase.FAILED_INSTALL_STAGED
+        )
+    }
+
+    private suspend fun assertProductionRollbackProcessDeath(
+        action: String,
+        boundary: String,
+        expectedPhase: RestoreJournalPhase
+    ) {
+        val operationId = UUID.randomUUID().toString()
+        val directory = File(targetContext.noBackupFilesDir, "restore-transaction-probe-$operationId")
+        val intent = Intent(targetContext, MoveRecoveryProbeService::class.java)
+            .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
+            .putExtra(MoveRecoveryProbeService.EXTRA_INSTRUMENTATION_PID, Process.myPid())
+        try {
+            targetContext.startService(Intent(intent).setAction(action))
+            val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
+            awaitCondition("rollback probe did not publish its PID at $boundary") { pidFile.isFile }
+            val probePid = pidFile.readText().trim().toInt()
+            assertTrue(probePid > 0)
+            assertTrue(probePid != Process.myPid())
+            val activityManager = targetContext.getSystemService(ActivityManager::class.java)
+            assertTrue("rollback helper process did not die at $boundary",
+                awaitCondition("rollback helper process remained alive") {
+                    activityManager.runningAppProcesses.orEmpty().none { it.pid == probePid }
+                }
+            )
+            SystemClock.sleep(1_500)
+            assertEquals(probePid, pidFile.readText().trim().toInt())
+            assertTrue(activityManager.runningAppProcesses.orEmpty().none {
+                it.processName == "${targetContext.packageName}:move_recovery_probe"
+            })
+
+            val journal = RestoreJournalStore(directory).read()
+            assertNotNull("rollback journal must survive process death at $boundary", journal)
+            assertEquals(expectedPhase, journal!!.phase)
+            val liveName = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
+            val firstMember = DatabaseFileSet.Member.entries.first()
+            val rollbackLedger = DatabaseFileMoveLedgerStore(directory, journal.rollbackMoveOperationId).read()
+            if (expectedPhase == RestoreJournalPhase.FAILED_INSTALL_STAGED) {
+                assertNotNull("rollback-to-live ledger must survive its interrupted rename", rollbackLedger)
+                assertEquals(
+                    DatabaseFileMoveLedger.Status.MOVE_INTENT,
+                    rollbackLedger!!.entries.single { it.member == firstMember }.status
+                )
+            }
+
+            DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
+                val live = File(directory, liveName + member.suffix)
+                val staged = File(directory, journal.stagedDatabaseName + member.suffix)
+                val rollback = File(directory, journal.rollbackDatabaseName + member.suffix)
+                if (expectedPhase == RestoreJournalPhase.ROLLBACK_STARTED) {
+                    assertTrue("original member must remain in rollback storage", rollback.isFile)
+                    assertArrayEquals(byteArrayOf(index.toByte(), 11, 29, 47), rollback.readBytes())
+                    assertTrue("installed failed candidate must still be live before rollback begins", live.isFile)
+                    assertArrayEquals(byteArrayOf(index.toByte(), 61, 79, 97), live.readBytes())
+                    assertFalse("failed candidate must not yet be staged", staged.exists())
+                } else {
+                    assertTrue("failed candidate must be safely staged before original rollback", staged.isFile)
+                    assertArrayEquals(byteArrayOf(index.toByte(), 61, 79, 97), staged.readBytes())
+                    if (member == firstMember) {
+                        assertTrue("first original member must already be restored to live", live.isFile)
+                        assertArrayEquals(byteArrayOf(index.toByte(), 11, 29, 47), live.readBytes())
+                        assertFalse("first original member must have left rollback storage", rollback.exists())
+                    } else {
+                        assertFalse("unmoved original member must not appear live", live.exists())
+                        assertTrue("unmoved original member must remain in rollback storage", rollback.isFile)
+                        assertArrayEquals(byteArrayOf(index.toByte(), 11, 29, 47), rollback.readBytes())
+                    }
+                }
+            }
+
+            var terminalValidationCalls = 0
+            val startup = AndroidRestoreStartupInspector(directory) { databaseName ->
+                assertEquals(liveName, databaseName)
+                terminalValidationCalls++
+            }.inspect()
+            assertEquals("startup must validate the terminal restored database once", 1, terminalValidationCalls)
+            val recoveredJournal = RestoreJournalStore(directory).read()
+            assertNotNull(recoveredJournal)
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, recoveredJournal!!.phase)
+            assertEquals(RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE, startup.journalDecision?.action)
+
+            DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
+                val live = File(directory, liveName + member.suffix)
+                val staged = File(directory, journal.stagedDatabaseName + member.suffix)
+                val rollback = File(directory, journal.rollbackDatabaseName + member.suffix)
+                assertTrue("original database member $member must be restored", live.isFile)
+                assertArrayEquals(byteArrayOf(index.toByte(), 11, 29, 47), live.readBytes())
+                assertTrue("failed candidate member $member must be preserved in staging", staged.isFile)
+                assertArrayEquals(byteArrayOf(index.toByte(), 61, 79, 97), staged.readBytes())
+                assertFalse("rollback source member $member must be moved back to live", rollback.exists())
+            }
+            assertTrue("rollback-to-live ledger must be complete after restart recovery",
+                DatabaseFileMoveLedgerStore(directory, journal.rollbackMoveOperationId).read()!!.isComplete)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private suspend fun assertProductionRestoreCoordinatorProcessDeath(
         action: String,
         boundary: String,
