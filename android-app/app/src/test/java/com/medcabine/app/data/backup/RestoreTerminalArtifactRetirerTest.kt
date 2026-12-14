@@ -150,10 +150,8 @@ class RestoreTerminalArtifactRetirerTest {
             val journal = record()
             val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
                 .apply { writeBytes(byteArrayOf(1, 2, 3)) }
-            // Simulate the state after a previous cleanup deleted the main DB files
-            // but the process stopped before removing their remaining sidecars.
-            val stagedSidecar = File(directory, journal.stagedDatabaseName + "-wal")
-                .apply { writeBytes(byteArrayOf(4, 5)) }
+            // COMMITTED retains only the previous DB as rollback. Simulate cleanup
+            // deleting its main file before the process stops with a sidecar remaining.
             val rollbackSidecar = File(directory, journal.rollbackDatabaseName + "-shm")
                 .apply { writeBytes(byteArrayOf(6, 7)) }
             val ledgerTemporary = File(
@@ -165,7 +163,6 @@ class RestoreTerminalArtifactRetirerTest {
             RestoreTerminalArtifactRetirer(directory) { syncCount++ }.retire(journal)
 
             assertTrue(live.isFile)
-            assertFalse(stagedSidecar.exists())
             assertFalse(rollbackSidecar.exists())
             assertFalse(ledgerTemporary.exists())
             assertTrue(syncCount == 1)
