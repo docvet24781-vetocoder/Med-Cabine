@@ -8,24 +8,50 @@ import androidx.compose.runtime.Composable
 
 private val LightColors = lightColorScheme(
     primary = Emerald,
-    onPrimary = androidx.compose.ui.graphics.Color.White,
+    onPrimary = AppSurface,
     primaryContainer = Mint,
     onPrimaryContainer = EmeraldDark,
     secondary = EmeraldDark,
-    background = androidx.compose.ui.graphics.Color(0xFFF6F8F6),
-    surface = androidx.compose.ui.graphics.Color.White,
+    onSecondary = AppSurface,
+    secondaryContainer = AppSurfaceVariant,
+    onSecondaryContainer = Ink,
+    tertiary = ColorTokens.ChartTeal,
+    onTertiary = AppSurface,
+    background = AppBackground,
+    onBackground = Ink,
+    surface = AppSurface,
     onSurface = Ink,
-    onSurfaceVariant = MutedInk
+    surfaceVariant = AppSurfaceVariant,
+    onSurfaceVariant = MutedInk,
+    outline = AppOutline,
+    error = AppError
 )
 
 private val DarkColors = darkColorScheme(
-    primary = androidx.compose.ui.graphics.Color(0xFF6AD6AE),
+    primary = ColorTokens.DarkPrimary,
+    onPrimary = Night,
     primaryContainer = NightSurface,
-    onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFDDF4EA),
+    onPrimaryContainer = Mint,
+    secondary = ColorTokens.DarkSecondary,
+    onSecondary = Night,
+    secondaryContainer = NightSurfaceVariant,
+    onSecondaryContainer = NightInk,
+    tertiary = ColorTokens.DarkTertiary,
+    onTertiary = Night,
     background = Night,
-    surface = NightSurface
+    onBackground = NightInk,
+    surface = NightSurface,
+    onSurface = NightInk,
+    surfaceVariant = NightSurfaceVariant,
+    onSurfaceVariant = NightMutedInk,
+    outline = NightOutline,
+    error = NightError
 )
 
+/**
+ * The only Material theme entry point used by the application.
+ * Screens should consume MaterialTheme tokens instead of defining palettes locally.
+ */
 @Composable
 fun MedCabineTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -33,6 +59,15 @@ fun MedCabineTheme(
 ) {
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
+        typography = MedCabineTypography,
+        shapes = MedCabineShapes,
         content = content
     )
+}
+
+private object ColorTokens {
+    val ChartTeal = androidx.compose.ui.graphics.Color(0xFF287A72)
+    val DarkPrimary = androidx.compose.ui.graphics.Color(0xFF6AD6AE)
+    val DarkSecondary = androidx.compose.ui.graphics.Color(0xFFB4CDBF)
+    val DarkTertiary = androidx.compose.ui.graphics.Color(0xFF83CFC4)
 }
