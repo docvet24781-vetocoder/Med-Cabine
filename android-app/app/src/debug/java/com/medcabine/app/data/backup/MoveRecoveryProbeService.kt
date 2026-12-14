@@ -9,6 +9,8 @@ import android.os.Process
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.runBlocking
 
 /**
  * Debug-only helper process. It dies after an atomic rename and before directory
@@ -42,6 +44,11 @@ class MoveRecoveryProbeService : Service() {
                     instrumentationPid
                 )
                 ACTION_RECOVER -> recover(directory, operationId, startId)
+                ACTION_RESTORE_TRANSACTION_AND_CRASH -> restoreTransactionAndCrash(
+                    directory,
+                    operationId,
+                    instrumentationPid
+                )
                 else -> stopSelf(startId)
             }
         }
@@ -106,6 +113,68 @@ class MoveRecoveryProbeService : Service() {
         }
     }
 
+    /**
+     * Runs the real restore transaction coordinator in this isolated helper process,
+     * then terminates immediately after the first original-database member rename.
+     * The durable PREPARED journal and MOVE_INTENT ledger must survive that death.
+     */
+    private fun restoreTransactionAndCrash(
+        directory: File,
+        operationId: String,
+        instrumentationPid: Int
+    ) {
+        try {
+            if (!directory.mkdirs() && !directory.isDirectory) {
+                throw IOException("Could not create restore-transaction probe directory.")
+            }
+            val probePid = Process.myPid()
+            File(directory, PID_FILE).writeText(probePid.toString())
+            if (instrumentationPid <= 0 || probePid == instrumentationPid) {
+                throw IOException("Refusing restore transaction probe in the instrumentation process.")
+            }
+
+            val liveName = ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
+            val stagedName = ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId)
+            DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
+                File(directory, liveName + member.suffix)
+                    .writeBytes(byteArrayOf(index.toByte(), 11, 29, 47))
+                File(directory, stagedName + member.suffix)
+                    .writeBytes(byteArrayOf(index.toByte(), 61, 79, 97))
+            }
+
+            val killed = AtomicBoolean(false)
+            val coordinator = RestoreTransactionCoordinator(
+                journalPersistence = RestoreJournalStore(directory),
+                fileOperationsFactory = { scopedOperationId ->
+                    ScopedDatabaseFileOperations(
+                        directory = directory,
+                        operationId = scopedOperationId,
+                        faultInjector = DatabaseFileOperationFaultInjector { checkpoint ->
+                            if (checkpoint == DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE &&
+                                killed.compareAndSet(false, true)
+                            ) {
+                                val currentPid = Process.myPid()
+                                if (currentPid == instrumentationPid) {
+                                    throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
+                                }
+                                Process.killProcess(currentPid)
+                            }
+                        }
+                    )
+                },
+                ledgerPersistenceFactory = { scopedOperationId ->
+                    DatabaseFileMoveLedgerStore(directory, scopedOperationId)
+                },
+                validateDatabase = { /* File-state probe; Room is intentionally not opened. */ }
+            )
+            runBlocking { coordinator.installStagedCandidate(operationId) }
+            File(directory, ERROR_FILE).writeText("Restore transaction crash checkpoint was not reached.")
+        } catch (failure: Exception) {
+            File(directory, ERROR_FILE).writeText(failure.stackTraceToString())
+            stopSelf()
+        }
+    }
+
     private fun recover(directory: File, operationId: String, startId: Int) {
         try {
             val store = DatabaseFileMoveLedgerStore(directory, operationId)
@@ -128,7 +197,7 @@ class MoveRecoveryProbeService : Service() {
 
     companion object {
         const val ACTION_MOVE_AND_CRASH = "com.medcabine.app.test.MOVE_AND_CRASH"
-        const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"
+        const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"\n        const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
         const val EXTRA_OPERATION_ID = "operation_id"
         const val EXTRA_CRASH_AFTER_MEMBER = "crash_after_member"
         const val EXTRA_INSTRUMENTATION_PID = "instrumentation_pid"
