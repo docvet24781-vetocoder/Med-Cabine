@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
+import java.nio.file.Files
 
 /**
  * App-private, operation-scoped storage namespace for destructive restore instrumentation.
@@ -64,8 +65,11 @@ internal class IsolatedRestoreProbeContext(
         check(file.parentFile == expectedParent && file.name == name) {
             "SQLite database path escaped the operation-scoped test namespace."
         }
-        check(!file.exists() || !file.isSymbolicLink()) {
+        check(!Files.isSymbolicLink(file.toPath())) {
             "SQLite database path must not be a symbolic link."
+        }
+        check(mode == Context.MODE_PRIVATE) {
+            "Operation-scoped SQLite probes require MODE_PRIVATE."
         }
         val database = if (errorHandler == null) {
             SQLiteDatabase.openOrCreateDatabase(file, factory)
@@ -76,9 +80,6 @@ internal class IsolatedRestoreProbeContext(
         // request world-readable or world-writable storage.
         file.setReadable(true, true)
         file.setWritable(true, true)
-        check(mode == Context.MODE_PRIVATE) {
-            "Operation-scoped SQLite probes require MODE_PRIVATE."
-        }
         return database
     }
 
