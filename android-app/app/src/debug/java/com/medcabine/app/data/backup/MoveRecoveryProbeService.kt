@@ -38,7 +38,9 @@ class MoveRecoveryProbeService : Service() {
             val isRestoreTransactionProbe = action == ACTION_RESTORE_TRANSACTION_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH ||
-                action == ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH
+                action == ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH ||
+                action == ACTION_RESTORE_TRANSACTION_AFTER_ROLLBACK_STARTED_JOURNAL_AND_CRASH ||
+                action == ACTION_RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH
             val directoryPrefix = if (isRestoreTransactionProbe) "restore-transaction-probe-" else "move-recovery-probe-"
             val directory = File(noBackupFilesDir, directoryPrefix + operationId)
             when (action) {
@@ -52,7 +54,9 @@ class MoveRecoveryProbeService : Service() {
                 ACTION_RESTORE_TRANSACTION_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH,
-                ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH -> restoreTransactionAndCrash(
+                ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH,
+                ACTION_RESTORE_TRANSACTION_AFTER_ROLLBACK_STARTED_JOURNAL_AND_CRASH,
+                ACTION_RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH -> restoreTransactionAndCrash(
                     directory,
                     operationId,
                     instrumentationPid,
@@ -64,8 +68,10 @@ class MoveRecoveryProbeService : Service() {
                     crashAfterJournalPhase = when (action) {
                         ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH -> RestoreJournalPhase.ORIGINAL_MOVED
                         ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH -> RestoreJournalPhase.RESTORE_INSTALLED
+                        ACTION_RESTORE_TRANSACTION_AFTER_ROLLBACK_STARTED_JOURNAL_AND_CRASH -> RestoreJournalPhase.ROLLBACK_STARTED
                         else -> null
-                    }
+                    },
+                    crashDuringRollbackMove = action == ACTION_RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH
                 )
                 else -> stopSelf(startId)
             }
@@ -141,7 +147,8 @@ class MoveRecoveryProbeService : Service() {
         operationId: String,
         instrumentationPid: Int,
         crashCheckpoint: DatabaseFileOperationCheckpoint?,
-        crashAfterJournalPhase: RestoreJournalPhase?
+        crashAfterJournalPhase: RestoreJournalPhase?,
+        crashDuringRollbackMove: Boolean
     ) {
         try {
             if (!directory.mkdirs() && !directory.isDirectory) {
@@ -163,9 +170,9 @@ class MoveRecoveryProbeService : Service() {
             }
 
             val killed = AtomicBoolean(false)
+            val durableStore = RestoreJournalStore(directory)
             val coordinator = RestoreTransactionCoordinator(
                 journalPersistence = run {
-                    val durableStore = RestoreJournalStore(directory)
                     if (crashAfterJournalPhase == null) {
                         durableStore
                     } else {
@@ -196,8 +203,11 @@ class MoveRecoveryProbeService : Service() {
                         directory = directory,
                         operationId = scopedOperationId,
                         faultInjector = DatabaseFileOperationFaultInjector { checkpoint ->
-                            if (crashCheckpoint != null && checkpoint == crashCheckpoint && killed.compareAndSet(false, true)
-                            ) {
+                            val rollbackMoveStarted = crashDuringRollbackMove &&
+                                durableStore.read()?.phase == RestoreJournalPhase.FAILED_INSTALL_STAGED &&
+                                checkpoint == DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE
+                            val ordinaryCheckpoint = crashCheckpoint != null && checkpoint == crashCheckpoint
+                            if ((ordinaryCheckpoint || rollbackMoveStarted) && killed.compareAndSet(false, true)) {
                                 val currentPid = Process.myPid()
                                 if (currentPid == instrumentationPid) {
                                     throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
@@ -210,7 +220,11 @@ class MoveRecoveryProbeService : Service() {
                 ledgerPersistenceFactory = { scopedOperationId ->
                     DatabaseFileMoveLedgerStore(directory, scopedOperationId)
                 },
-                validateDatabase = { /* File-state probe; Room is intentionally not opened. */ }
+                validateDatabase = {
+                    // Force the production coordinator down its rollback path. The
+                    // candidate and original are byte fixtures, not Room databases.
+                    throw IOException("Injected candidate validation failure for rollback process-death probe.")
+                }
             )
             runBlocking { coordinator.installStagedCandidate(operationId) }
             File(directory, ERROR_FILE).writeText("Restore transaction crash checkpoint was not reached.")
@@ -250,6 +264,10 @@ class MoveRecoveryProbeService : Service() {
             "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH =
             "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH"
+        const val ACTION_RESTORE_TRANSACTION_AFTER_ROLLBACK_STARTED_JOURNAL_AND_CRASH =
+            "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_ROLLBACK_STARTED_JOURNAL_AND_CRASH"
+        const val ACTION_RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH =
+            "com.medcabine.app.test.RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH"
         const val EXTRA_OPERATION_ID = "operation_id"
         const val EXTRA_CRASH_AFTER_MEMBER = "crash_after_member"
         const val EXTRA_INSTRUMENTATION_PID = "instrumentation_pid"
