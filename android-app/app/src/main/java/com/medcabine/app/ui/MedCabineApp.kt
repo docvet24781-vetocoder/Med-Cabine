@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.medcabine.app.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.medcabine.app.data.WorkspaceNamePolicy
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -133,7 +135,7 @@ fun MedCabineApp(
                 Column(modifier = Modifier.padding(start = 12.dp)) {
                     Text("Med-Cabine", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        "Gestion claire, comptes séparés",
+                        stringResource(R.string.app_tagline),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -148,9 +150,9 @@ fun MedCabineApp(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Bonjour 👋", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.greeting), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Choisissez un espace ou créez-en un nouveau.",
+                        stringResource(R.string.choose_or_create_workspace),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -174,7 +176,7 @@ fun MedCabineApp(
                     )
                 }
                 item {
-                    Text("Vos espaces", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.your_workspaces), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
                 items(workspaces, key = { it.id }) { workspace ->
                     WorkspaceRow(
@@ -186,7 +188,7 @@ fun MedCabineApp(
                 item {
                     OutlinedButton(onClick = { showCreateDialog = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Add, contentDescription = null)
-                        Text("  Créer un autre espace")
+                        Text(stringResource(R.string.create_another_workspace))
                     }
                 }
             }
@@ -228,15 +230,15 @@ private fun EmptyStartCard(onCreate: () -> Unit) {
                     )
                 }
             }
-            Text("Votre premier espace commence ici", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.first_workspace_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
-                "Créez un espace pour votre commerce, votre vie personnelle ou toute autre activité. Chaque espace gardera ses propres données.",
+                stringResource(R.string.first_workspace_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
-                Text("  Créer mon premier espace")
+                Text(stringResource(R.string.create_first_workspace))
             }
         }
     }
@@ -263,39 +265,39 @@ private fun WorkspaceOverviewCard(
             modifier = Modifier.fillMaxWidth().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("ESPACE ACTIF", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(stringResource(R.string.active_workspace), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text(workspace.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text(
-                "Enregistrez vos achats et suivez les opérations de cet espace depuis un seul endroit.",
+                stringResource(R.string.workspace_overview_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Button(onClick = onOpenPurchase, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
-                Text("  Enregistrer un achat")
+                Text(stringResource(R.string.record_purchase))
             }
             OutlinedButton(onClick = onOpenOperations, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
-                Text("  Dépenses, revenus et transferts")
+                Text(stringResource(R.string.expenses_income_transfers))
             }
             OutlinedButton(onClick = onOpenDashboard, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Analytics, contentDescription = null)
-                Text("  Tableau de bord et statistiques")
+                Text(stringResource(R.string.dashboard_and_statistics))
             }
             OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Analytics, contentDescription = null)
-                Text("  Historique des opérations")
+                Text(stringResource(R.string.operation_history))
             }
             OutlinedButton(onClick = onOpenPayments, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.AccountBalanceWallet, contentDescription = null)
-                Text("  Gérer les versements")
+                Text(stringResource(R.string.manage_payments))
             }
             OutlinedButton(onClick = onOpenCatalogue, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Storefront, contentDescription = null)
-                Text("  Ouvrir le catalogue")
+                Text(stringResource(R.string.open_catalogue))
             }
             OutlinedButton(onClick = onCreateBackup, modifier = Modifier.fillMaxWidth()) {
-                Text("  Créer une sauvegarde")
+                Text(stringResource(R.string.create_backup))
             }
             backupStatus?.let { status ->
                 Text(
@@ -307,7 +309,7 @@ private fun WorkspaceOverviewCard(
             }
             OutlinedButton(onClick = onAddAnother) {
                 Icon(Icons.Default.Add, contentDescription = null)
-                Text("  Nouvel espace")
+                Text(stringResource(R.string.new_workspace))
             }
         }
     }
@@ -337,13 +339,13 @@ private fun WorkspaceRow(workspace: WorkspaceEntity, selected: Boolean, onSelect
             Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(workspace.name, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (selected) "Espace sélectionné" else "Ouvrir cet espace",
+                    if (selected) stringResource(R.string.workspace_selected) else stringResource(R.string.open_workspace),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (selected) {
-                Text("Actif", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.active), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -354,20 +356,20 @@ private fun CreateWorkspaceDialog(onDismiss: () -> Unit, onCreate: (String) -> U
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Créer un espace") },
+        title = { Text(stringResource(R.string.create_workspace)) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { if (it.length <= WorkspaceNamePolicy.MAX_LENGTH) name = it },
-                label = { Text("Nom de l'espace") },
-                placeholder = { Text("Ex. : Commerce, Personnel…") },
+                label = { Text(stringResource(R.string.workspace_name)) },
+                placeholder = { Text(stringResource(R.string.workspace_name_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
             )
         },
         confirmButton = {
-            Button(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Créer") }
+            Button(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.create)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
