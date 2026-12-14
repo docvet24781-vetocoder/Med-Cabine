@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import com.medcabine.app.ui.scanner.ScannedProductCode
 
 @Composable
 fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
     var searchQuery by rememberSaveable(workspace.id) { mutableStateOf("") }
     var showArchived by rememberSaveable(workspace.id) { mutableStateOf(false) }
     val productsFlow = remember(workspace.id, searchQuery, showArchived) {
@@ -94,8 +97,8 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                TextButton(onClick = onBack) { Text("Retour aux espaces") }
-                Text("Catalogue", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onBack) { Text(stringResource(R.string.back_to_workspaces)) }
+                Text(stringResource(R.string.catalogue_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(workspace.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -108,10 +111,10 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = { showCreateDialog = true }, modifier = Modifier.weight(1f)) {
-                        Text("Ajouter un produit")
+                        Text(stringResource(R.string.add_product))
                     }
                     OutlinedButton(onClick = { showScanner = true }, modifier = Modifier.weight(1f)) {
-                        Text("Scanner")
+                        Text(stringResource(R.string.scan))
                     }
                 }
             }
@@ -120,11 +123,11 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     value = searchQuery,
                     onValueChange = { searchQuery = it.take(100) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Rechercher nom, code interne ou code-barres") },
+                    label = { Text(stringResource(R.string.catalogue_search_hint)) },
                     singleLine = true,
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
-                            TextButton(onClick = { searchQuery = "" }) { Text("Effacer") }
+                            TextButton(onClick = { searchQuery = "" }) { Text(stringResource(R.string.clear)) }
                         }
                     }
                 )
@@ -145,18 +148,18 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
             }
             if (products.itemCount == 0) {
                 when (val refresh = products.loadState.refresh) {
-                    is LoadState.Loading -> item { Text("Chargement du catalogue…", modifier = Modifier.padding(18.dp)) }
+                    is LoadState.Loading -> item { Text(stringResource(R.string.catalogue_loading), modifier = Modifier.padding(18.dp)) }
                     is LoadState.Error -> item {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("تعذر تحميل الكتالوج: ${refresh.error.localizedMessage ?: "خطأ غير معروف"}")
-                            Button(onClick = { products.retry() }) { Text("إعادة المحاولة") }
+                            Button(onClick = { products.retry() }) { Text(stringResource(R.string.retry)) }
                         }
                     }
                     is LoadState.NotLoading -> item {
                         Card(shape = RoundedCornerShape(18.dp)) {
                             Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(if (searchQuery.isBlank()) "Aucun produit" else "Aucun résultat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text(if (searchQuery.isBlank()) "Ajoutez un produit ou scannez son code pour commencer." else "Essayez un autre nom ou code.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (searchQuery.isBlank()) stringResource(R.string.no_products) else stringResource(R.string.no_results), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(if (searchQuery.isBlank()) stringResource(R.string.add_product_or_scan) else stringResource(R.string.try_another_search), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -171,23 +174,23 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(product.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text("Unité : ${product.unit}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (product.isArchived) Text("مؤرشف", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                    if (product.isArchived) Text(stringResource(R.string.archived), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { productToView = product }) { Text("Détails") }
+                                TextButton(onClick = { productToView = product }) { Text(stringResource(R.string.details)) }
                                 if (!product.isArchived) {
-                                    OutlinedButton(onClick = { productToEdit = product }) { Text("Modifier") }
-                                    TextButton(onClick = { productToArchive = product }) { Text("أرشفة") }
+                                    OutlinedButton(onClick = { productToEdit = product }) { Text(stringResource(R.string.edit)) }
+                                    TextButton(onClick = { productToArchive = product }) { Text(stringResource(R.string.archive)) }
                                 } else {
                                     Button(onClick = {
                                         isSaving = true
                                         viewModel.setProductArchived(workspace.id, product.id, false) { result ->
                                             isSaving = false
-                                            result.onSuccess { feedback = "تمت استعادة المنتج." }
+                                            result.onSuccess { feedback = context.getString(R.string.restore_product_success) }
                                                 .onFailure { error -> feedback = error.message ?: "تعذرت استعادة المنتج." }
                                         }
-                                    }, enabled = !isSaving) { Text("استعادة") }
+                                    }, enabled = !isSaving) { Text(stringResource(R.string.restore)) }
                                 }
                             }
                         }
@@ -198,7 +201,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                 is LoadState.Loading -> item { Text("تحميل المزيد…", modifier = Modifier.padding(18.dp)) }
                 is LoadState.Error -> item {
                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) {
-                        Button(onClick = { products.retry() }) { Text("إعادة تحميل المزيد") }
+                        Button(onClick = { products.retry() }) { Text(stringResource(R.string.retry_load_more)) }
                     }
                 }
                 is LoadState.NotLoading -> Unit
@@ -210,7 +213,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
         Dialog(onDismissRequest = { showScanner = false }) {
             Surface(shape = RoundedCornerShape(22.dp), tonalElevation = 4.dp) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Scanner un produit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.scan_product), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     OfflineBarcodeScanner(
                         onCodeDetected = { code ->
                             showScanner = false
@@ -221,7 +224,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                             showManualEntry = true
                         }
                     )
-                    TextButton(onClick = { showScanner = false }) { Text("Fermer") }
+                    TextButton(onClick = { showScanner = false }) { Text(stringResource(R.string.close)) }
                 }
             }
         }
@@ -230,12 +233,12 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
     if (showManualEntry) {
         AlertDialog(
             onDismissRequest = { showManualEntry = false },
-            title = { Text("Saisir un code") },
+            title = { Text(stringResource(R.string.enter_code)) },
             text = {
                 OutlinedTextField(
                     value = manualCode,
                     onValueChange = { if (it.length <= 2048) manualCode = it },
-                    label = { Text("Code-barres ou QR") },
+                    label = { Text(stringResource(R.string.barcode_or_qr)) },
                     singleLine = true
                 )
             },
@@ -247,7 +250,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                         manualCode = ""
                     },
                     enabled = manualCode.isNotBlank()
-                ) { Text("Rechercher") }
+                ) { Text(stringResource(R.string.search)) }
             },
             dismissButton = { TextButton(onClick = { showManualEntry = false }) { Text("Annuler") } }
         )
@@ -256,15 +259,15 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
     matchedProduct?.let { product ->
         AlertDialog(
             onDismissRequest = { matchedProduct = null },
-            title = { Text("Produit reconnu") },
+            title = { Text(stringResource(R.string.recognized_product)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(product.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("Unité : ${product.unit}")
-                    Text("Le code existe déjà dans cet espace.")
+                    Text(stringResource(R.string.code_already_exists))
                 }
             },
-            confirmButton = { Button(onClick = { matchedProduct = null }) { Text("OK") } }
+            confirmButton = { Button(onClick = { matchedProduct = null }) { Text(stringResource(R.string.ok)) } }
         )
     }
 
@@ -291,7 +294,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
     productToArchive?.let { product ->
         AlertDialog(
             onDismissRequest = { if (!isSaving) productToArchive = null },
-            title = { Text("أرشفة المنتج؟") },
+            title = { Text(stringResource(R.string.archive_product_title)) },
             text = {
                 Text("سيختفي «${product.name}» من قائمة المنتجات النشطة، لكن لن يُحذف المنتج أو سجل أسعاره أو عملياته السابقة.")
             },
@@ -310,7 +313,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                         }
                     },
                     enabled = !isSaving
-                ) { Text("أرشفة") }
+                ) { Text(stringResource(R.string.archive)) }
             },
             dismissButton = {
                 TextButton(onClick = { productToArchive = null }, enabled = !isSaving) { Text("إلغاء") }
@@ -361,7 +364,7 @@ private fun EditProductDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تعديل المنتج") },
+        title = { Text(stringResource(R.string.edit_product_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -372,14 +375,14 @@ private fun EditProductDialog(
                             validationError = null
                         }
                     },
-                    label = { Text("اسم المنتج") },
+                    label = { Text(stringResource(R.string.product_name)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 )
                 OutlinedTextField(
                     value = unit,
                     onValueChange = { if (it.length <= 30) unit = it },
-                    label = { Text("الوحدة") },
+                    label = { Text(stringResource(R.string.unit)) },
                     singleLine = true
                 )
                 validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -393,7 +396,7 @@ private fun EditProductDialog(
                     else validationError = normalized.exceptionOrNull()?.message
                 },
                 enabled = !isSaving && name.isNotBlank()
-            ) { Text(if (isSaving) "جارٍ الحفظ…" else "حفظ") }
+            ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("إلغاء") } }
     )
@@ -412,7 +415,7 @@ private fun CreateProductDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nouveau produit") },
+        title = { Text(stringResource(R.string.new_product)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -423,14 +426,14 @@ private fun CreateProductDialog(
                             validationError = null
                         }
                     },
-                    label = { Text("Nom du produit") },
+                    label = { Text(stringResource(R.string.product_name)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 )
                 OutlinedTextField(
                     value = unit,
                     onValueChange = { if (it.length <= 30) unit = it },
-                    label = { Text("Unité") },
+                    label = { Text(stringResource(R.string.unit)) },
                     singleLine = true
                 )
                 scannedCode?.let {
@@ -448,7 +451,7 @@ private fun CreateProductDialog(
                     else validationError = normalized.exceptionOrNull()?.message
                 },
                 enabled = !isSaving && name.isNotBlank()
-            ) { Text(if (isSaving) "Enregistrement…" else "Créer") }
+            ) { Text(if (isSaving) stringResource(R.string.saving) else "Créer") }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Annuler") } }
     )
