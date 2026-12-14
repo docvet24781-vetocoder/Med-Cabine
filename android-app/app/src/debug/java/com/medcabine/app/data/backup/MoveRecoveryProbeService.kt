@@ -42,9 +42,16 @@ class MoveRecoveryProbeService : Service() {
         // yet observed the return value and may recreate the started service with the
         // same MOVE_AND_CRASH intent, replaying setup over a partially moved file set.
         Handler(Looper.getMainLooper()).post {
-            val isProductionRestoreWorkflowProbe = action == ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH
+            val isProductionRestoreWorkflowProbe = action == ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH ||
+                action == ACTION_PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH
             if (isProductionRestoreWorkflowProbe) {
-                Thread({ productionRestoreWorkflowAfterCommitAndCrash(operationId, instrumentationPid) }, "restore-workflow-probe").start()
+                Thread({
+                    productionRestoreWorkflowAndCrash(
+                        operationId,
+                        instrumentationPid,
+                        crashBeforeCommit = action == ACTION_PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH
+                    )
+                }, "restore-workflow-probe").start()
                 return@post
             }
             val isRestoreTransactionProbe = action == ACTION_RESTORE_TRANSACTION_AND_CRASH ||
@@ -326,14 +333,15 @@ class MoveRecoveryProbeService : Service() {
      * Runs the real importer, Room preflight, stager, file coordinator, Room validation
      * and durable COMMITTED journal write, then dies before session publication.
      */
-    private fun productionRestoreWorkflowAfterCommitAndCrash(
+    private fun productionRestoreWorkflowAndCrash(
         operationId: String,
-        instrumentationPid: Int
+        instrumentationPid: Int,
+        crashBeforeCommit: Boolean
     ) {
         val isolated = IsolatedRestoreProbeContext(applicationContext, operationId)
         val directory = isolated.noBackupFilesDir
         val pidFile = File(directory, "production-workflow-probe.pid")
-        val committedFile = File(directory, "production-workflow-committed.txt")
+        val checkpointFile = File(directory, "production-workflow-checkpoint.txt")
         val errorFile = File(directory, "production-workflow-error.txt")
         try {
             val probePid = Process.myPid()
@@ -372,14 +380,31 @@ class MoveRecoveryProbeService : Service() {
                 },
                 installCandidate = coordinator::installStagedCandidate,
                 commitCandidate = { outcome ->
+                    val journalStore = RestoreJournalStore(isolated.databaseDirectory())
+                    if (crashBeforeCommit) {
+                        val installed = journalStore.read()
+                        if (installed?.phase != RestoreJournalPhase.RESTORE_INSTALLED ||
+                            installed.operationId != operationId
+                        ) {
+                            throw IOException("Room validation completed without a durable RESTORE_INSTALLED journal.")
+                        }
+                        checkpointFile.writeText(
+                            installed.operationId + "\n" + installed.phase.name + "\n" + probePid
+                        )
+                        if (Process.myPid() == instrumentationPid) {
+                            throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
+                        }
+                        Process.killProcess(probePid)
+                    }
+
                     coordinator.commitAfterSessionValidation(outcome)
-                    val committed = RestoreJournalStore(isolated.databaseDirectory()).read()
+                    val committed = journalStore.read()
                     if (committed?.phase != RestoreJournalPhase.COMMITTED ||
                         committed.operationId != operationId
                     ) {
                         throw IOException("Production restore journal did not durably reach COMMITTED.")
                     }
-                    committedFile.writeText(
+                    checkpointFile.writeText(
                         committed.operationId + "\n" + committed.phase.name + "\n" + probePid
                     )
                     if (Process.myPid() == instrumentationPid) {
@@ -424,6 +449,8 @@ class MoveRecoveryProbeService : Service() {
             "com.medcabine.app.test.ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH"
         const val ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH =
             "com.medcabine.app.test.PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH"
+        const val ACTION_PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH =
+            "com.medcabine.app.test.PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH =
             "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH"
