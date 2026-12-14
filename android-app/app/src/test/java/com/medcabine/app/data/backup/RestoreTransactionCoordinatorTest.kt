@@ -1,0 +1,180 @@
+package com.medcabine.app.data.backup
+
+import com.medcabine.app.data.local.DatabaseReplacementOutcome
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RestoreTransactionCoordinatorTest {
+    private class MemoryJournal : RestoreJournalPersistence {
+        var value: RestoreJournalRecord? = null
+        override fun read(): RestoreJournalRecord? = value
+        override fun write(record: RestoreJournalRecord) {
+            value = record
+        }
+    }
+
+    private class MemoryLedger : DatabaseFileMoveLedgerPersistence {
+        var value: DatabaseFileMoveLedger? = null
+        override fun read(): DatabaseFileMoveLedger? = value
+        override fun write(ledger: DatabaseFileMoveLedger) {
+            value = ledger
+        }
+    }
+
+    private data class Fixture(
+        val directory: File,
+        val journal: MemoryJournal,
+        val ledgers: Map<String, MemoryLedger>
+    ) {
+        fun coordinator(validate: suspend (String) -> Unit = {}) = RestoreTransactionCoordinator(
+            journalPersistence = journal,
+            fileOperationsFactory = { operationId ->
+                ScopedDatabaseFileOperations(directory, operationId, directorySync = {})
+            },
+            ledgerPersistenceFactory = { operationId ->
+                ledgers.getValue(operationId)
+            },
+            validateDatabase = validate,
+            clock = { 1_800_000_000_000L }
+        )
+
+        fun write(name: String, bytes: ByteArray) {
+            File(directory, name).writeBytes(bytes)
+        }
+
+        fun read(name: String): ByteArray = File(directory, name).readBytes()
+        fun exists(name: String): Boolean = File(directory, name).isFile
+        fun cleanup() {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun fixture(): Fixture {
+        val directory = Files.createTempDirectory("med-cabine-restore-coordinator-").toFile()
+        val operationId = OPERATION_ID
+        val journal = MemoryJournal()
+        val record = RestoreJournalRecord(
+            operationId = operationId,
+            phase = RestoreJournalPhase.PREPARED,
+            createdAtEpochMillis = 1_800_000_000_000L,
+            stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId),
+            rollbackDatabaseName = "med-cabine-rollback-$operationId.db"
+        )
+        val ledgers = listOf(
+            record.originalMoveOperationId,
+            record.installMoveOperationId,
+            record.failedInstallMoveOperationId,
+            record.rollbackMoveOperationId
+        ).associateWith { MemoryLedger() }
+        return Fixture(directory, journal, ledgers)
+    }
+
+    @Test
+    fun installsCandidateAndCommitsOnlyAfterSessionValidationHook() = runBlocking {
+        val f = fixture()
+        try {
+            val record = RestoreJournalRecord(
+                operationId = OPERATION_ID,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = 1_800_000_000_000L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(OPERATION_ID),
+                rollbackDatabaseName = "med-cabine-rollback-$OPERATION_ID.db"
+            )
+            f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, byteArrayOf(1, 2, 3))
+            f.write(record.stagedDatabaseName, byteArrayOf(7, 8, 9))
+            val coordinator = f.coordinator()
+
+            val outcome = coordinator.installStagedCandidate(OPERATION_ID)
+
+            assertEquals(DatabaseReplacementOutcome.Installed, outcome)
+            assertEquals(RestoreJournalPhase.RESTORE_INSTALLED, f.journal.value?.phase)
+            assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(byteArrayOf(7, 8, 9)))
+            assertTrue(f.read(record.rollbackDatabaseName).contentEquals(byteArrayOf(1, 2, 3)))
+
+            coordinator.commitAfterSessionValidation(outcome)
+
+            assertEquals(RestoreJournalPhase.COMMITTED, f.journal.value?.phase)
+            assertTrue(f.exists(record.rollbackDatabaseName))
+        } finally {
+            f.cleanup()
+        }
+    }
+
+    @Test
+    fun candidateValidationFailureStagesFailedCandidateAndRestoresOriginal() = runBlocking {
+        val f = fixture()
+        try {
+            val record = RestoreJournalRecord(
+                operationId = OPERATION_ID,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = 1_800_000_000_000L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(OPERATION_ID),
+                rollbackDatabaseName = "med-cabine-rollback-$OPERATION_ID.db"
+            )
+            val original = byteArrayOf(1, 3, 5, 7)
+            val candidate = byteArrayOf(2, 4, 6, 8)
+            f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, original)
+            f.write(record.stagedDatabaseName, candidate)
+            var validations = 0
+            val coordinator = f.coordinator {
+                validations++
+                if (validations == 1) throw IOException("Injected candidate validation failure.")
+            }
+
+            val outcome = coordinator.installStagedCandidate(OPERATION_ID)
+
+            assertTrue(outcome is DatabaseReplacementOutcome.RolledBack)
+            assertEquals(2, validations)
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
+            assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
+            assertTrue(f.read(record.stagedDatabaseName).contentEquals(candidate))
+            assertFalse(f.exists(record.rollbackDatabaseName))
+
+            coordinator.commitAfterSessionValidation(outcome)
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
+        } finally {
+            f.cleanup()
+        }
+    }
+
+    @Test
+    fun refusesToStartWhenJournalAlreadyExistsWithoutChangingAnyDatabaseFile() {
+        val f = fixture()
+        try {
+            val record = RestoreJournalRecord(
+                operationId = OPERATION_ID,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = 1_800_000_000_000L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(OPERATION_ID),
+                rollbackDatabaseName = "med-cabine-rollback-$OPERATION_ID.db"
+            )
+            f.journal.value = record
+            val original = byteArrayOf(9, 8, 7)
+            f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, original)
+            f.write(record.stagedDatabaseName, byteArrayOf(6, 5, 4))
+
+            try {
+                runBlocking { f.coordinator().installStagedCandidate(OPERATION_ID) }
+                throw AssertionError("Expected an existing journal to block a new restore.")
+            } catch (_: IOException) {
+                // Expected fail-closed behavior.
+            }
+
+            assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
+            assertTrue(f.read(record.stagedDatabaseName).contentEquals(byteArrayOf(6, 5, 4)))
+            assertEquals(record, f.journal.value)
+        } finally {
+            f.cleanup()
+        }
+    }
+
+    companion object {
+        private const val OPERATION_ID = "123e4567-e89b-42d3-a456-426614174000"
+    }
+}
