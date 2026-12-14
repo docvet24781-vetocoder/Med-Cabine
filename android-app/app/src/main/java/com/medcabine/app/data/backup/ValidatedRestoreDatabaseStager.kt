@@ -4,6 +4,7 @@ import android.content.Context
 import android.system.Os
 import android.system.OsConstants
 import androidx.room.useReaderConnection
+import androidx.room.useWriterConnection
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -207,8 +208,35 @@ class ValidatedRestoreDatabaseStager internal constructor(
                     }
                 }
             }
+            // Opening the candidate through Room can create WAL/SHM files even when
+            // validation is read-only. Checkpoint while the connection is alive, then
+            // close Room and remove only its now-closed sidecars before the final audit.
+            database.useWriterConnection { writer ->
+                writer.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { statement ->
+                    check(statement.step()) {
+                        "Staged restore WAL checkpoint returned no result."
+                    }
+                    check(statement.getLong(0) == 0L) {
+                        "Staged restore WAL checkpoint remained busy."
+                    }
+                }
+            }
         } finally {
             database.close()
+        }
+        removeClosedStagerSidecars(appContext.getDatabasePath(databaseName))
+    }
+
+    private fun removeClosedStagerSidecars(databaseFile: File) {
+        for (suffix in listOf("-wal", "-shm", "-journal", ".lck")) {
+            val sidecar = File(databaseFile.absolutePath + suffix)
+            if (!sidecar.exists()) continue
+            if (!sidecar.isFile || Files.isSymbolicLink(sidecar.toPath())) {
+                throw IOException("Staged restore sidecar is not a regular file: ${sidecar.name}")
+            }
+            if (!sidecar.delete()) {
+                throw IOException("Could not remove closed staged restore sidecar: ${sidecar.name}")
+            }
         }
     }
 
