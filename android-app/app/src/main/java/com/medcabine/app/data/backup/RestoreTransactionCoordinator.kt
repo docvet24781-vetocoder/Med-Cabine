@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.room.useReaderConnection
 import com.medcabine.app.data.local.DatabaseReplacementOutcome
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -46,8 +48,25 @@ internal class RestoreTransactionCoordinator(
                     // controller is allowed to open and publish its production Room graph.
                     validateDatabase(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
                     DatabaseReplacementOutcome.Installed
+                } catch (cancelled: CancellationException) {
+                    // Cancellation must never interrupt the durable rollback once a restore
+                    // transaction has started. Finish and independently validate the original
+                    // database in a non-cancellable IO section, then preserve cancellation.
+                    try {
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            rollbackAfterFailure(operationId)
+                            validateDatabase(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
+                        }
+                    } catch (rollbackFailure: Exception) {
+                        cancelled.addSuppressed(rollbackFailure)
+                        throw IOException(
+                            "Restore was cancelled and the original database could not be proven safely restored. Startup must remain blocked.",
+                            cancelled
+                        )
+                    }
+                    throw cancelled
                 } catch (failure: Exception) {
-                    val rolledBack = try {
+                    try {
                         rollbackAfterFailure(operationId)
                     } catch (rollbackFailure: Exception) {
                         failure.addSuppressed(rollbackFailure)
