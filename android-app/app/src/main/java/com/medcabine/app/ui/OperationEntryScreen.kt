@@ -50,7 +50,7 @@ fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceE
 
     Scaffold(topBar = {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-            TextButton(onClick = onBack, enabled = !saving) { Text("← Retour") }
+            TextButton(onClick = onBack, enabled = !saving) { Text("Retour") }
             Text("Nouvelle opération", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(workspace.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
