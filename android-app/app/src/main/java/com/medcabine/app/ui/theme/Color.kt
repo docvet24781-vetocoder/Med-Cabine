@@ -21,3 +21,11 @@ val NightOutline = Color(0xFF40544A)
 val NightInk = Color(0xFFE4EEE8)
 val NightMutedInk = Color(0xFFB0C0B7)
 val NightError = Color(0xFFFFB4AB)
+
+// Semantic accents used by the Material color schemes.
+internal object MedCabinePalette {
+    val chartTeal = Color(0xFF287A72)
+    val darkPrimary = Color(0xFF6AD6AE)
+    val darkSecondary = Color(0xFFB4CDBF)
+    val darkTertiary = Color(0xFF83CFC4)
+}

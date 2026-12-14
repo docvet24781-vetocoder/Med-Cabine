@@ -15,7 +15,7 @@ private val LightColors = lightColorScheme(
     onSecondary = AppSurface,
     secondaryContainer = AppSurfaceVariant,
     onSecondaryContainer = Ink,
-    tertiary = ColorTokens.ChartTeal,
+    tertiary = MedCabinePalette.chartTeal,
     onTertiary = AppSurface,
     background = AppBackground,
     onBackground = Ink,
@@ -24,19 +24,20 @@ private val LightColors = lightColorScheme(
     surfaceVariant = AppSurfaceVariant,
     onSurfaceVariant = MutedInk,
     outline = AppOutline,
+    outlineVariant = AppOutline,
     error = AppError
 )
 
 private val DarkColors = darkColorScheme(
-    primary = ColorTokens.DarkPrimary,
+    primary = MedCabinePalette.darkPrimary,
     onPrimary = Night,
     primaryContainer = NightSurface,
     onPrimaryContainer = Mint,
-    secondary = ColorTokens.DarkSecondary,
+    secondary = MedCabinePalette.darkSecondary,
     onSecondary = Night,
     secondaryContainer = NightSurfaceVariant,
     onSecondaryContainer = NightInk,
-    tertiary = ColorTokens.DarkTertiary,
+    tertiary = MedCabinePalette.darkTertiary,
     onTertiary = Night,
     background = Night,
     onBackground = NightInk,
@@ -45,6 +46,7 @@ private val DarkColors = darkColorScheme(
     surfaceVariant = NightSurfaceVariant,
     onSurfaceVariant = NightMutedInk,
     outline = NightOutline,
+    outlineVariant = NightOutline,
     error = NightError
 )
 
@@ -63,11 +65,4 @@ fun MedCabineTheme(
         shapes = MedCabineShapes,
         content = content
     )
-}
-
-private object ColorTokens {
-    val ChartTeal = androidx.compose.ui.graphics.Color(0xFF287A72)
-    val DarkPrimary = androidx.compose.ui.graphics.Color(0xFF6AD6AE)
-    val DarkSecondary = androidx.compose.ui.graphics.Color(0xFFB4CDBF)
-    val DarkTertiary = androidx.compose.ui.graphics.Color(0xFF83CFC4)
 }

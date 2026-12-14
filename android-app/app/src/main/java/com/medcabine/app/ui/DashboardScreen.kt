@@ -34,6 +34,7 @@ import com.medcabine.app.data.DashboardMonth
 import com.medcabine.app.data.DashboardSnapshot
 import com.medcabine.app.data.MoneyAmount
 import com.medcabine.app.data.local.WorkspaceEntity
+import com.medcabine.app.ui.theme.MedCabineControlSize
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -168,7 +169,7 @@ private fun FinancialBarChart(months: List<DashboardMonth>) {
         MaterialTheme.colorScheme.error,
         MaterialTheme.colorScheme.secondary
     )
-    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(MedCabineControlSize.chartHeight)) {
         val values = months.flatMap { listOf(it.incomeAmountMinor, it.purchaseAmountMinor, it.expenseAmountMinor, it.paymentAmountMinor) }
         val maximum = (values.maxOrNull() ?: 0L).coerceAtLeast(1L).toDouble()
         val groupWidth = size.width / months.size
@@ -190,7 +191,7 @@ private fun FinancialBarChart(months: List<DashboardMonth>) {
             }
         }
         drawLine(
-            color = Color.LightGray,
+            color = MaterialTheme.colorScheme.outlineVariant,
             start = Offset(0f, baseline),
             end = Offset(size.width, baseline),
             strokeWidth = 1.dp.toPx()
