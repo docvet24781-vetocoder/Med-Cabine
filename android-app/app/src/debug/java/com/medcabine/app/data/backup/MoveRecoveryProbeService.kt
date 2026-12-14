@@ -462,7 +462,7 @@ class MoveRecoveryProbeService : Service() {
                                     throw IOException("Room validation completed without a durable RESTORE_INSTALLED journal.")
                                 }
                                 checkpointFile.writeText(
-                                    installed.operationId + "\\n" + installed.phase.name + "\\n" + probePid
+                                    installed.operationId + "\n" + installed.phase.name + "\n" + probePid
                                 )
                                 if (Process.myPid() == instrumentationPid) {
                                     throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
@@ -481,7 +481,7 @@ class MoveRecoveryProbeService : Service() {
                                 throw IOException("Production restore journal did not durably reach COMMITTED.")
                             }
                             checkpointFile.writeText(
-                                committed.operationId + "\\n" + committed.phase.name + "\\n" + probePid
+                                committed.operationId + "\n" + committed.phase.name + "\n" + probePid
                             )
                             if (Process.myPid() == instrumentationPid) {
                                 throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
