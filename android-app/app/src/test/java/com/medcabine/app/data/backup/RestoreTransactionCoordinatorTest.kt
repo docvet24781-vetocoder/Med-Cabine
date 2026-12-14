@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -272,6 +273,48 @@ class RestoreTransactionCoordinatorTest {
 
             coordinator.commitAfterSessionValidation(outcome)
             assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
+        } finally {
+            f.cleanup()
+        }
+    }
+
+    @Test
+    fun cancellationDuringCandidateValidationCompletesAndValidatesRollbackBeforeRethrowing() = runBlocking {
+        val f = fixture()
+        try {
+            val record = RestoreJournalRecord(
+                operationId = OPERATION_ID,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = 1_800_000_000_000L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(OPERATION_ID),
+                rollbackDatabaseName = "med-cabine-rollback-$OPERATION_ID.db"
+            )
+            val original = byteArrayOf(51, 52, 53, 54)
+            val candidate = byteArrayOf(61, 62, 63, 64)
+            f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, original)
+            f.write(record.stagedDatabaseName, candidate)
+            var validations = 0
+            val coordinator = f.coordinator(validate = {
+                validations++
+                if (validations == 1) {
+                    throw CancellationException("Injected cancellation during candidate validation.")
+                }
+            })
+
+            var cancellationRethrown = false
+            try {
+                coordinator.installStagedCandidate(OPERATION_ID)
+            } catch (cancelled: CancellationException) {
+                cancellationRethrown = true
+                assertEquals("Injected cancellation during candidate validation.", cancelled.message)
+            }
+
+            assertTrue("Coroutine cancellation must be rethrown after rollback.", cancellationRethrown)
+            assertEquals("Candidate and restored-original validation must both run.", 2, validations)
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
+            assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
+            assertTrue(f.read(record.stagedDatabaseName).contentEquals(candidate))
+            assertFalse(f.exists(record.rollbackDatabaseName))
         } finally {
             f.cleanup()
         }
