@@ -433,6 +433,7 @@ jobs:
           database_file_move_ledger_store_cases = []
           database_file_move_process_recovery_cases = []
           room_session_process_death_cases = []
+          production_restore_workflow_process_death_cases = []
           database_session_controller_cases = []
           android_restore_startup_inspector_cases = []
           for report in reports:
@@ -489,6 +490,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("RoomSessionProcessDeathTest")
                   )
+                  production_restore_workflow_process_death_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("ProductionRestoreWorkflowProcessDeathTest")
+                  )
                   database_session_controller_cases.extend(
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseSessionControllerTest")
@@ -522,10 +527,27 @@ jobs:
           print("Database file move ledger store cases:", len(database_file_move_ledger_store_cases))
           print("Database file move process recovery cases:", len(database_file_move_process_recovery_cases))
           print("Room session process-death cases:", len(room_session_process_death_cases))
+          print("Production restore workflow process-death cases:", len(production_restore_workflow_process_death_cases))
           print("Database session controller cases:", len(database_session_controller_cases))
           for report in reports:
               print("Report:", report)
 
+          expected_production_restore_process_death_cases = {
+              "processDeathAfterDurableCommittedJournalBeforeSessionPublicationRecoversValidatedLiveDatabase",
+          }
+          actual_production_restore_process_death_cases = {
+              case.attrib.get("name") for case in production_restore_workflow_process_death_cases
+          }
+          if actual_production_restore_process_death_cases != expected_production_restore_process_death_cases:
+              print(f"::error::Production restore workflow process-death discovery mismatch: expected {sorted(expected_production_restore_process_death_cases)}, found {sorted(actual_production_restore_process_death_cases)}.")
+              sys.exit(1)
+          production_restore_process_death_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in production_restore_workflow_process_death_cases
+          )
+          if production_restore_process_death_failures:
+              print(f"::error::Production restore workflow process-death test contains {production_restore_process_death_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
           if totals["tests"] < 60:
               print(f"::error::Android instrumentation report is empty or incomplete: expected at least 58 tests, found {totals['tests']}.")
               sys.exit(1)
