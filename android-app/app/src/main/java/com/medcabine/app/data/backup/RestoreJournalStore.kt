@@ -49,7 +49,8 @@ interface RestoreJournalPersistence {
 
 class RestoreJournalStore internal constructor(
     directory: File,
-    private val faultInjector: RestoreJournalFaultInjector = RestoreJournalFaultInjector.NONE
+    private val faultInjector: RestoreJournalFaultInjector = RestoreJournalFaultInjector.NONE,
+    private val directorySyncAction: (() -> Unit)? = null
 ) : RestoreJournalPersistence {
     private val directory = directory.absoluteFile
     private val journalFile = File(this.directory, JOURNAL_FILE_NAME)
@@ -178,6 +179,10 @@ class RestoreJournalStore internal constructor(
     }
 
     private fun syncDirectory() {
+        if (directorySyncAction != null) {
+            directorySyncAction.invoke()
+            return
+        }
         val descriptor = Os.open(
             directory.canonicalPath,
             OsConstants.O_RDONLY,
