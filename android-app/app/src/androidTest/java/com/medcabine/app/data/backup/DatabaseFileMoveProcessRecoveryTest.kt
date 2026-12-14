@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -171,6 +172,82 @@ class DatabaseFileMoveProcessRecoveryTest {
             } finally {
                 directory.deleteRecursively()
             }
+        }
+    }
+
+    @Test
+    fun productionRestoreCoordinatorProcessDeathAfterFirstAtomicRenameBlocksStartupAndPreservesCandidates(): Unit = runBlocking {
+        val operationId = UUID.randomUUID().toString()
+        val directory = File(
+            targetContext.noBackupFilesDir,
+            "restore-transaction-probe-$operationId"
+        )
+        val intent = Intent(targetContext, MoveRecoveryProbeService::class.java)
+            .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
+            .putExtra(MoveRecoveryProbeService.EXTRA_INSTRUMENTATION_PID, Process.myPid())
+
+        try {
+            targetContext.startService(
+                Intent(intent).setAction(MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AND_CRASH)
+            )
+            val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
+            awaitCondition("restore transaction probe did not publish its PID") { pidFile.isFile }
+            val probePid = pidFile.readText().trim().toInt()
+            assertTrue(probePid > 0)
+            assertTrue(probePid != Process.myPid())
+            val activityManager = targetContext.getSystemService(ActivityManager::class.java)
+            assertTrue("restore coordinator helper process did not die at the injected rename boundary",
+                awaitCondition("restore coordinator helper process remained alive") {
+                    activityManager.runningAppProcesses.orEmpty().none { it.pid == probePid }
+                }
+            )
+            SystemClock.sleep(1_500)
+            assertEquals(probePid, pidFile.readText().trim().toInt())
+            assertTrue(activityManager.runningAppProcesses.orEmpty().none {
+                it.processName == "${targetContext.packageName}:move_recovery_probe"
+            })
+
+            val journal = RestoreJournalStore(directory).read()
+            assertNotNull("PREPARED journal must survive helper-process death", journal)
+            assertEquals(RestoreJournalPhase.PREPARED, journal!!.phase)
+            val originalLedger = DatabaseFileMoveLedgerStore(directory, journal.originalMoveOperationId).read()
+            assertNotNull("original-to-rollback MOVE_INTENT ledger must survive process death", originalLedger)
+            val interruptedMember = DatabaseFileSet.Member.entries.first()
+            assertEquals(
+                DatabaseFileMoveLedger.Status.MOVE_INTENT,
+                originalLedger!!.entries.single { it.member == interruptedMember }.status
+            )
+
+            val liveMain = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + interruptedMember.suffix)
+            val rollbackMain = File(directory, journal.rollbackDatabaseName + interruptedMember.suffix)
+            assertFalse("renamed original member must no longer exist at the live path", liveMain.exists())
+            assertTrue("renamed original member must remain in rollback storage", rollbackMain.isFile)
+            assertArrayEquals(byteArrayOf(0, 11, 29, 47), rollbackMain.readBytes())
+
+            val stagedName = journal.stagedDatabaseName
+            DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
+                val staged = File(directory, stagedName + member.suffix)
+                assertTrue("staged candidate member $member must be preserved", staged.isFile)
+                assertArrayEquals(byteArrayOf(index.toByte(), 61, 79, 97), staged.readBytes())
+                if (member != interruptedMember) {
+                    val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + member.suffix)
+                    assertTrue("unmoved original member $member must remain live", live.isFile)
+                    assertArrayEquals(byteArrayOf(index.toByte(), 11, 29, 47), live.readBytes())
+                }
+            }
+
+            var roomValidationCalls = 0
+            val startup = AndroidRestoreStartupInspector(directory) { roomValidationCalls++ }.inspect()
+            assertEquals(
+                UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW,
+                startup.route
+            )
+            assertEquals(0, roomValidationCalls)
+            assertEquals(RestoreJournalPhase.PREPARED, RestoreJournalStore(directory).read()?.phase)
+            assertTrue("startup must preserve the rollback main file", rollbackMain.isFile)
+            assertTrue("startup must preserve the staged candidate", File(directory, stagedName + interruptedMember.suffix).isFile)
+        } finally {
+            directory.deleteRecursively()
         }
     }
 
