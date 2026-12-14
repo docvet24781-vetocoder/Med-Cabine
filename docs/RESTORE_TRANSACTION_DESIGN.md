@@ -1,7 +1,28 @@
+## 2026-12-14 implementation and validation update
+
+This addendum supersedes the earlier statements in sections 2–3 that described the production orchestration as missing. The production path is now connected internally through the application-scoped `RestoreWorkflow` and is covered by `RestoreWorkflowProductionIntegrationTest`; it is still not exposed through a user-facing restore screen.
+
+- Production flow now performs SAF document import, archive validation, Room migration/integrity preflight, operation-scoped durable staging, application-level restore serialization, presentation pause and database-lease quiescence, Room close, journaled file replacement, independent candidate validation, production Room reopen, and durable journal commit in the controller's `beforePublish` hook.
+- The integration test exercises the production factory with a controlled read-only document boundary and performs two consecutive restores through Room. It verifies session-generation increments, workspace preservation, SQLite integrity, input-stream closure, unchanged source bytes, import-temp cleanup, and a retained `COMMITTED` journal.
+- The second-restore candidate/terminal-cleanup interaction was corrected: the retirer receives the next canonical operation UUID and preserves only that operation's exact staged database while rejecting unrelated staged candidates and sidecars.
+- Latest Android quality run [#49278175903](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49278175903), commit `13af6bf3ca98eb245994214308bd626650325f1c`: API 26 and API 35 both passed. Both downloaded XML artifact sets were inspected: each contains **199 JVM tests + 132 instrumentation tests = 331 tests**, with **zero failures, zero errors and zero skipped tests**.
+- Workbook quality workflow [#49278176024](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49278176024) also passed.
+
+### Remaining release gates (not yet proven)
+
+1. Full restore-transaction process-death matrix across journal transitions, every move-ledger persistence/rename/fsync boundary, candidate Room validation, rollback, and controller pre-publication commit. The existing separate-process test proves the generic five-member move executor's recovery, not the complete production restore state machine.
+2. Restart inspection/recovery idempotence for all supported states, including safe preservation of orphan staged candidates created before a journal exists.
+3. Real-device acceptance on physical Android hardware; emulator API 26/API 35 results do not replace it.
+4. User-facing restore UI remains disabled until the above gates pass and are reviewed.
+
+PR #1 remains Draft/open/unmerged. All changes remain on `feature/android-app-foundation`; `main` is untouched.
+
+---
+
 # Restore transaction design and release gates
 
-Status: restore transaction and startup-recovery foundations are implemented and CI-verified; live database replacement is NOT enabled and no restore UI is exposed.
-Reviewed against branch commit `65cd5e1300c867f8c0c13ec33b9e769c1ddfd41a` (2026-12-14).
+Status (2026-12-14): production restore orchestration and two-consecutive-restore integration are implemented and CI-verified on API 26/API 35. No user-facing restore UI is exposed. Full transaction-level process-death matrix and real-device acceptance remain release gates.
+Reviewed against branch commit `13af6bf3ca98eb245994214308bd626650325f1c` (2026-12-14).
 
 ## 1. Verified components
 
