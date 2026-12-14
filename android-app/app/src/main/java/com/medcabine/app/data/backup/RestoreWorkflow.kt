@@ -92,6 +92,27 @@ class RestoreWorkflow internal constructor(
             context: Context,
             application: MedCabineApplication,
             documentStore: BackupInputDocumentStore
+        ): RestoreWorkflow = from(context, documentStore) { replaceFiles, beforePublish ->
+            application.replaceDatabaseSession(
+                replaceFiles = replaceFiles,
+                beforePublish = { result -> beforePublish(result.outcome) }
+            ).outcome
+        }
+
+        /**
+         * Builds the production importer, validator, stager and transaction coordinator.
+         * The replace-session boundary is injectable only so isolated process-death tests
+         * can use a disposable Room directory; the coordinator's durable commit callback
+         * remains the same production implementation.
+         */
+        internal fun from(
+            context: Context,
+            documentStore: BackupInputDocumentStore,
+            replaceSession: suspend (
+                suspend () -> DatabaseReplacementOutcome,
+                suspend (DatabaseReplacementOutcome) -> Unit
+            ) -> DatabaseReplacementOutcome,
+            operationIdFactory: () -> String = { UUID.randomUUID().toString() }
         ): RestoreWorkflow {
             val appContext = context.applicationContext
             val importer = SafBackupImporter(
@@ -107,14 +128,10 @@ class RestoreWorkflow internal constructor(
                 importBackup = importer::importFromDocument,
                 validateBackup = validator::validate,
                 stageDatabase = stager::stage,
-                replaceSession = { replaceFiles, beforePublish ->
-                    application.replaceDatabaseSession(
-                        replaceFiles = replaceFiles,
-                        beforePublish = { result -> beforePublish(result.outcome) }
-                    ).outcome
-                },
+                replaceSession = replaceSession,
                 installCandidate = coordinator::installStagedCandidate,
-                commitCandidate = coordinator::commitAfterSessionValidation
+                commitCandidate = coordinator::commitAfterSessionValidation,
+                operationIdFactory = operationIdFactory
             )
         }
     }
