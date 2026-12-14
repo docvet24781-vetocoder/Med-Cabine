@@ -10,6 +10,7 @@ import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import com.medcabine.app.data.readString
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,8 +76,10 @@ class RoomSessionProcessDeathTest {
             // production Room factory and verifies the persisted SQLite database.
             val reopened = MedCabineDatabaseFactory.create(context, databaseName)
             try {
-                assertEquals("ok", reopened.readString("PRAGMA integrity_check"))
-                assertEquals(0, reopened.workspaceDao().countActive())
+                runBlocking {
+                    assertEquals("ok", reopened.readString("PRAGMA integrity_check"))
+                    assertEquals(0, reopened.workspaceDao().countActive())
+                }
             } finally {
                 reopened.close()
             }
