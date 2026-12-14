@@ -29,17 +29,14 @@ internal class RestoreTerminalArtifactRetirer(
             throw IOException("Restore artifact directory is missing or unsafe.")
         }
 
-        val expectedLedgers = setOf(
+        val ledgerIds = setOf(
             record.originalMoveOperationId,
             record.installMoveOperationId,
             record.failedInstallMoveOperationId,
             record.rollbackMoveOperationId
-        ).flatMap { id ->
-            listOf(
-                DatabaseFileMoveLedgerStore.fileName(id),
-                DatabaseFileMoveLedgerStore.temporaryFileName(id)
-            )
-        }.toSet()
+        )
+        val expectedLedgers = ledgerIds.map(DatabaseFileMoveLedgerStore::fileName).toSet()
+        val expectedLedgerTemporaries = ledgerIds.map(DatabaseFileMoveLedgerStore::temporaryFileName).toSet()
 
         if (File(root, RestoreJournalStore.TEMPORARY_FILE_NAME).exists()) {
             throw IOException("An incomplete restore journal prevents terminal artifact retirement.")
@@ -54,6 +51,9 @@ internal class RestoreTerminalArtifactRetirer(
             }
             if (file.name.startsWith(LEDGER_PREFIX) && file.name !in expectedLedgers) {
                 throw IOException("An unrelated or incomplete move ledger prevents retirement.")
+            }
+            if (file.name in expectedLedgerTemporaries) {
+                throw IOException("An incomplete terminal move-ledger write prevents retirement.")
             }
         }
 
