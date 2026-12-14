@@ -1,5 +1,7 @@
 package com.medcabine.app.ui
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -81,8 +83,8 @@ fun OperationHistoryScreen(
     Scaffold(
         topBar = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
-                TextButton(onClick = onBack) { Text("Retour") }
-                Text("Historique des opérations", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+                Text(stringResource(R.string.operation_history_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(workspace.name + " · " + workspace.currencyCode, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -97,53 +99,53 @@ fun OperationHistoryScreen(
                     value = search,
                     onValueChange = { search = it.take(100); offset = 0 },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Rechercher dans la note, le fournisseur ou l'espace") },
+                    label = { Text(stringResource(R.string.history_search_hint)) },
                     singleLine = true
                 )
             }
             item {
-                Text("Type", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.type), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = selectedType == null, onClick = { selectedType = null; offset = 0 }, label = { Text("Tout") })
-                    FilterChip(selected = selectedType == OperationType.PURCHASE, onClick = { selectedType = OperationType.PURCHASE; offset = 0 }, label = { Text("Achats") })
+                    FilterChip(selected = selectedType == null, onClick = { selectedType = null; offset = 0 }, label = { Text(stringResource(R.string.all_types)) })
+                    FilterChip(selected = selectedType == OperationType.PURCHASE, onClick = { selectedType = OperationType.PURCHASE; offset = 0 }, label = { Text(stringResource(R.string.purchases)) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = selectedType == OperationType.EXPENSE, onClick = { selectedType = OperationType.EXPENSE; offset = 0 }, label = { Text("Dépenses") })
-                    FilterChip(selected = selectedType == OperationType.INCOME, onClick = { selectedType = OperationType.INCOME; offset = 0 }, label = { Text("Revenus") })
+                    FilterChip(selected = selectedType == OperationType.EXPENSE, onClick = { selectedType = OperationType.EXPENSE; offset = 0 }, label = { Text(stringResource(R.string.expenses)) })
+                    FilterChip(selected = selectedType == OperationType.INCOME, onClick = { selectedType = OperationType.INCOME; offset = 0 }, label = { Text(stringResource(R.string.income)) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = selectedType == OperationType.PAYMENT, onClick = { selectedType = OperationType.PAYMENT; offset = 0 }, label = { Text("Versements") })
-                    FilterChip(selected = selectedType == OperationType.TRANSFER, onClick = { selectedType = OperationType.TRANSFER; offset = 0 }, label = { Text("Transferts") })
+                    FilterChip(selected = selectedType == OperationType.PAYMENT, onClick = { selectedType = OperationType.PAYMENT; offset = 0 }, label = { Text(stringResource(R.string.payments_label)) })
+                    FilterChip(selected = selectedType == OperationType.TRANSFER, onClick = { selectedType = OperationType.TRANSFER; offset = 0 }, label = { Text(stringResource(R.string.transfers)) })
                 }
             }
             item {
-                Text("Période", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.period), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { datePickerFor = "from" }) { Text(fromDate?.let { "Du " + historyDate(it) } ?: "Date début") }
-                    OutlinedButton(onClick = { datePickerFor = "to" }) { Text(toDate?.let { "Au " + historyDate(it) } ?: "Date fin") }
-                    TextButton(onClick = { fromDate = null; toDate = null; offset = 0 }) { Text("Effacer") }
+                    OutlinedButton(onClick = { datePickerFor = "from" }) { Text(fromDate?.let { stringResource(R.string.date_from, historyDate(it)) } ?: stringResource(R.string.start_date)) }
+                    OutlinedButton(onClick = { datePickerFor = "to" }) { Text(toDate?.let { stringResource(R.string.date_to, historyDate(it)) } ?: stringResource(R.string.end_date)) }
+                    TextButton(onClick = { fromDate = null; toDate = null; offset = 0 }) { Text(stringResource(R.string.clear)) }
                 }
-                if (invalidDateRange) Text("La date de fin doit être égale ou postérieure à la date de début.", color = MaterialTheme.colorScheme.error)
+                if (invalidDateRange) Text(stringResource(R.string.invalid_date_range), color = MaterialTheme.colorScheme.error)
             }
             item {
-                Text("Tri", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.sort), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = sort == OperationHistorySort.DATE_DESC, onClick = { sort = OperationHistorySort.DATE_DESC; offset = 0 }, label = { Text("Plus récent") })
-                    FilterChip(selected = sort == OperationHistorySort.DATE_ASC, onClick = { sort = OperationHistorySort.DATE_ASC; offset = 0 }, label = { Text("Plus ancien") })
+                    FilterChip(selected = sort == OperationHistorySort.DATE_DESC, onClick = { sort = OperationHistorySort.DATE_DESC; offset = 0 }, label = { Text(stringResource(R.string.newest_first)) })
+                    FilterChip(selected = sort == OperationHistorySort.DATE_ASC, onClick = { sort = OperationHistorySort.DATE_ASC; offset = 0 }, label = { Text(stringResource(R.string.oldest_first)) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = sort == OperationHistorySort.AMOUNT_DESC, onClick = { sort = OperationHistorySort.AMOUNT_DESC; offset = 0 }, label = { Text("Montant ↓") })
-                    FilterChip(selected = sort == OperationHistorySort.AMOUNT_ASC, onClick = { sort = OperationHistorySort.AMOUNT_ASC; offset = 0 }, label = { Text("Montant ↑") })
+                    FilterChip(selected = sort == OperationHistorySort.AMOUNT_DESC, onClick = { sort = OperationHistorySort.AMOUNT_DESC; offset = 0 }, label = { Text(stringResource(R.string.amount_descending)) })
+                    FilterChip(selected = sort == OperationHistorySort.AMOUNT_ASC, onClick = { sort = OperationHistorySort.AMOUNT_ASC; offset = 0 }, label = { Text(stringResource(R.string.amount_ascending)) })
                 }
             }
             if (invalidDateRange) {
-                item { Text("Corrigez la période pour afficher les résultats.", color = MaterialTheme.colorScheme.error) }
+                item { Text(stringResource(R.string.correct_period_to_view), color = MaterialTheme.colorScheme.error) }
             } else if (rows.isEmpty()) {
                 item {
                     Card(shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                            Text("Aucune opération trouvée", fontWeight = FontWeight.SemiBold)
-                            Text("Modifiez la recherche ou les filtres.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.no_operations_found), fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.change_search_or_filters), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -155,11 +157,11 @@ fun OperationHistoryScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     OutlinedButton(onClick = { offset = (offset - HISTORY_PAGE_SIZE).coerceAtLeast(0) }, enabled = offset > 0) {
-                        Text("Précédent")
+                        Text(stringResource(R.string.previous))
                     }
-                    Text("Page " + (offset / HISTORY_PAGE_SIZE + 1), modifier = Modifier.padding(top = 12.dp))
+                    Text(stringResource(R.string.page_number, offset / HISTORY_PAGE_SIZE + 1), modifier = Modifier.padding(top = 12.dp))
                     Button(onClick = { offset += HISTORY_PAGE_SIZE }, enabled = rows.size == HISTORY_PAGE_SIZE && !invalidDateRange) {
-                        Text("Suivant")
+                        Text(stringResource(R.string.next))
                     }
                 }
             }
@@ -176,9 +178,9 @@ fun OperationHistoryScreen(
                     if (target == "from") fromDate = pickerState.selectedDateMillis else toDate = pickerState.selectedDateMillis
                     offset = 0
                     datePickerFor = null
-                }) { Text("Confirmer") }
+                }) { Text(stringResource(R.string.confirm)) }
             },
-            dismissButton = { TextButton(onClick = { datePickerFor = null }) { Text("Annuler") } }
+            dismissButton = { TextButton(onClick = { datePickerFor = null }) { Text(stringResource(R.string.cancel)) } }
         ) { DatePicker(state = pickerState) }
     }
 }
@@ -186,11 +188,11 @@ fun OperationHistoryScreen(
 @Composable
 private fun OperationHistoryCard(operation: OperationHistoryRow, currency: String) {
     val typeLabel = when (operation.operationType) {
-        "PURCHASE" -> "Achat"
-        "EXPENSE" -> "Dépense"
-        "INCOME" -> "Revenu"
-        "PAYMENT" -> "Versement"
-        "TRANSFER" -> if (operation.transferDirection == "OUTGOING") "Transfert sortant" else "Transfert entrant"
+        "PURCHASE" -> stringResource(R.string.purchase)
+        "EXPENSE" -> stringResource(R.string.expense)
+        "INCOME" -> stringResource(R.string.income_singular)
+        "PAYMENT" -> stringResource(R.string.payment)
+        "TRANSFER" -> if (operation.transferDirection == "OUTGOING") stringResource(R.string.outgoing_transfer) else stringResource(R.string.incoming_transfer)
         else -> operation.operationType
     }
     Card(shape = RoundedCornerShape(18.dp)) {
@@ -200,8 +202,8 @@ private fun OperationHistoryCard(operation: OperationHistoryRow, currency: Strin
                 Text(MoneyAmount.formatMinorUnits(operation.amountMinor) + " " + currency, fontWeight = FontWeight.Bold)
             }
             Text(historyDate(operation.occurredAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            operation.supplierName?.takeIf(String::isNotBlank)?.let { Text("Fournisseur : $it", style = MaterialTheme.typography.bodySmall) }
-            operation.counterpartyWorkspaceName?.let { Text("Espace lié : $it", style = MaterialTheme.typography.bodySmall) }
+            operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it), style = MaterialTheme.typography.bodySmall) }
+            operation.counterpartyWorkspaceName?.let { Text(stringResource(R.string.related_workspace_value, it), style = MaterialTheme.typography.bodySmall) }
             operation.note?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
