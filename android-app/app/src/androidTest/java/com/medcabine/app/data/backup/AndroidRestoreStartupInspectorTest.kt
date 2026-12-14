@@ -374,6 +374,47 @@ class AndroidRestoreStartupInspectorTest {
     }
 
     @Test
+    fun terminalJournalAllowsStartupAfterInterruptedSidecarAndLedgerTemporaryCleanup() = runBlocking {
+        val directory = newDirectory()
+        try {
+            val operationId = UUID.randomUUID().toString()
+            val journal = RestoreJournalRecord(
+                operationId = operationId,
+                phase = RestoreJournalPhase.COMMITTED,
+                createdAtEpochMillis = System.currentTimeMillis(),
+                stagedDatabaseName = "med-cabine-restore-$operationId.db",
+                rollbackDatabaseName = "med-cabine-rollback-$operationId.db"
+            )
+            val live = File(directory, "med-cabine.db").apply { writeText("validated-live") }
+            val stagedSidecar = File(directory, journal.stagedDatabaseName + "-wal")
+                .apply { writeText("partial-cleanup") }
+            val rollbackSidecar = File(directory, journal.rollbackDatabaseName + "-shm")
+                .apply { writeText("partial-cleanup") }
+            val ledgerTemporary = File(
+                directory,
+                DatabaseFileMoveLedgerStore.temporaryFileName(journal.originalMoveOperationId)
+            ).apply { writeText("partial-ledger-cleanup") }
+            RestoreJournalStore(directory).write(journal)
+
+            var validations = 0
+            val decision = AndroidRestoreStartupInspector(directory) {
+                assertEquals("med-cabine.db", it)
+                validations++
+            }.inspect()
+
+            assertEquals(RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE, decision.journalDecision?.action)
+            assertEquals(1, validations)
+            assertEquals(RestoreJournalPhase.COMMITTED, RestoreJournalStore(directory).read()?.phase)
+            assertTrue(live.isFile)
+            assertTrue(stagedSidecar.isFile)
+            assertTrue(rollbackSidecar.isFile)
+            assertTrue(ledgerTemporary.isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun productionRoomIntegrityValidatorAcceptsFreshCurrentSchemaDatabase() = runBlocking {
         val databaseName = "restore-validation-" + UUID.randomUUID() + ".db"
         val databaseDirectory = context.getDatabasePath(databaseName).parentFile!!
