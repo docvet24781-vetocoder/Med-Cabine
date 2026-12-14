@@ -2,6 +2,8 @@ package com.medcabine.app.data.backup
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabase
 import java.io.File
 
 /**
@@ -32,6 +34,59 @@ internal class IsolatedRestoreProbeContext(
         }
         return File(directory, name)
     }
+
+    /**
+     * ContextWrapper's inherited implementation delegates to the base application
+     * context and would therefore open the credential-protected production database.
+     * Redirect both SQLiteOpenHelper entry points explicitly to this operation namespace.
+     */
+    override fun openOrCreateDatabase(
+        name: String,
+        mode: Int,
+        factory: SQLiteDatabase.CursorFactory?
+    ): SQLiteDatabase = openIsolatedDatabase(name, mode, factory, null)
+
+    override fun openOrCreateDatabase(
+        name: String,
+        mode: Int,
+        factory: SQLiteDatabase.CursorFactory?,
+        errorHandler: DatabaseErrorHandler?
+    ): SQLiteDatabase = openIsolatedDatabase(name, mode, factory, errorHandler)
+
+    private fun openIsolatedDatabase(
+        name: String,
+        mode: Int,
+        factory: SQLiteDatabase.CursorFactory?,
+        errorHandler: DatabaseErrorHandler?
+    ): SQLiteDatabase {
+        val file = getDatabasePath(name).canonicalFile
+        val expectedParent = File(root, "databases").canonicalFile
+        check(file.parentFile == expectedParent && file.name == name) {
+            "SQLite database path escaped the operation-scoped test namespace."
+        }
+        check(!file.exists() || !file.isSymbolicLink()) {
+            "SQLite database path must not be a symbolic link."
+        }
+        val database = if (errorHandler == null) {
+            SQLiteDatabase.openOrCreateDatabase(file, factory)
+        } else {
+            SQLiteDatabase.openOrCreateDatabase(file, factory, errorHandler)
+        }
+        // Keep the probe database private to the application UID. These tests never
+        // request world-readable or world-writable storage.
+        file.setReadable(true, true)
+        file.setWritable(true, true)
+        check(mode == Context.MODE_PRIVATE) {
+            "Operation-scoped SQLite probes require MODE_PRIVATE."
+        }
+        return database
+    }
+
+    override fun databaseList(): Array<String> =
+        File(root, "databases").listFiles().orEmpty()
+            .filter { it.isFile && !it.name.endsWith("-wal") && !it.name.endsWith("-shm") }
+            .map { it.name }
+            .toTypedArray()
 
     override fun getNoBackupFilesDir(): File {
         val directory = File(root, "no-backup")
