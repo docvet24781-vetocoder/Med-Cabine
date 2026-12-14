@@ -44,6 +44,12 @@ class MoveRecoveryProbeService : Service() {
         Handler(Looper.getMainLooper()).post {
             val isProductionRestoreWorkflowProbe = action == ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH ||
                 action == ACTION_PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH
+            if (action == ACTION_ROOM_BACKED_ROLLBACK_DURING_MOVE_AND_CRASH) {
+                Thread({
+                    roomBackedRollbackAndCrash(operationId, instrumentationPid)
+                }, "room-backed-rollback-probe").start()
+                return@post
+            }
             if (isProductionRestoreWorkflowProbe) {
                 Thread({
                     productionRestoreWorkflowAndCrash(
@@ -262,6 +268,78 @@ class MoveRecoveryProbeService : Service() {
 
 
     /**
+     * Creates real original and candidate Room databases, starts the production
+     * coordinator, rejects the already Room-validated candidate to enter rollback,
+     * then dies after the first rollback-to-live atomic rename.
+     */
+    private var candidateRejected = false
+
+    private fun roomBackedRollbackAndCrash(
+        operationId: String,
+        instrumentationPid: Int
+    ) {
+        val isolated = IsolatedRestoreProbeContext(applicationContext, operationId)
+        val directory = isolated.databaseDirectory()
+        val noBackup = isolated.noBackupFilesDir
+        val pidFile = File(noBackup, "room-backed-rollback-probe.pid")
+        val checkpointFile = File(noBackup, "room-backed-rollback-checkpoint.txt")
+        val errorFile = File(noBackup, "room-backed-rollback-error.txt")
+        try {
+            val probePid = Process.myPid()
+            if (instrumentationPid <= 0 || probePid == instrumentationPid) {
+                throw IOException("Refusing Room-backed rollback probe in the instrumentation process.")
+            }
+            pidFile.writeText(probePid.toString())
+
+            val journalStore = RestoreJournalStore(directory)
+            val killed = AtomicBoolean(false)
+            val coordinator = RestoreTransactionCoordinator(
+                journalPersistence = journalStore,
+                fileOperationsFactory = { scopedOperationId ->
+                    ScopedDatabaseFileOperations(
+                        directory = directory,
+                        operationId = scopedOperationId,
+                        faultInjector = DatabaseFileOperationFaultInjector { checkpoint ->
+                            val rollbackMoveStarted =
+                                journalStore.read()?.phase == RestoreJournalPhase.FAILED_INSTALL_STAGED &&
+                                    checkpoint == DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE
+                            if (rollbackMoveStarted && killed.compareAndSet(false, true)) {
+                                checkpointFile.writeText(
+                                    operationId + "\n" +
+                                        RestoreJournalPhase.FAILED_INSTALL_STAGED.name + "\n" +
+                                        probePid + "\n" + checkpoint.name
+                                )
+                                if (Process.myPid() == instrumentationPid) {
+                                    throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
+                                }
+                                Process.killProcess(probePid)
+                                throw IOException("Process-death signal returned before rollback helper terminated.")
+                            }
+                        }
+                    )
+                },
+                ledgerPersistenceFactory = { scopedOperationId ->
+                    DatabaseFileMoveLedgerStore(directory, scopedOperationId)
+                },
+                validateDatabase = { databaseName ->
+                    RestoreDatabaseIntegrityValidator.validate(isolated, directory, databaseName)
+                    if (databaseName == ScopedDatabaseFileOperations.LIVE_DATABASE_NAME &&
+                        !candidateRejected
+                    ) {
+                        candidateRejected = true
+                        throw IOException("Injected post-install rejection after independent Room validation.")
+                    }
+                }
+            )
+            runBlocking { coordinator.installStagedCandidate(operationId) }
+            errorFile.writeText("Room-backed rollback did not reach its process-death checkpoint.")
+        } catch (failure: Exception) {
+            errorFile.writeText(failure.stackTraceToString())
+            stopSelf()
+        }
+    }
+
+    /**
      * Exercises the real Room session handoff and dies inside beforePublish: the
      * replacement Room instance has completed DatabaseSessionController's production
      * integrity/schema/foreign-key validation, but the session is not yet published.
@@ -453,6 +531,8 @@ class MoveRecoveryProbeService : Service() {
             "com.medcabine.app.test.PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH"
         const val ACTION_PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH =
             "com.medcabine.app.test.PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH"
+        const val ACTION_ROOM_BACKED_ROLLBACK_DURING_MOVE_AND_CRASH =
+            "com.medcabine.app.test.ROOM_BACKED_ROLLBACK_DURING_MOVE_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH =
             "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH"
