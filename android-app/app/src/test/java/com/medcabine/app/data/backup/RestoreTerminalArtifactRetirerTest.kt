@@ -103,6 +103,51 @@ class RestoreTerminalArtifactRetirerTest {
     }
 
     @Test
+    fun refusesTerminalArtifactsWhenTheyConflictWithTheRecordedPhase() {
+        val directory = Files.createTempDirectory("restore-terminal-layout-").toFile()
+        try {
+            val rolledBack = record(phase = RestoreJournalPhase.ROLLED_BACK)
+            val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).apply { writeBytes(byteArrayOf(1)) }
+            val unexpectedRollback = File(directory, rolledBack.rollbackDatabaseName).apply { writeBytes(byteArrayOf(2)) }
+
+            var observed: IOException? = null
+            try {
+                RestoreTerminalArtifactRetirer(directory) {}.retire(rolledBack)
+            } catch (failure: IOException) {
+                observed = failure
+            }
+
+            assertTrue("A ROLLED_BACK journal must not discard a remaining rollback database.", observed != null)
+            assertTrue(live.isFile)
+            assertTrue(unexpectedRollback.isFile)
+        } finally {
+            directory.deleteRecursively()
+        }
+
+        val committedDirectory = Files.createTempDirectory("restore-terminal-committed-layout-").toFile()
+        try {
+            val committed = record(phase = RestoreJournalPhase.COMMITTED)
+            val live = File(committedDirectory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
+                .apply { writeBytes(byteArrayOf(3)) }
+            val unexpectedStaged = File(committedDirectory, committed.stagedDatabaseName)
+                .apply { writeBytes(byteArrayOf(4)) }
+
+            var observed: IOException? = null
+            try {
+                RestoreTerminalArtifactRetirer(committedDirectory) {}.retire(committed)
+            } catch (failure: IOException) {
+                observed = failure
+            }
+
+            assertTrue("A COMMITTED journal must not discard an unexpected staged candidate.", observed != null)
+            assertTrue(live.isFile)
+            assertTrue(unexpectedStaged.isFile)
+        } finally {
+            committedDirectory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun refusesNonTerminalJournal() {
         val directory = Files.createTempDirectory("restore-terminal-phase-").toFile()
         try {
