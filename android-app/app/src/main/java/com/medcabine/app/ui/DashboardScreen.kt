@@ -1,5 +1,7 @@
 package com.medcabine.app.ui
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,15 +52,15 @@ fun DashboardScreen(
     Scaffold(
         topBar = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
-                TextButton(onClick = onBack) { Text("← Retour") }
-                Text("Tableau de bord", style = MaterialTheme.typography.headlineSmall)
+                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+                Text(stringResource(R.string.dashboard_title), style = MaterialTheme.typography.headlineSmall)
                 Text(workspace.name + " · " + workspace.currencyCode, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     ) { padding ->
         if (snapshot == null) {
             Column(Modifier.fillMaxSize().padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Chargement des statistiques…")
+                Text(stringResource(R.string.dashboard_loading))
             }
         } else {
             DashboardContent(
@@ -78,10 +80,10 @@ private fun DashboardContent(
 ) {
     val current = snapshot.currentMonth
     val metrics = listOf(
-        Metric("Revenus du mois", current.incomeAmountMinor, MaterialTheme.colorScheme.primary),
-        Metric("Achats du mois", current.purchaseAmountMinor, MaterialTheme.colorScheme.tertiary),
-        Metric("Dépenses du mois", current.expenseAmountMinor, MaterialTheme.colorScheme.error),
-        Metric("Versements du mois", current.paymentAmountMinor, MaterialTheme.colorScheme.secondary)
+        Metric(stringResource(R.string.month_income), current.incomeAmountMinor, MaterialTheme.colorScheme.primary),
+        Metric(stringResource(R.string.month_purchases), current.purchaseAmountMinor, MaterialTheme.colorScheme.tertiary),
+        Metric(stringResource(R.string.month_expenses), current.expenseAmountMinor, MaterialTheme.colorScheme.error),
+        Metric(stringResource(R.string.month_payments), current.paymentAmountMinor, MaterialTheme.colorScheme.secondary)
     )
 
     LazyColumn(
@@ -90,7 +92,7 @@ private fun DashboardContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Vue d’ensemble · " + current.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.month_overview, current.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))), style = MaterialTheme.typography.titleMedium)
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -107,14 +109,14 @@ private fun DashboardContent(
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Achats restant à payer", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.outstanding_purchases), style = MaterialTheme.typography.titleSmall)
                     Text(
                         MoneyAmount.formatMinorUnits(snapshot.outstandingPurchaseBalanceMinor) + " " + currency,
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        "Solde calculé sur les achats non annulés, moins les versements valides qui leur sont affectés.",
+                        stringResource(R.string.outstanding_balance_explanation),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -124,20 +126,20 @@ private fun DashboardContent(
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Évolution sur 6 mois", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.six_month_trend), style = MaterialTheme.typography.titleMedium)
                     FinancialBarChart(snapshot.months)
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        LegendItem("Revenus", MaterialTheme.colorScheme.primary)
-                        LegendItem("Achats", MaterialTheme.colorScheme.tertiary)
-                        LegendItem("Dépenses", MaterialTheme.colorScheme.error)
-                        LegendItem("Versements", MaterialTheme.colorScheme.secondary)
+                        LegendItem(stringResource(R.string.income), MaterialTheme.colorScheme.primary)
+                        LegendItem(stringResource(R.string.purchases), MaterialTheme.colorScheme.tertiary)
+                        LegendItem(stringResource(R.string.expenses), MaterialTheme.colorScheme.error)
+                        LegendItem(stringResource(R.string.payments_label), MaterialTheme.colorScheme.secondary)
                     }
                 }
             }
         }
         item {
             Text(
-                "Les achats représentent les montants enregistrés à l’achat. Les versements représentent les paiements réellement saisis : ils sont affichés séparément et ne sont jamais additionnés une seconde fois aux achats.",
+                stringResource(R.string.dashboard_accounting_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
