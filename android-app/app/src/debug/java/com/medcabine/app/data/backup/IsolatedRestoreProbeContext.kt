@@ -26,14 +26,25 @@ internal class IsolatedRestoreProbeContext(
     override fun getApplicationContext(): Context = this
 
     override fun getDatabasePath(name: String): File {
-        require(name.isNotBlank() && !name.contains('/') && !name.contains('\\')) {
+        require(
+            name.isNotBlank() && name != "." && name != ".." &&
+                !name.contains('/') && !name.contains('\\')
+        ) {
             "Database name must be a single path component."
         }
         val directory = File(root, "databases")
         check(directory.isDirectory || directory.mkdirs()) {
             "Could not create isolated restore probe database directory."
         }
-        return File(directory, name)
+        val canonicalDirectory = directory.canonicalFile
+        val database = File(canonicalDirectory, name)
+        check(database.canonicalFile.parentFile == canonicalDirectory && database.name == name) {
+            "Database path escaped the operation-scoped test namespace."
+        }
+        check(!Files.isSymbolicLink(database.toPath())) {
+            "Database path must not be a symbolic link."
+        }
+        return database
     }
 
     /**
