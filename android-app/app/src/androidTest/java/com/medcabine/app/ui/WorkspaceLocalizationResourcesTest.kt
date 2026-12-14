@@ -22,6 +22,7 @@ class WorkspaceLocalizationResourcesTest {
         }
         val frenchContext = base.createConfigurationContext(frenchConfiguration)
         assertEquals("Bonjour 👋", frenchContext.getString(R.string.greeting))
+        assertEquals("Nom de l'espace", frenchContext.getString(R.string.workspace_name))
         assertEquals(View.LAYOUT_DIRECTION_LTR, frenchContext.resources.configuration.layoutDirection)
 
         val arabicConfiguration = Configuration(base.resources.configuration).apply {
