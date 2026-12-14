@@ -9,7 +9,7 @@
     <string name="first_workspace_description">Create a workspace for your business, personal expenses, or any other activity. Each workspace keeps its own data.</string>
     <string name="create_first_workspace">Create my first workspace</string>
     <string name="active_workspace">ACTIVE WORKSPACE</string>
-    <string name="workspace_overview_description">Record purchases and track this workspace's activity in one place.</string>
+    <string name="workspace_overview_description">Record purchases and track activity for this workspace in one place.</string>
     <string name="record_purchase">Record a purchase</string>
     <string name="expenses_income_transfers">Expenses, income, and transfers</string>
     <string name="dashboard_and_statistics">Dashboard and statistics</string>
