@@ -224,7 +224,7 @@ class DatabaseFileMoveExecutorTest {
             }
             assertEquals(
                 DatabaseFileMoveLedger.Status.MOVE_INTENT,
-                persistence.current!!.entries.single().status
+                persistence.current!!.entries.single { it.member == DatabaseFileSet.Member.DATABASE }.status
             )
             assertTrue(File(fixture.directory, fixture.source).isFile)
             assertFalse(File(fixture.directory, fixture.destination).exists())
