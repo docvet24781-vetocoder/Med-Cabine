@@ -81,7 +81,7 @@ fun OperationHistoryScreen(
     Scaffold(
         topBar = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
-                TextButton(onClick = onBack) { Text("← Retour") }
+                TextButton(onClick = onBack) { Text("Retour") }
                 Text("Historique des opérations", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(workspace.name + " · " + workspace.currencyCode, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
