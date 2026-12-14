@@ -202,6 +202,15 @@ class DatabaseFileMoveProcessRecoveryTest {
         )
     }
 
+    @Test
+    fun productionRestoreCoordinatorProcessDeathAfterRestoreInstalledJournalPreservesValidatedCandidates(): Unit = runBlocking {
+        assertProductionRestoreCoordinatorProcessDeath(
+            MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AFTER_RESTORE_INSTALLED_JOURNAL_AND_CRASH,
+            "the durable RESTORE_INSTALLED journal transition",
+            RestoreJournalPhase.RESTORE_INSTALLED
+        )
+    }
+
     private suspend fun assertProductionRestoreCoordinatorProcessDeath(
         action: String,
         boundary: String,
@@ -243,8 +252,8 @@ class DatabaseFileMoveProcessRecoveryTest {
             val originalLedger = DatabaseFileMoveLedgerStore(directory, journal.originalMoveOperationId).read()
             assertNotNull("original-to-rollback move ledger must survive process death at $boundary", originalLedger)
             val interruptedMember = DatabaseFileSet.Member.entries.first()
-            if (expectedPhase == RestoreJournalPhase.ORIGINAL_MOVED) {
-                assertTrue("original-to-rollback ledger must be complete before the next leg", originalLedger!!.isComplete)
+            if (expectedPhase != RestoreJournalPhase.PREPARED) {
+                assertTrue("original-to-rollback ledger must be complete after the original move leg", originalLedger!!.isComplete)
             } else {
                 assertEquals(
                     DatabaseFileMoveLedger.Status.MOVE_INTENT,
@@ -254,12 +263,17 @@ class DatabaseFileMoveProcessRecoveryTest {
 
             val liveMain = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + interruptedMember.suffix)
             val rollbackMain = File(directory, journal.rollbackDatabaseName + interruptedMember.suffix)
-            if (expectedPhase == RestoreJournalPhase.ORIGINAL_MOVED) {
+            if (expectedPhase != RestoreJournalPhase.PREPARED) {
                 DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
                     val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + member.suffix)
                     val rollback = File(directory, journal.rollbackDatabaseName + member.suffix)
-                    assertFalse("original member $member must be absent from live after ORIGINAL_MOVED", live.exists())
-                    assertTrue("original member $member must be retained in rollback after ORIGINAL_MOVED", rollback.isFile)
+                    if (expectedPhase == RestoreJournalPhase.RESTORE_INSTALLED) {
+                        assertTrue("installed candidate member $member must be live", live.isFile)
+                        assertArrayEquals(byteArrayOf(index.toByte(), 61, 79, 97), live.readBytes())
+                    } else {
+                        assertFalse("original member $member must be absent from live after ORIGINAL_MOVED", live.exists())
+                    }
+                    assertTrue("original member $member must be retained in rollback", rollback.isFile)
                     assertArrayEquals(byteArrayOf(index.toByte(), 11, 29, 47), rollback.readBytes())
                 }
             } else {
@@ -271,8 +285,12 @@ class DatabaseFileMoveProcessRecoveryTest {
             val stagedName = journal.stagedDatabaseName
             DatabaseFileSet.Member.entries.forEachIndexed { index, member ->
                 val staged = File(directory, stagedName + member.suffix)
-                assertTrue("staged candidate member $member must be preserved", staged.isFile)
-                assertArrayEquals(byteArrayOf(index.toByte(), 61, 79, 97), staged.readBytes())
+                if (expectedPhase == RestoreJournalPhase.RESTORE_INSTALLED) {
+                    assertFalse("staged candidate member $member must have been installed", staged.exists())
+                } else {
+                    assertTrue("staged candidate member $member must be preserved", staged.isFile)
+                    assertArrayEquals(byteArrayOf(index.toByte(), 61, 79, 97), staged.readBytes())
+                }
                 if (expectedPhase == RestoreJournalPhase.PREPARED && member != interruptedMember) {
                     val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + member.suffix)
                     assertTrue("unmoved original member $member must remain live", live.isFile)
@@ -285,6 +303,9 @@ class DatabaseFileMoveProcessRecoveryTest {
             if (expectedPhase == RestoreJournalPhase.ORIGINAL_MOVED) {
                 assertEquals(UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT, startup.route)
                 assertEquals(RestoreRecoveryAction.VALIDATE_STAGED_DATABASE, startup.journalDecision?.action)
+            } else if (expectedPhase == RestoreJournalPhase.RESTORE_INSTALLED) {
+                assertEquals(UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT, startup.route)
+                assertEquals(RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE, startup.journalDecision?.action)
             } else {
                 assertEquals(
                     UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW,
@@ -294,7 +315,14 @@ class DatabaseFileMoveProcessRecoveryTest {
             assertEquals(0, roomValidationCalls)
             assertEquals(expectedPhase, RestoreJournalStore(directory).read()?.phase)
             assertTrue("startup must preserve the rollback main file", rollbackMain.isFile)
-            assertTrue("startup must preserve the staged candidate", File(directory, stagedName + interruptedMember.suffix).isFile)
+            if (expectedPhase == RestoreJournalPhase.RESTORE_INSTALLED) {
+                val installLedger = DatabaseFileMoveLedgerStore(directory, journal.installMoveOperationId).read()
+                assertNotNull("staged-to-live ledger must survive RESTORE_INSTALLED", installLedger)
+                assertTrue("staged-to-live ledger must be complete", installLedger!!.isComplete)
+                assertFalse("staged candidate must no longer exist after installation", File(directory, stagedName + interruptedMember.suffix).exists())
+            } else {
+                assertTrue("startup must preserve the staged candidate", File(directory, stagedName + interruptedMember.suffix).isFile)
+            }
         } finally {
             directory.deleteRecursively()
         }
