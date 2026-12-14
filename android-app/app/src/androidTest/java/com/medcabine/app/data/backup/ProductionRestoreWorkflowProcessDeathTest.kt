@@ -14,6 +14,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * End-to-end process-death test for the production restore workflow.
+ * End-to-end process-death coverage for the production restore workflow.
  *
  * Every production restore collaborator is bound to an operation-scoped Context whose
  * Room directory is distinct from the application's real database directory.
@@ -34,7 +35,14 @@ class ProductionRestoreWorkflowProcessDeathTest {
         get() = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
-    fun processDeathAfterDurableCommittedJournalBeforeSessionPublicationRecoversValidatedLiveDatabase() {
+    fun processDeathAfterDurableCommittedJournalBeforeSessionPublicationRecoversValidatedLiveDatabase() =
+        runScenario(crashBeforeCommit = false)
+
+    @Test
+    fun processDeathAfterRoomValidationBeforeCommittedJournalKeepsStartupFailClosed() =
+        runScenario(crashBeforeCommit = true)
+
+    private fun runScenario(crashBeforeCommit: Boolean) {
         val operationId = UUID.randomUUID().toString()
         val isolated = IsolatedRestoreProbeContext(context, operationId)
         val root = isolated.rootDirectory()
@@ -47,8 +55,13 @@ class ProductionRestoreWorkflowProcessDeathTest {
         val sourceDatabaseName = "restore-source-$operationId.db"
         val archive = File(isolated.noBackupFilesDir, "source-archive-$operationId.bin")
         val pidFile = File(isolated.noBackupFilesDir, "production-workflow-probe.pid")
-        val committedFile = File(isolated.noBackupFilesDir, "production-workflow-committed.txt")
+        val checkpointFile = File(isolated.noBackupFilesDir, "production-workflow-checkpoint.txt")
         val errorFile = File(isolated.noBackupFilesDir, "production-workflow-error.txt")
+        val expectedPhase = if (crashBeforeCommit) {
+            RestoreJournalPhase.RESTORE_INSTALLED
+        } else {
+            RestoreJournalPhase.COMMITTED
+        }
 
         try {
             assertNotEquals(
@@ -56,10 +69,14 @@ class ProductionRestoreWorkflowProcessDeathTest {
                 realDatabasePath,
                 isolatedDatabasePath
             )
-            assertTrue("The isolated database path must stay under its operation-owned root.",
-                isolatedDatabasePath.parentFile.canonicalFile.parentFile == root)
-            assertTrue("Restore journal and archive staging must stay under the same operation-owned root.",
-                isolated.noBackupFilesDir.canonicalFile.parentFile == root)
+            assertTrue(
+                "The isolated database path must stay under its operation-owned root.",
+                isolatedDatabasePath.parentFile.canonicalFile.parentFile == root
+            )
+            assertTrue(
+                "Restore journal and archive staging must stay under the same operation-owned root.",
+                isolated.noBackupFilesDir.canonicalFile.parentFile == root
+            )
 
             val original = MedCabineDatabaseFactory.create(isolated)
             try {
@@ -75,7 +92,7 @@ class ProductionRestoreWorkflowProcessDeathTest {
                     snapshotter = RoomOwnedSqliteSnapshotter(source, isolated),
                     operationGate = DatabaseOperationGate(1L),
                     schemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
-                    appVersion = "process-death-test"
+                    appVersion = "1.0.0"
                 )
                 FileOutputStream(archive).use { output ->
                     runBlocking { archiveService.writeArchive(output, 1_800_000_000_000L) }
@@ -85,14 +102,21 @@ class ProductionRestoreWorkflowProcessDeathTest {
             }
             assertTrue("The production archive must be non-empty.", archive.isFile && archive.length() > 0L)
 
+            val action = if (crashBeforeCommit) {
+                MoveRecoveryProbeService.ACTION_PRODUCTION_RESTORE_WORKFLOW_BEFORE_COMMIT_AND_CRASH
+            } else {
+                MoveRecoveryProbeService.ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH
+            }
             context.startService(
                 Intent(context, MoveRecoveryProbeService::class.java)
-                    .setAction(MoveRecoveryProbeService.ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH)
+                    .setAction(action)
                     .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
                     .putExtra(MoveRecoveryProbeService.EXTRA_INSTRUMENTATION_PID, Process.myPid())
             )
 
-            awaitCondition("Production restore helper did not reach its checkpoint: ${errorFile.takeIf { it.exists() }?.readText()}") {
+            awaitCondition(
+                "Production restore helper did not reach its checkpoint: ${errorFile.takeIf { it.exists() }?.readText()}"
+            ) {
                 pidFile.isFile || errorFile.isFile
             }
             assertTrue(
@@ -104,54 +128,90 @@ class ProductionRestoreWorkflowProcessDeathTest {
             assertNotEquals(Process.myPid(), helperPid)
 
             val activityManager = context.getSystemService(ActivityManager::class.java)
-            awaitCondition("Production restore helper did not die after COMMITTED persistence.") {
+            awaitCondition("Production restore helper did not die at the expected journal checkpoint.") {
                 activityManager.runningAppProcesses.orEmpty().none { it.pid == helperPid }
             }
-            assertTrue("The helper must record its durable COMMITTED checkpoint.", committedFile.isFile)
-            val checkpoint = committedFile.readLines()
+            assertFalse(
+                "The debug helper process must not be recreated and replay the destructive restore.",
+                activityManager.runningAppProcesses.orEmpty().any {
+                    it.processName == "${context.packageName}:move_recovery_probe"
+                }
+            )
+            assertTrue("The helper must record its journal checkpoint.", checkpointFile.isFile)
+            val checkpoint = checkpointFile.readLines()
             assertEquals(operationId, checkpoint.getOrNull(0))
-            assertEquals(RestoreJournalPhase.COMMITTED.name, checkpoint.getOrNull(1))
+            assertEquals(expectedPhase.name, checkpoint.getOrNull(1))
             assertEquals(helperPid.toString(), checkpoint.getOrNull(2))
             assertFalse("The helper must not report an error.", errorFile.exists())
 
             val databaseDirectory = isolated.databaseDirectory()
             val journal = RestoreJournalStore(databaseDirectory).read()
             assertEquals(operationId, journal?.operationId)
-            assertEquals(RestoreJournalPhase.COMMITTED, journal?.phase)
-            val rollbackName = checkNotNull(journal).rollbackDatabaseName
+            assertEquals(expectedPhase, journal?.phase)
+            val activeJournal = checkNotNull(journal)
+            val rollbackFile = File(databaseDirectory, activeJournal.rollbackDatabaseName)
+            val liveFile = File(databaseDirectory, MedCabineDatabaseFactory.DATABASE_NAME)
+            val stagedFile = File(databaseDirectory, activeJournal.stagedDatabaseName)
             assertTrue(
                 "The original database must remain preserved in its operation-scoped rollback file.",
-                File(databaseDirectory, rollbackName).isFile
+                rollbackFile.isFile
             )
-            assertFalse(
-                "The installed candidate must no longer remain in staging after the move.",
-                File(databaseDirectory, journal.stagedDatabaseName).exists()
-            )
+            assertTrue("The installed candidate must remain at the live path.", liveFile.isFile)
+            assertFalse("The installed candidate must no longer remain in staging.", stagedFile.exists())
 
-            // Run the real Android startup inspector in the instrumentation process after
-            // the helper has died. COMMITTED is accepted only after independent Room checks.
+            // The production startup inspector must distinguish the two sides of the
+            // Room-validation/COMMITTED boundary and preserve all candidates when commit
+            // was not durable. MainActivity permits only terminal journal actions.
+            val validationCalls = AtomicInteger()
             val decision = runBlocking {
                 AndroidRestoreStartupInspector(databaseDirectory) { name ->
+                    validationCalls.incrementAndGet()
                     RestoreDatabaseIntegrityValidator.validate(isolated, databaseDirectory, name)
                 }.inspect()
             }
-            assertEquals(
-                RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE,
-                decision.journalDecision?.action
-            )
-
-            val reopened = MedCabineDatabaseFactory.create(isolated)
-            try {
-                runBlocking {
-                    assertEquals("ok", reopened.readString("PRAGMA integrity_check"))
-                    assertEquals(
-                        restoredWorkspace,
-                        reopened.workspaceDao().getById(restoredWorkspace.id)
+            if (crashBeforeCommit) {
+                assertEquals(
+                    UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT,
+                    decision.route
+                )
+                assertEquals(
+                    RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE,
+                    decision.journalDecision?.action
+                )
+                assertEquals(
+                    "A non-terminal RESTORE_INSTALLED journal must not trigger startup Room access.",
+                    0,
+                    validationCalls.get()
+                )
+                assertFalse(
+                    "A non-terminal action is not one of the safe terminal startup actions.",
+                    decision.journalDecision?.action in setOf(
+                        RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE,
+                        RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE
                     )
-                    assertEquals(null, reopened.workspaceDao().getById(oldWorkspace.id))
+                )
+                assertTrue("The rollback copy must remain untouched while startup is blocked.", rollbackFile.isFile)
+                assertTrue("The uncommitted installed candidate must remain untouched.", liveFile.isFile)
+            } else {
+                assertEquals(
+                    RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE,
+                    decision.journalDecision?.action
+                )
+                assertEquals("COMMITTED startup must independently validate the live Room database.", 1, validationCalls.get())
+
+                val reopened = MedCabineDatabaseFactory.create(isolated)
+                try {
+                    runBlocking {
+                        assertEquals("ok", reopened.readString("PRAGMA integrity_check"))
+                        assertEquals(
+                            restoredWorkspace,
+                            reopened.workspaceDao().getById(restoredWorkspace.id)
+                        )
+                        assertEquals(null, reopened.workspaceDao().getById(oldWorkspace.id))
+                    }
+                } finally {
+                    reopened.close()
                 }
-            } finally {
-                reopened.close()
             }
 
             assertEquals(
