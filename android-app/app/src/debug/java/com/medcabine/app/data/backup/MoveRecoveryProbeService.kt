@@ -10,6 +10,10 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import com.medcabine.app.data.local.DatabaseReplacementOutcome
+import com.medcabine.app.data.local.DatabaseSessionController
+import com.medcabine.app.data.local.DatabaseSessionDependencies
+import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -51,6 +55,9 @@ class MoveRecoveryProbeService : Service() {
                     instrumentationPid
                 )
                 ACTION_RECOVER -> recover(directory, operationId, startId)
+                ACTION_ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH -> roomValidatedBeforePublishAndCrash(
+                    directory, operationId, instrumentationPid
+                )
                 ACTION_RESTORE_TRANSACTION_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH,
@@ -234,6 +241,64 @@ class MoveRecoveryProbeService : Service() {
         }
     }
 
+
+    /**
+     * Exercises the real Room session handoff and dies inside beforePublish: the
+     * replacement Room instance has completed DatabaseSessionController's production
+     * integrity/schema/foreign-key validation, but the session is not yet published.
+     * The isolated database name prevents this probe from touching the user's live DB.
+     */
+    private fun roomValidatedBeforePublishAndCrash(
+        directory: File,
+        operationId: String,
+        instrumentationPid: Int
+    ) {
+        try {
+            if (!directory.mkdirs() && !directory.isDirectory) {
+                throw IOException("Could not create Room session process-death probe directory.")
+            }
+            val probePid = Process.myPid()
+            File(directory, PID_FILE).writeText(probePid.toString())
+            if (instrumentationPid <= 0 || probePid == instrumentationPid) {
+                throw IOException("Refusing Room session probe in the instrumentation process.")
+            }
+
+            val databaseName = "restore-room-probe-$operationId.db"
+            val controller = DatabaseSessionController(
+                applicationContext,
+                DatabaseSessionDependencies(
+                    openDatabase = { context ->
+                        MedCabineDatabaseFactory.create(context, databaseName)
+                    }
+                )
+            )
+            val original = controller.currentSession()
+            runBlocking { original.operationGate.awaitQuiescence() }
+            runBlocking {
+                controller.replaceAfterQuiescence(
+                    replaceFiles = { DatabaseReplacementOutcome.Installed },
+                    beforePublish = { candidate ->
+                        // The default dependency has already executed the full production
+                        // Room integrity_check, foreign_key_check and schema-version check.
+                        if (candidate.session.database.workspaceDao().countActive() < 0) {
+                            throw IOException("Unexpected negative workspace count.")
+                        }
+                        File(directory, ROOM_VALIDATED_FILE).writeText(databaseName)
+                        val currentPid = Process.myPid()
+                        if (currentPid == instrumentationPid) {
+                            throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
+                        }
+                        Process.killProcess(currentPid)
+                    }
+                )
+            }
+            File(directory, ERROR_FILE).writeText("Room beforePublish crash checkpoint was not reached.")
+        } catch (failure: Exception) {
+            File(directory, ERROR_FILE).writeText(failure.stackTraceToString())
+            stopSelf()
+        }
+    }
+
     private fun recover(directory: File, operationId: String, startId: Int) {
         try {
             val store = DatabaseFileMoveLedgerStore(directory, operationId)
@@ -257,6 +322,8 @@ class MoveRecoveryProbeService : Service() {
     companion object {
         const val ACTION_MOVE_AND_CRASH = "com.medcabine.app.test.MOVE_AND_CRASH"
         const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"
+        const val ACTION_ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH =
+            "com.medcabine.app.test.ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH =
             "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH"
@@ -273,6 +340,7 @@ class MoveRecoveryProbeService : Service() {
         const val EXTRA_INSTRUMENTATION_PID = "instrumentation_pid"
         const val PID_FILE = "probe.pid"
         const val RESULT_FILE = "recovery-result.txt"
+        const val ROOM_VALIDATED_FILE = "room-validated-before-publish.txt"
         const val ERROR_FILE = "recovery-error.txt"
     }
 }
