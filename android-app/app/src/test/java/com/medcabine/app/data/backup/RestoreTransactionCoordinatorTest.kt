@@ -4,6 +4,7 @@ import com.medcabine.app.data.local.DatabaseReplacementOutcome
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,9 +33,12 @@ class RestoreTransactionCoordinatorTest {
         val journal: MemoryJournal,
         val ledgers: Map<String, MemoryLedger>
     ) {
-        fun coordinator(validate: suspend (String) -> Unit = {}) = RestoreTransactionCoordinator(
+        fun coordinator(
+            validate: suspend (String) -> Unit = {},
+            fileOperationsFactory: ((String) -> DatabaseFileOperations)? = null
+        ) = RestoreTransactionCoordinator(
             journalPersistence = journal,
-            fileOperationsFactory = { operationId ->
+            fileOperationsFactory = fileOperationsFactory ?: { operationId ->
                 ScopedDatabaseFileOperations(directory, operationId, directorySync = {})
             },
             ledgerPersistenceFactory = { operationId ->
@@ -131,6 +135,67 @@ class RestoreTransactionCoordinatorTest {
 
             assertTrue(outcome is DatabaseReplacementOutcome.RolledBack)
             assertEquals(2, validations)
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
+            assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
+            assertTrue(f.read(record.stagedDatabaseName).contentEquals(candidate))
+            assertFalse(f.exists(record.rollbackDatabaseName))
+
+            coordinator.commitAfterSessionValidation(outcome)
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
+        } finally {
+            f.cleanup()
+        }
+    }
+
+    @Test
+    fun installMoveFailureBeforeAtomicRenameRestoresOriginalAndPreservesCandidate() = runBlocking {
+        val f = fixture()
+        try {
+            val record = RestoreJournalRecord(
+                operationId = OPERATION_ID,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = 1_800_000_000_000L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(OPERATION_ID),
+                rollbackDatabaseName = "med-cabine-rollback-$OPERATION_ID.db"
+            )
+            val original = byteArrayOf(11, 12, 13, 14)
+            val candidate = byteArrayOf(21, 22, 23, 24)
+            f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, original)
+            f.write(record.stagedDatabaseName, candidate)
+
+            val injected = AtomicBoolean(false)
+            var validations = 0
+            val coordinator = f.coordinator(
+                validate = { validations++ },
+                fileOperationsFactory = { operationId ->
+                    val delegate = ScopedDatabaseFileOperations(directory = f.directory, operationId = operationId, directorySync = {})
+                    object : DatabaseFileOperations {
+                        override fun inspect(databaseName: String): DatabaseFileSet.Snapshot =
+                            delegate.inspect(databaseName)
+
+                        override fun moveAtomically(
+                            member: DatabaseFileSet.Member,
+                            sourceDatabaseName: String,
+                            destinationDatabaseName: String
+                        ) {
+                            if (sourceDatabaseName == record.stagedDatabaseName &&
+                                injected.compareAndSet(false, true)
+                            ) {
+                                throw IOException("Injected install failure before atomic rename.")
+                            }
+                            delegate.moveAtomically(member, sourceDatabaseName, destinationDatabaseName)
+                        }
+
+                        override fun syncDirectory() = delegate.syncDirectory()
+                    }
+                }
+            )
+
+            val outcome = coordinator.installStagedCandidate(OPERATION_ID)
+
+            assertTrue(injected.get())
+            assertTrue(outcome is DatabaseReplacementOutcome.RolledBack)
+            assertEquals(1, validations)
             assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
             assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
             assertTrue(f.read(record.stagedDatabaseName).contentEquals(candidate))
