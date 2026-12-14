@@ -77,8 +77,25 @@ class RestoreWorkflow internal constructor(
     companion object {
         fun from(context: Context, application: MedCabineApplication): RestoreWorkflow {
             val appContext = context.applicationContext
+            return from(
+                appContext,
+                application,
+                ContentResolverBackupInputDocumentStore(appContext.contentResolver)
+            )
+        }
+
+        /**
+         * Uses the same production restore pipeline while allowing instrumentation tests
+         * to supply bytes through a controlled read-only document boundary.
+         */
+        internal fun from(
+            context: Context,
+            application: MedCabineApplication,
+            documentStore: BackupInputDocumentStore
+        ): RestoreWorkflow {
+            val appContext = context.applicationContext
             val importer = SafBackupImporter(
-                documentStore = ContentResolverBackupInputDocumentStore(appContext.contentResolver),
+                documentStore = documentStore,
                 stagingRoot = java.io.File(appContext.noBackupFilesDir, "backup-imports"),
                 supportedSchemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION
             )
