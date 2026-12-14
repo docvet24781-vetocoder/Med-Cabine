@@ -81,4 +81,53 @@ class WorkspaceLocalizationResourcesTest {
         assertEquals("2 line(s)", localized("en", R.string.line_count, 2))
         assertEquals(View.LAYOUT_DIRECTION_RTL, Configuration(base.resources.configuration).apply { setLocale(Locale("ar")) }.layoutDirection)
     }
+
+    @Test
+    fun dashboardHistoryAndProductDetailsAreLocalizedAcrossSupportedLanguages() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        fun localized(language: String, key: Int, vararg args: Any): String {
+            val configuration = Configuration(base.resources.configuration).apply {
+                setLocale(Locale(language))
+            }
+            return base.createConfigurationContext(configuration).resources.getString(key, *args)
+        }
+
+        assertEquals("Dashboard", localized("en", R.string.dashboard_title))
+        assertEquals("Tableau de bord", localized("fr", R.string.dashboard_title))
+        assertEquals("لوحة القيادة", localized("ar", R.string.dashboard_title))
+
+        assertEquals("Operation history", localized("en", R.string.operation_history_title))
+        assertEquals("Historique des opérations", localized("fr", R.string.operation_history_title))
+        assertEquals("سجل العمليات", localized("ar", R.string.operation_history_title))
+
+        assertEquals("Product information", localized("en", R.string.product_information))
+        assertEquals("Informations du produit", localized("fr", R.string.product_information))
+        assertEquals("معلومات المنتج", localized("ar", R.string.product_information))
+
+        assertEquals("Page 3", localized("en", R.string.page_number, 3))
+        assertEquals("Page 3", localized("fr", R.string.page_number, 3))
+        assertEquals("الصفحة 3", localized("ar", R.string.page_number, 3))
+
+        assertEquals(
+            "Code “12345” will be unlinked from the product. The product and its history will remain intact.",
+            localized("en", R.string.remove_identifier_message, "12345")
+        )
+        assertEquals(
+            "Le code « 12345 » sera dissocié du produit. Le produit et son historique resteront intacts.",
+            localized("fr", R.string.remove_identifier_message, "12345")
+        )
+        assertEquals(
+            "سيتم إلغاء ربط الرمز «12345» بهذا المنتج. سيبقى المنتج وسجله دون تغيير.",
+            localized("ar", R.string.remove_identifier_message, "12345")
+        )
+
+        val arabicConfiguration = Configuration(base.resources.configuration).apply {
+            setLocale(Locale("ar"))
+        }
+        assertEquals(
+            View.LAYOUT_DIRECTION_RTL,
+            base.createConfigurationContext(arabicConfiguration).resources.configuration.layoutDirection
+        )
+    }
+
 }
