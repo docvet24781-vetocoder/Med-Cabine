@@ -28,6 +28,15 @@ class RestoreTransactionCoordinatorTest {
                 )
             }
         }
+
+        override fun clearTerminal(record: RestoreJournalRecord) {
+            if (value != record || record.phase !in setOf(
+                    RestoreJournalPhase.COMMITTED,
+                    RestoreJournalPhase.ROLLED_BACK
+                )
+            ) throw IOException("Unexpected terminal journal retirement.")
+            value = null
+        }
     }
 
     private class MemoryLedger : DatabaseFileMoveLedgerPersistence {
@@ -45,7 +54,8 @@ class RestoreTransactionCoordinatorTest {
     ) {
         fun coordinator(
             validate: suspend (String) -> Unit = {},
-            fileOperationsFactory: ((String) -> DatabaseFileOperations)? = null
+            fileOperationsFactory: ((String) -> DatabaseFileOperations)? = null,
+            retireTerminalArtifacts: suspend (RestoreJournalRecord) -> Unit = {}
         ) = RestoreTransactionCoordinator(
             journalPersistence = journal,
             fileOperationsFactory = fileOperationsFactory ?: { operationId ->
@@ -55,6 +65,7 @@ class RestoreTransactionCoordinatorTest {
                 ledgers.getValue(operationId)
             },
             validateDatabase = validate,
+            retireTerminalArtifacts = retireTerminalArtifacts,
             clock = { 1_800_000_000_000L }
         )
 
@@ -358,6 +369,55 @@ class RestoreTransactionCoordinatorTest {
             assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
             assertTrue(f.read(record.stagedDatabaseName).contentEquals(candidate))
             assertFalse(f.exists(record.rollbackDatabaseName))
+        } finally {
+            f.cleanup()
+        }
+    }
+
+    @Test
+    fun allowsSecondRestoreOnlyAfterPriorTerminalDatabaseIsValidatedAndArtifactsRetired() = runBlocking {
+        val f = fixture()
+        try {
+            val previousId = "123e4567-e89b-42d3-a456-426614174001"
+            val previous = RestoreJournalRecord(
+                operationId = previousId,
+                phase = RestoreJournalPhase.COMMITTED,
+                createdAtEpochMillis = 1_800_000_000_000L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(previousId),
+                rollbackDatabaseName = "med-cabine-rollback-$previousId.db"
+            )
+            f.journal.value = previous
+            val next = RestoreJournalRecord(
+                operationId = OPERATION_ID,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = 1_800_000_000_001L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(OPERATION_ID),
+                rollbackDatabaseName = "med-cabine-rollback-$OPERATION_ID.db"
+            )
+            val original = byteArrayOf(31, 32, 33)
+            val candidate = byteArrayOf(41, 42, 43)
+            f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, original)
+            f.write(next.stagedDatabaseName, candidate)
+            var liveValidationCount = 0
+            var retiredRecord: RestoreJournalRecord? = null
+            val coordinator = f.coordinator(
+                validate = { databaseName ->
+                    assertEquals(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, databaseName)
+                    liveValidationCount++
+                },
+                retireTerminalArtifacts = { record -> retiredRecord = record }
+            )
+
+            val outcome = coordinator.installStagedCandidate(OPERATION_ID)
+
+            assertEquals(previous, retiredRecord)
+            assertEquals(1, liveValidationCount)
+            assertEquals(next.copy(phase = RestoreJournalPhase.RESTORE_INSTALLED), f.journal.value)
+            assertEquals(DatabaseReplacementOutcome.Installed, outcome)
+            assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(candidate))
+            assertTrue(f.read(next.rollbackDatabaseName).contentEquals(original))
+            coordinator.commitAfterSessionValidation(outcome)
+            assertEquals(RestoreJournalPhase.COMMITTED, f.journal.value?.phase)
         } finally {
             f.cleanup()
         }
