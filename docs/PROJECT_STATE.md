@@ -1,3 +1,14 @@
+## Latest continuation — production restore process-death coverage through RESTORE_INSTALLED (2026-12-14)
+
+- Added a fourth production-coordinator process-death probe. The isolated debug helper now terminates immediately after the durable `RESTORE_INSTALLED` journal write, before independent installed-candidate Room validation begins.
+- The probe verifies the completed original-to-rollback ledger, the installed candidate's live bytes, the preserved original rollback bytes, absence of the staged source after installation, the completed install ledger, and startup classification as `VALIDATE_INSTALLED_DATABASE`. The startup inspector is asserted not to open Room in this unresolved forward state.
+- Together with the earlier checkpoints, real helper-process death now covers four production coordinator boundaries: first original-member atomic rename, first directory fsync, durable `ORIGINAL_MOVED` journal transition, and durable `RESTORE_INSTALLED` journal transition. The test class contains six cases total (two generic process/service checks plus these four production transaction probes).
+- Android quality run [#49309000514](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49309000514), commit `92647367bfd7da480ffafa68fb497896477850f6`: API 26 and API 35 both passed. Each runner reported **199 JVM + 139 instrumentation = 338 tests**, with **0 failures, 0 errors, 0 skipped**. Each executed exactly six process-recovery cases. The CI guard now requires all six and does not weaken any prior assertions.
+- This does **not** yet prove a process death during/after independent candidate Room validation or during the session controller's validated-but-unpublished `beforePublish` commit. Those remain explicit gates, along with rollback-phase crash boundaries, complete startup idempotence, and physical-device acceptance.
+- The Android CI run is successful; workbook checks for this head also passed. Changes remain on `feature/android-app-foundation`; `main` is untouched and PR #1 remains open/unmerged.
+
+---
+
 ## Latest continuation — startup-state coverage and CI guard correction (2026-12-14)
 
 - Corrected the Android CI assertion in `.github/workflows/android.yml`: `AndroidRestoreStartupInspectorTest` now expects 18 cases, matching the three added PREPARED / ORIGINAL_MOVED / RESTORE_INSTALLED startup-state tests. No test or quality assertion was removed or weakened.
