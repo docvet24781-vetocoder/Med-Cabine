@@ -1,6 +1,7 @@
 package com.medcabine.app.data.backup
 
 import android.content.Context
+import androidx.room.useReaderConnection
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
@@ -340,12 +341,48 @@ class AndroidRestoreStartupInspectorTest {
     }
 
     @Test
+    fun rolledBackRestoreWithFailedRoomValidationBlocksStartupAndPreservesFailedCandidate() = runBlocking {
+        val directory = newDirectory()
+        try {
+            val operationId = UUID.randomUUID().toString()
+            val journal = RestoreJournalRecord(
+                operationId = operationId,
+                phase = RestoreJournalPhase.ROLLED_BACK,
+                createdAtEpochMillis = System.currentTimeMillis(),
+                stagedDatabaseName = "med-cabine-restore-$operationId.db",
+                rollbackDatabaseName = "med-cabine-rollback-$operationId.db"
+            )
+            val live = File(directory, "med-cabine.db").apply { writeText("restored-original") }
+            val staged = File(directory, journal.stagedDatabaseName).apply { writeText("failed-candidate") }
+            RestoreJournalStore(directory).write(journal)
+
+            val decision = AndroidRestoreStartupInspector(directory) {
+                throw IOException("Injected original database validation failure.")
+            }.inspect()
+
+            assertEquals(
+                UnifiedRestoreRecoveryDecision.Route.PRESERVE_FILES_AND_REQUIRE_REVIEW,
+                decision.route
+            )
+            assertEquals("restored-original", live.readText())
+            assertEquals("failed-candidate", staged.readText())
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, RestoreJournalStore(directory).read()?.phase)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun productionRoomIntegrityValidatorAcceptsFreshCurrentSchemaDatabase() = runBlocking {
         val databaseName = "restore-validation-" + UUID.randomUUID() + ".db"
         val databaseDirectory = context.getDatabasePath(databaseName).parentFile!!
         val database = com.medcabine.app.data.local.MedCabineDatabaseFactory.create(context, databaseName)
         try {
-            database.openHelper.writableDatabase
+            database.useReaderConnection { reader ->
+                reader.usePrepared("PRAGMA user_version") { statement ->
+                    assertTrue(statement.step())
+                }
+            }
             database.close()
             RestoreDatabaseIntegrityValidator.validate(context, databaseDirectory, databaseName)
         } finally {
