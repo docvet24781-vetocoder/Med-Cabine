@@ -48,9 +48,25 @@ internal class RestoreTerminalArtifactRetirer(
         ) {
             throw IOException("The live database is missing; terminal artifacts cannot be retired.")
         }
+        // A terminal phase constrains which database set may still exist:
+        // COMMITTED has consumed the staged candidate but retains the prior DB as
+        // rollback; ROLLED_BACK has restored the prior DB and must not retain rollback.
+        // Do not mistake a phase-conflicting main database for a partial cleanup.
+        val staged = inspectDatabaseSet(record.stagedDatabaseName, root)
+        val rollback = inspectDatabaseSet(record.rollbackDatabaseName, root)
+        when (record.phase) {
+            RestoreJournalPhase.COMMITTED -> if (!staged.isEmpty) {
+                throw IOException("A COMMITTED journal must not retain a staged restore candidate.")
+            }
+            RestoreJournalPhase.ROLLED_BACK -> if (!rollback.isEmpty) {
+                throw IOException("A ROLLED_BACK journal must not retain a rollback database.")
+            }
+            else -> throw IOException("Only terminal restore artifacts can be retired.")
+        }
+
         // Terminal cleanup is intentionally idempotent: a process may die after
-        // deleting only part of a database file set. The terminal journal remains
-        // authoritative until all remaining owned files have been removed and fsynced.
+        // deleting only part of the permitted database file set. The terminal journal
+        // remains authoritative until remaining owned files are removed and fsynced.
 
         for (file in root.listFiles().orEmpty()) {
             if (file.name.startsWith(STAGED_PREFIX) && !belongsTo(file.name, record.stagedDatabaseName)) {
@@ -66,8 +82,13 @@ internal class RestoreTerminalArtifactRetirer(
             }
         }
 
-        deleteDatabaseSet(record.stagedDatabaseName, root)
-        deleteDatabaseSet(record.rollbackDatabaseName, root)
+        when (record.phase) {
+            RestoreJournalPhase.COMMITTED ->
+                deleteDatabaseSet(record.rollbackDatabaseName, root)
+            RestoreJournalPhase.ROLLED_BACK ->
+                deleteDatabaseSet(record.stagedDatabaseName, root)
+            else -> throw IOException("Only terminal restore artifacts can be retired.")
+        }
         for (name in expectedLedgers + expectedLedgerTemporaries) {
             deleteRegularChild(File(root, name), root)
         }
