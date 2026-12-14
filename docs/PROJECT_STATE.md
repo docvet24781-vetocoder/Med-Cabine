@@ -46,3 +46,13 @@
 ---
 
 [object Object]
+
+## Latest continuation — journal-commit publication guard and CI verification (2026-12-14)
+
+- Added instrumentation test `journalCommitFailurePreventsSessionPublicationAndPreservesStagedCandidate` in `RestoreWorkflowTest`. It asserts the ordering close/install → Room validation → journal commit, proves that a failed COMMITTED callback prevents session publication, and verifies the operation-scoped staged candidate remains intact for startup reconciliation.
+- Scope is intentionally precise: this is a workflow-ordering/failure-injection test. It injects an exception from the workflow's commit callback; it does **not** simulate abrupt process death, does not inject a real `RestoreJournalStore` fsync fault, and does not replace the outstanding end-to-end process-death gate.
+- Commit: `6dafdbfd3ba48bc9318b7d86ec5d589ffdc6db18` on `feature/android-app-foundation`.
+- Android quality run [#49343765762](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49343765762): API 26 and API 35 both passed. Each runner reported **143 instrumentation tests**, **0 failures, 0 errors, 0 skipped**; the CI guard reported exactly one Room session process-death case. Workbook builder quality run [#49343749289](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49343749289) passed.
+- Review reconfirmed the remaining critical gap: the helper-process Room test exercises the real `DatabaseSessionController` handoff using an isolated disposable database, while the restore coordinator process-death probes exercise durable move/journal phases using file fixtures. No existing test yet combines the production `RestoreWorkflow`, actual Room restore candidate validation, `RestoreJournalStore` COMMITTED persistence, process death, and fresh-process startup inspection in one isolated scenario.
+- Next gate: create a narrowly scoped isolated test seam for the actual production restore workflow and session controller. It must redirect every database/journal/staging path to disposable test storage, run the real SAF/archive/preflight/staging and coordinator path, kill a helper process at the validated-but-unpublished COMMITTED boundary, then instantiate fresh startup recovery and assert journal phase, database identity, candidate preservation, and fail-closed behavior. Do not reuse the user's live database or weaken startup rules to make the test pass.
+- PR #1 remains open/unmerged, head `6dafdbfd3ba48bc9318b7d86ec5d589ffdc6db18`; `main` is untouched.
