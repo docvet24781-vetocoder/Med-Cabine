@@ -15,7 +15,8 @@ import kotlinx.coroutines.withContext
  * ambiguous layouts remain fail-closed and preserve every candidate.
  */
 internal class AndroidRestoreStartupInspector(
-    private val databaseDirectory: File
+    private val databaseDirectory: File,
+    private val validateDatabase: suspend (String) -> Unit
 ) {
     suspend fun inspect(): UnifiedRestoreRecoveryDecision = withContext(Dispatchers.IO) {
         try {
@@ -30,7 +31,7 @@ internal class AndroidRestoreStartupInspector(
         }
     }
 
-    private fun inspectOnIoDispatcher(): UnifiedRestoreRecoveryDecision {
+    private suspend fun inspectOnIoDispatcher(): UnifiedRestoreRecoveryDecision {
         if (!databaseDirectory.exists() && !databaseDirectory.mkdirs()) {
             throw IOException("The private database directory could not be created for first startup.")
         }
@@ -96,7 +97,7 @@ internal class AndroidRestoreStartupInspector(
         }
 
         rejectUnexpectedRestoreArtifacts(activeJournal)
-        return RestoreStartupRecoveryGate.inspect(
+        val decision = RestoreStartupRecoveryGate.inspect(
             readSnapshot = {
                 RestoreRecoverySnapshot(
                     journal = activeJournal,
@@ -141,6 +142,25 @@ internal class AndroidRestoreStartupInspector(
                 RestoreMoveLedgerRecoveryCoordinator.reconcileAndPersist(record, stores, inventories)
             }
         )
+        val terminalAction = decision.journalDecision?.action
+        if (terminalAction == RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE ||
+            terminalAction == RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE
+        ) {
+            try {
+                // A terminal journal is not permission to trust the live path. Reopen
+                // it independently through production Room before normal startup. Keep
+                // the journal and all rollback/failed-candidate artifacts for retention.
+                validateDatabase(LIVE_DATABASE_NAME)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                return UnifiedRestoreRecoveryDecision.preserve(
+                    "Terminal restore database failed independent Room validation; preserve every candidate. " +
+                        (failure.message?.takeIf(String::isNotBlank) ?: failure.javaClass.simpleName)
+                )
+            }
+        }
+        return decision
     }
 
     /**
@@ -253,7 +273,10 @@ internal class AndroidRestoreStartupInspector(
             val databaseFile = context.getDatabasePath(LIVE_DATABASE_NAME)
             val directory = databaseFile.parentFile
                 ?: throw IllegalStateException("Application database path has no parent directory.")
-            return AndroidRestoreStartupInspector(directory)
+            val appContext = context.applicationContext
+            return AndroidRestoreStartupInspector(directory) { databaseName ->
+                RestoreDatabaseIntegrityValidator.validate(appContext, directory, databaseName)
+            }
         }
     }
 }
