@@ -238,10 +238,10 @@ class DatabaseFileMoveProcessRecoveryTest {
             })
 
             val journal = RestoreJournalStore(directory).read()
-            assertNotNull("PREPARED journal must survive helper-process death at $boundary", journal)
+            assertNotNull("restore journal must survive helper-process death at $boundary", journal)
             assertEquals(expectedPhase, journal!!.phase)
             val originalLedger = DatabaseFileMoveLedgerStore(directory, journal.originalMoveOperationId).read()
-            assertNotNull("original-to-rollback MOVE_INTENT ledger must survive process death at $boundary", originalLedger)
+            assertNotNull("original-to-rollback move ledger must survive process death at $boundary", originalLedger)
             val interruptedMember = DatabaseFileSet.Member.entries.first()
             if (expectedPhase == RestoreJournalPhase.ORIGINAL_MOVED) {
                 assertTrue("original-to-rollback ledger must be complete before the next leg", originalLedger!!.isComplete)
@@ -273,7 +273,7 @@ class DatabaseFileMoveProcessRecoveryTest {
                 val staged = File(directory, stagedName + member.suffix)
                 assertTrue("staged candidate member $member must be preserved", staged.isFile)
                 assertArrayEquals(byteArrayOf(index.toByte(), 61, 79, 97), staged.readBytes())
-                if (member != interruptedMember) {
+                if (expectedPhase == RestoreJournalPhase.PREPARED && member != interruptedMember) {
                     val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + member.suffix)
                     assertTrue("unmoved original member $member must remain live", live.isFile)
                     assertArrayEquals(byteArrayOf(index.toByte(), 11, 29, 47), live.readBytes())
