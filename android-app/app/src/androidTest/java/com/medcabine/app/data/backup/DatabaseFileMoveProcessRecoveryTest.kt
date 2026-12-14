@@ -177,6 +177,21 @@ class DatabaseFileMoveProcessRecoveryTest {
 
     @Test
     fun productionRestoreCoordinatorProcessDeathAfterFirstAtomicRenameBlocksStartupAndPreservesCandidates(): Unit = runBlocking {
+        assertProductionRestoreCoordinatorProcessDeath(
+            MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AND_CRASH,
+            "the first atomic rename"
+        )
+    }
+
+    @Test
+    fun productionRestoreCoordinatorProcessDeathAfterFirstDirectoryFsyncBlocksStartupAndPreservesCandidates(): Unit = runBlocking {
+        assertProductionRestoreCoordinatorProcessDeath(
+            MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH,
+            "the first directory fsync"
+        )
+    }
+
+    private suspend fun assertProductionRestoreCoordinatorProcessDeath(action: String, boundary: String) {
         val operationId = UUID.randomUUID().toString()
         val directory = File(
             targetContext.noBackupFilesDir,
@@ -188,15 +203,15 @@ class DatabaseFileMoveProcessRecoveryTest {
 
         try {
             targetContext.startService(
-                Intent(intent).setAction(MoveRecoveryProbeService.ACTION_RESTORE_TRANSACTION_AND_CRASH)
+                Intent(intent).setAction(action)
             )
             val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
-            awaitCondition("restore transaction probe did not publish its PID") { pidFile.isFile }
+            awaitCondition("restore transaction probe did not publish its PID at $boundary") { pidFile.isFile }
             val probePid = pidFile.readText().trim().toInt()
             assertTrue(probePid > 0)
             assertTrue(probePid != Process.myPid())
             val activityManager = targetContext.getSystemService(ActivityManager::class.java)
-            assertTrue("restore coordinator helper process did not die at the injected rename boundary",
+            assertTrue("restore coordinator helper process did not die at $boundary",
                 awaitCondition("restore coordinator helper process remained alive") {
                     activityManager.runningAppProcesses.orEmpty().none { it.pid == probePid }
                 }
@@ -208,10 +223,10 @@ class DatabaseFileMoveProcessRecoveryTest {
             })
 
             val journal = RestoreJournalStore(directory).read()
-            assertNotNull("PREPARED journal must survive helper-process death", journal)
+            assertNotNull("PREPARED journal must survive helper-process death at $boundary", journal)
             assertEquals(RestoreJournalPhase.PREPARED, journal!!.phase)
             val originalLedger = DatabaseFileMoveLedgerStore(directory, journal.originalMoveOperationId).read()
-            assertNotNull("original-to-rollback MOVE_INTENT ledger must survive process death", originalLedger)
+            assertNotNull("original-to-rollback MOVE_INTENT ledger must survive process death at $boundary", originalLedger)
             val interruptedMember = DatabaseFileSet.Member.entries.first()
             assertEquals(
                 DatabaseFileMoveLedger.Status.MOVE_INTENT,
@@ -220,8 +235,8 @@ class DatabaseFileMoveProcessRecoveryTest {
 
             val liveMain = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME + interruptedMember.suffix)
             val rollbackMain = File(directory, journal.rollbackDatabaseName + interruptedMember.suffix)
-            assertFalse("renamed original member must no longer exist at the live path", liveMain.exists())
-            assertTrue("renamed original member must remain in rollback storage", rollbackMain.isFile)
+            assertFalse("renamed original member must no longer exist at the live path at $boundary", liveMain.exists())
+            assertTrue("renamed original member must remain in rollback storage at $boundary", rollbackMain.isFile)
             assertArrayEquals(byteArrayOf(0, 11, 29, 47), rollbackMain.readBytes())
 
             val stagedName = journal.stagedDatabaseName
