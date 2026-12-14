@@ -197,7 +197,8 @@ class MoveRecoveryProbeService : Service() {
 
     companion object {
         const val ACTION_MOVE_AND_CRASH = "com.medcabine.app.test.MOVE_AND_CRASH"
-        const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"\n        const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
+        const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"
+        const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
         const val EXTRA_OPERATION_ID = "operation_id"
         const val EXTRA_CRASH_AFTER_MEMBER = "crash_after_member"
         const val EXTRA_INSTRUMENTATION_PID = "instrumentation_pid"
