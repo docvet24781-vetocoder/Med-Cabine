@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_tagline">Gestion claire, comptes séparés</string>
+    <string name="greeting">Bonjour 👋</string>
+    <string name="choose_or_create_workspace">Choisissez un espace ou créez-en un nouveau.</string>
+    <string name="your_workspaces">Vos espaces</string>
+    <string name="create_another_workspace">Créer un autre espace</string>
+    <string name="first_workspace_title">Votre premier espace commence ici</string>
+    <string name="first_workspace_description">Créez un espace pour votre commerce, votre vie personnelle ou toute autre activité. Chaque espace gardera ses propres données.</string>
+    <string name="create_first_workspace">Créer mon premier espace</string>
+    <string name="active_workspace">ESPACE ACTIF</string>
+    <string name="workspace_overview_description">Enregistrez vos achats et suivez les opérations de cet espace depuis un seul endroit.</string>
+    <string name="record_purchase">Enregistrer un achat</string>
+    <string name="expenses_income_transfers">Dépenses, revenus et transferts</string>
+    <string name="dashboard_and_statistics">Tableau de bord et statistiques</string>
+    <string name="operation_history">Historique des opérations</string>
+    <string name="manage_payments">Gérer les versements</string>
+    <string name="open_catalogue">Ouvrir le catalogue</string>
+    <string name="create_backup">Créer une sauvegarde</string>
+    <string name="new_workspace">Nouvel espace</string>
+    <string name="workspace_selected">Espace sélectionné</string>
+    <string name="open_workspace">Ouvrir cet espace</string>
+    <string name="active">Actif</string>
+    <string name="create_workspace">Créer un espace</string>
+    <string name="workspace_name">Nom de l'espace</string>
+    <string name="workspace_name_hint">Ex. : Commerce, Personnel…</string>
+    <string name="create">Créer</string>
+    <string name="cancel">Annuler</string>
+</resources>
