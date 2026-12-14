@@ -35,6 +35,160 @@ class ProductionRestoreWorkflowProcessDeathTest {
         get() = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
+    fun processDeathDuringRoomBackedRollbackMoveRecoversOriginalDatabase() = runBlocking {
+        val operationId = UUID.randomUUID().toString()
+        val isolated = IsolatedRestoreProbeContext(context, operationId)
+        val root = isolated.rootDirectory()
+        val directory = isolated.databaseDirectory()
+        val realDatabasePath = context.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME).canonicalFile
+        val appInventoryBefore = databaseInventory(realDatabasePath)
+        val originalWorkspace = workspace("rollback-original-$operationId", "Original Room workspace")
+        val failedCandidateWorkspace = workspace("rollback-candidate-$operationId", "Failed candidate workspace")
+        val stagedName = ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId)
+        val noBackup = isolated.noBackupFilesDir
+        val pidFile = File(noBackup, "room-backed-rollback-probe.pid")
+        val checkpointFile = File(noBackup, "room-backed-rollback-checkpoint.txt")
+        val errorFile = File(noBackup, "room-backed-rollback-error.txt")
+
+        try {
+            assertNotEquals(realDatabasePath, isolated.getDatabasePath(MedCabineDatabaseFactory.DATABASE_NAME).canonicalFile)
+            val original = MedCabineDatabaseFactory.create(isolated)
+            try {
+                original.workspaceDao().insert(originalWorkspace)
+            } finally {
+                original.close()
+            }
+            val candidate = MedCabineDatabaseFactory.create(isolated, stagedName)
+            try {
+                candidate.workspaceDao().insert(failedCandidateWorkspace)
+            } finally {
+                candidate.close()
+            }
+
+            context.startService(
+                Intent(context, MoveRecoveryProbeService::class.java)
+                    .setAction(MoveRecoveryProbeService.ACTION_ROOM_BACKED_ROLLBACK_DURING_MOVE_AND_CRASH)
+                    .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
+                    .putExtra(MoveRecoveryProbeService.EXTRA_INSTRUMENTATION_PID, Process.myPid())
+            )
+            awaitCondition("Room-backed rollback helper did not publish its PID: ${errorFile.takeIf { it.exists() }?.readText()}") {
+                pidFile.isFile || errorFile.isFile
+            }
+            assertTrue("Room-backed rollback helper failed: ${errorFile.takeIf { it.exists() }?.readText()}", pidFile.isFile)
+            val helperPid = pidFile.readText().trim().toInt()
+            assertTrue(helperPid > 0)
+            assertNotEquals(Process.myPid(), helperPid)
+            val activityManager = context.getSystemService(ActivityManager::class.java)
+            awaitCondition("Room-backed rollback helper did not die at the atomic-move checkpoint.") {
+                activityManager.runningAppProcesses.orEmpty().none { it.pid == helperPid }
+            }
+            assertFalse(
+                "The debug helper must not restart and replay the interrupted rollback.",
+                activityManager.runningAppProcesses.orEmpty().any {
+                    it.processName == "${context.packageName}:move_recovery_probe"
+                }
+            )
+
+            assertFalse("Helper must not report an error: ${errorFile.takeIf { it.exists() }?.readText()}", errorFile.exists())
+            val checkpoint = checkpointFile.readLines()
+            assertEquals(operationId, checkpoint.getOrNull(0))
+            assertEquals(RestoreJournalPhase.FAILED_INSTALL_STAGED.name, checkpoint.getOrNull(1))
+            assertEquals(helperPid.toString(), checkpoint.getOrNull(2))
+            assertEquals(DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE.name, checkpoint.getOrNull(3))
+
+            val journalStore = RestoreJournalStore(directory)
+            val interruptedJournal = checkNotNull(journalStore.read())
+            assertEquals(operationId, interruptedJournal.operationId)
+            assertEquals(RestoreJournalPhase.FAILED_INSTALL_STAGED, interruptedJournal.phase)
+            val rollbackLedger = checkNotNull(
+                DatabaseFileMoveLedgerStore(directory, interruptedJournal.rollbackMoveOperationId).read()
+            )
+            assertEquals(
+                DatabaseFileMoveLedger.Status.MOVE_INTENT,
+                rollbackLedger.entries.first().status
+            )
+
+            // The interrupted move is reconciled from the real on-disk Room database
+            // file sets. Re-run the production ledger recovery executor until terminal.
+            val stores = mapOf(
+                RestoreMoveLeg.ORIGINAL_TO_ROLLBACK to DatabaseFileMoveLedgerStore(directory, interruptedJournal.originalMoveOperationId),
+                RestoreMoveLeg.STAGED_TO_LIVE to DatabaseFileMoveLedgerStore(directory, interruptedJournal.installMoveOperationId),
+                RestoreMoveLeg.FAILED_INSTALL_TO_STAGING to DatabaseFileMoveLedgerStore(directory, interruptedJournal.failedInstallMoveOperationId),
+                RestoreMoveLeg.ROLLBACK_TO_LIVE to DatabaseFileMoveLedgerStore(directory, interruptedJournal.rollbackMoveOperationId)
+            )
+            val executor = RestoreLedgerRecoveryExecutor(
+                journalPersistence = journalStore,
+                moveStores = stores,
+                fileOperations = ScopedDatabaseFileOperations(directory, operationId)
+            )
+            var current = interruptedJournal
+            repeat(3) {
+                if (current.phase != RestoreJournalPhase.ROLLED_BACK) {
+                    val recovered = executor.recover(current)
+                    assertNotEquals(current, recovered.journal)
+                    current = recovered.journal
+                }
+            }
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, current.phase)
+            assertEquals(current, journalStore.read())
+
+            RestoreDatabaseIntegrityValidator.validate(
+                isolated,
+                directory,
+                ScopedDatabaseFileOperations.LIVE_DATABASE_NAME
+            )
+            val reopenedOriginal = MedCabineDatabaseFactory.create(isolated)
+            try {
+                assertEquals("ok", reopenedOriginal.readString("PRAGMA integrity_check"))
+                assertEquals(originalWorkspace, reopenedOriginal.workspaceDao().getById(originalWorkspace.id))
+                assertEquals(null, reopenedOriginal.workspaceDao().getById(failedCandidateWorkspace.id))
+            } finally {
+                reopenedOriginal.close()
+            }
+
+            // Preserve the rejected candidate for diagnosis; it must remain a valid,
+            // independently reopenable Room database in the operation's staging slot.
+            RestoreDatabaseIntegrityValidator.validate(isolated, directory, stagedName)
+            val preservedCandidate = MedCabineDatabaseFactory.create(isolated, stagedName)
+            try {
+                assertEquals(
+                    failedCandidateWorkspace,
+                    preservedCandidate.workspaceDao().getById(failedCandidateWorkspace.id)
+                )
+            } finally {
+                preservedCandidate.close()
+            }
+
+            var startupValidationCalls = 0
+            val startup = runBlocking {
+                AndroidRestoreStartupInspector(directory) { databaseName ->
+                    startupValidationCalls++
+                    RestoreDatabaseIntegrityValidator.validate(isolated, directory, databaseName)
+                }.inspect()
+            }
+            assertEquals(RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE, startup.journalDecision?.action)
+            assertEquals(1, startupValidationCalls)
+            assertTrue(
+                "Rollback-to-live ledger must be complete after recovery.",
+                checkNotNull(DatabaseFileMoveLedgerStore(directory, current.rollbackMoveOperationId).read()).isComplete
+            )
+            assertEquals(
+                "The real application database and sidecars must remain unchanged.",
+                appInventoryBefore,
+                databaseInventory(realDatabasePath)
+            )
+        } finally {
+            val canonicalRoot = root.canonicalFile
+            val allowedParent = context.noBackupFilesDir.canonicalFile
+            if (canonicalRoot.parentFile == allowedParent &&
+                canonicalRoot.name == "restore-workflow-probe-$operationId"
+            ) {
+                canonicalRoot.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
     fun processDeathAfterDurableCommittedJournalBeforeSessionPublicationRecoversValidatedLiveDatabase() =
         runScenario(crashBeforeCommit = false)
 
