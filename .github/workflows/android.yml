@@ -432,6 +432,7 @@ jobs:
           restore_journal_store_cases = []
           database_file_move_ledger_store_cases = []
           database_file_move_process_recovery_cases = []
+          room_session_process_death_cases = []
           database_session_controller_cases = []
           android_restore_startup_inspector_cases = []
           for report in reports:
@@ -484,6 +485,10 @@ jobs:
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseFileMoveProcessRecoveryTest")
                   )
+                  room_session_process_death_cases.extend(
+                      case for case in suite.iter("testcase")
+                      if case.attrib.get("classname", "").endswith("RoomSessionProcessDeathTest")
+                  )
                   database_session_controller_cases.extend(
                       case for case in suite.iter("testcase")
                       if case.attrib.get("classname", "").endswith("DatabaseSessionControllerTest")
@@ -516,6 +521,7 @@ jobs:
           print("Restore journal store cases:", len(restore_journal_store_cases))
           print("Database file move ledger store cases:", len(database_file_move_ledger_store_cases))
           print("Database file move process recovery cases:", len(database_file_move_process_recovery_cases))
+          print("Room session process-death cases:", len(room_session_process_death_cases))
           print("Database session controller cases:", len(database_session_controller_cases))
           for report in reports:
               print("Report:", report)
@@ -553,6 +559,16 @@ jobs:
           )
           if move_process_failures:
               print(f"::error::Database file move process recovery tests contain {move_process_failures} failed, errored, or skipped cases.")
+              sys.exit(1)
+          if len(room_session_process_death_cases) != 1:
+              print(f"::error::Expected exactly 1 real Room session process-death test; found {len(room_session_process_death_cases)}.")
+              sys.exit(1)
+          room_session_process_death_failures = sum(
+              len(case.findall("failure")) + len(case.findall("error")) + len(case.findall("skipped"))
+              for case in room_session_process_death_cases
+          )
+          if room_session_process_death_failures:
+              print(f"::error::Real Room session process-death test contains {room_session_process_death_failures} failed, errored, or skipped cases.")
               sys.exit(1)
           if totals["tests"] < 60:
               print(f"::error::Expected at least 60 instrumentation tests including restore, move ledger store, process recovery, session cancellation and snapshot concurrency coverage; found {totals['tests']}. Empty or incomplete test discovery must fail CI.")
