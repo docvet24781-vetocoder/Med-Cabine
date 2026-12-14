@@ -1,18 +1,14 @@
 package com.medcabine.app.data.backup
 
 import android.content.Context
-import androidx.room.useReaderConnection
 import com.medcabine.app.data.local.DatabaseReplacementOutcome
-import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.io.IOException
-import java.nio.file.Files
 import java.util.UUID
 
 /**
@@ -343,7 +339,6 @@ internal class RestoreTransactionCoordinator(
 
     companion object {
         private const val MAX_RECOVERY_STEPS = 3
-        private const val MAX_DATABASE_BYTES = ValidatedRestoreDatabaseStager.MAX_DATABASE_BYTES
 
         fun from(context: Context): RestoreTransactionCoordinator {
             val appContext = context.applicationContext
@@ -360,34 +355,7 @@ internal class RestoreTransactionCoordinator(
                     DatabaseFileMoveLedgerStore(directory, operationId)
                 },
                 validateDatabase = { databaseName ->
-                    val databaseFile = File(directory, databaseName)
-                    if (!databaseFile.isFile ||
-                        Files.isSymbolicLink(databaseFile.toPath()) ||
-                        databaseFile.length() !in 1..MAX_DATABASE_BYTES
-                    ) {
-                        throw IOException("Database candidate is missing, unsafe, or outside the supported size.")
-                    }
-
-                    val database = MedCabineDatabaseFactory.create(appContext, databaseName)
-                    try {
-                        database.useReaderConnection { reader ->
-                            reader.usePrepared("PRAGMA integrity_check") { statement ->
-                                check(statement.step()) { "Restore candidate integrity check returned no result." }
-                                check(statement.getText(0) == "ok") { "Restore candidate failed integrity_check." }
-                            }
-                            reader.usePrepared("PRAGMA foreign_key_check") { statement ->
-                                check(!statement.step()) { "Restore candidate contains a foreign-key violation." }
-                            }
-                            reader.usePrepared("PRAGMA user_version") { statement ->
-                                check(statement.step()) { "Restore candidate has no schema version." }
-                                check(statement.getLong(0).toInt() == BackupRestoreValidator.CURRENT_SCHEMA_VERSION) {
-                                    "Restore candidate schema version is not current."
-                                }
-                            }
-                        }
-                    } finally {
-                        database.close()
-                    }
+                    RestoreDatabaseIntegrityValidator.validate(appContext, directory, databaseName)
                 }
             )
         }
