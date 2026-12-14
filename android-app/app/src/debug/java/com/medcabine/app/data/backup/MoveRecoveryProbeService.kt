@@ -6,7 +6,9 @@ import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.net.Uri
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,6 +42,7 @@ class MoveRecoveryProbeService : Service() {
         // yet observed the return value and may recreate the started service with the
         // same MOVE_AND_CRASH intent, replaying setup over a partially moved file set.
         Handler(Looper.getMainLooper()).post {
+            val isProductionRestoreWorkflowProbe = action == ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH
             val isRestoreTransactionProbe = action == ACTION_RESTORE_TRANSACTION_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH ||
                 action == ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH ||
@@ -48,6 +51,7 @@ class MoveRecoveryProbeService : Service() {
                 action == ACTION_RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH
             val directoryPrefix = when {
                 isRestoreTransactionProbe -> "restore-transaction-probe-"
+                isProductionRestoreWorkflowProbe -> "restore-workflow-probe-"
                 action == ACTION_ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH -> "room-session-probe-"
                 else -> "move-recovery-probe-"
             }
@@ -63,6 +67,8 @@ class MoveRecoveryProbeService : Service() {
                 ACTION_ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH -> roomValidatedBeforePublishAndCrash(
                     directory, operationId, instrumentationPid
                 )
+                ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH ->
+                    productionRestoreWorkflowAfterCommitAndCrash(operationId, instrumentationPid)
                 ACTION_RESTORE_TRANSACTION_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH,
                 ACTION_RESTORE_TRANSACTION_AFTER_ORIGINAL_MOVED_JOURNAL_AND_CRASH,
@@ -314,6 +320,81 @@ class MoveRecoveryProbeService : Service() {
         }
     }
 
+    /**
+     * Runs the real importer, Room preflight, stager, file coordinator, Room validation
+     * and durable COMMITTED journal write, then dies before session publication.
+     */
+    private fun productionRestoreWorkflowAfterCommitAndCrash(
+        operationId: String,
+        instrumentationPid: Int
+    ) {
+        val isolated = IsolatedRestoreProbeContext(applicationContext, operationId)
+        val directory = isolated.noBackupFilesDir
+        val pidFile = File(directory, "production-workflow-probe.pid")
+        val committedFile = File(directory, "production-workflow-committed.txt")
+        val errorFile = File(directory, "production-workflow-error.txt")
+        try {
+            val probePid = Process.myPid()
+            if (instrumentationPid <= 0 || probePid == instrumentationPid) {
+                throw IOException("Refusing production restore probe in the instrumentation process.")
+            }
+            pidFile.writeText(probePid.toString())
+            val archive = File(directory, "source-archive-$operationId.bin")
+            if (!archive.isFile || archive.length() <= 0L) {
+                throw IOException("The isolated production restore archive is missing or empty.")
+            }
+
+            val coordinator = RestoreTransactionCoordinator.from(isolated)
+            val importer = SafBackupImporter(
+                documentStore = BackupInputDocumentStore { uri ->
+                    if (uri.scheme != "file" || File(uri.path ?: "").canonicalFile != archive.canonicalFile) {
+                        throw IOException("Production restore probe rejected an archive URI outside its isolated input.")
+                    }
+                    FileInputStream(archive)
+                },
+                stagingRoot = File(directory, "backup-imports"),
+                supportedSchemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION
+            )
+            val controller = DatabaseSessionController(isolated)
+            val workflow = RestoreWorkflow(
+                importBackup = importer::importFromDocument,
+                validateBackup = BackupRestoreValidator(isolated)::validate,
+                stageDatabase = ValidatedRestoreDatabaseStager(isolated)::stage,
+                replaceSession = { replaceFiles, beforePublish ->
+                    val current = controller.currentSession()
+                    current.operationGate.awaitQuiescence()
+                    controller.replaceAfterQuiescence(
+                        replaceFiles = replaceFiles,
+                        beforePublish = { result -> beforePublish(result.outcome) }
+                    ).outcome
+                },
+                installCandidate = coordinator::installStagedCandidate,
+                commitCandidate = { outcome ->
+                    coordinator.commitAfterSessionValidation(outcome)
+                    val committed = RestoreJournalStore(isolated.databaseDirectory()).read()
+                    if (committed?.phase != RestoreJournalPhase.COMMITTED ||
+                        committed.operationId != operationId
+                    ) {
+                        throw IOException("Production restore journal did not durably reach COMMITTED.")
+                    }
+                    committedFile.writeText(
+                        committed.operationId + "\\n" + committed.phase.name + "\\n" + probePid
+                    )
+                    if (Process.myPid() == instrumentationPid) {
+                        throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
+                    }
+                    Process.killProcess(probePid)
+                },
+                operationIdFactory = { operationId }
+            )
+            runBlocking { workflow.restore(Uri.fromFile(archive)) }
+            errorFile.writeText("Production restore workflow returned without reaching its process-death checkpoint.")
+        } catch (failure: Exception) {
+            errorFile.writeText(failure.stackTraceToString())
+            stopSelf()
+        }
+    }
+
     private fun recover(directory: File, operationId: String, startId: Int) {
         try {
             val store = DatabaseFileMoveLedgerStore(directory, operationId)
@@ -339,6 +420,8 @@ class MoveRecoveryProbeService : Service() {
         const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"
         const val ACTION_ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH =
             "com.medcabine.app.test.ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH"
+        const val ACTION_PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH =
+            "com.medcabine.app.test.PRODUCTION_RESTORE_WORKFLOW_AFTER_COMMIT_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
         const val ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH =
             "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH"
