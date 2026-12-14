@@ -148,6 +148,37 @@ class RestoreTerminalArtifactRetirerTest {
     }
 
     @Test
+    fun resumesCleanupAfterProcessStoppedMidwayThroughDatabaseAndLedgerDeletion() {
+        val directory = Files.createTempDirectory("restore-terminal-resume-").toFile()
+        try {
+            val journal = record()
+            val live = File(directory, ScopedDatabaseFileOperations.LIVE_DATABASE_NAME)
+                .apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            // Simulate the state after a previous cleanup deleted the main DB files
+            // but the process stopped before removing their remaining sidecars.
+            val stagedSidecar = File(directory, journal.stagedDatabaseName + "-wal")
+                .apply { writeBytes(byteArrayOf(4, 5)) }
+            val rollbackSidecar = File(directory, journal.rollbackDatabaseName + "-shm")
+                .apply { writeBytes(byteArrayOf(6, 7)) }
+            val ledgerTemporary = File(
+                directory,
+                DatabaseFileMoveLedgerStore.temporaryFileName(journal.originalMoveOperationId)
+            ).apply { writeBytes(byteArrayOf(8, 9)) }
+
+            var syncCount = 0
+            RestoreTerminalArtifactRetirer(directory) { syncCount++ }.retire(journal)
+
+            assertTrue(live.isFile)
+            assertFalse(stagedSidecar.exists())
+            assertFalse(rollbackSidecar.exists())
+            assertFalse(ledgerTemporary.exists())
+            assertTrue(syncCount == 1)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun refusesNonTerminalJournal() {
         val directory = Files.createTempDirectory("restore-terminal-phase-").toFile()
         try {
