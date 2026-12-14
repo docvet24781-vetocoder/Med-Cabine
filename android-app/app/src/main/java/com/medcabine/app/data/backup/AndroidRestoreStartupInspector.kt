@@ -79,8 +79,15 @@ internal class AndroidRestoreStartupInspector(
         val live = inspectSet(LIVE_DATABASE_NAME)
         val stagedName = activeJournal?.stagedDatabaseName ?: DEFAULT_STAGED_NAME
         val rollbackName = activeJournal?.rollbackDatabaseName ?: DEFAULT_ROLLBACK_NAME
-        val staged = inspectSet(stagedName)
-        val rollback = inspectSet(rollbackName)
+        val terminalJournal = activeJournal?.phase in setOf(
+            RestoreJournalPhase.COMMITTED,
+            RestoreJournalPhase.ROLLED_BACK
+        )
+        // Terminal cleanup may have stopped after deleting the main file but before
+        // deleting its sidecars. Those owned regular files are safe to finish retiring
+        // on the next restore request; they must not block normal startup.
+        val staged = inspectSet(stagedName, allowPartialSidecars = terminalJournal)
+        val rollback = inspectSet(rollbackName, allowPartialSidecars = terminalJournal)
 
         if (activeJournal == null) {
             return RestoreStartupRecoveryGate.inspect(
@@ -218,11 +225,16 @@ internal class AndroidRestoreStartupInspector(
         return current
     }
 
-    private fun inspectSet(databaseName: String): DatabaseFileSet.Snapshot {
+    private fun inspectSet(
+        databaseName: String,
+        allowPartialSidecars: Boolean = false
+    ): DatabaseFileSet.Snapshot {
         val snapshot = DatabaseFileSet.inDirectory(databaseDirectory, databaseName).inspect()
         if (!snapshot.isSafe) throw IOException("Database file set '$databaseName' contains an unsafe filesystem member.")
         val main = snapshot.entries.single { it.member == DatabaseFileSet.Member.DATABASE }
-        if (main.presence != DatabaseFileSet.Presence.REGULAR_FILE && !snapshot.isEmpty) {
+        if (!allowPartialSidecars &&
+            main.presence != DatabaseFileSet.Presence.REGULAR_FILE && !snapshot.isEmpty
+        ) {
             throw IOException("Database file set '$databaseName' contains sidecars without its main database.")
         }
         return snapshot
