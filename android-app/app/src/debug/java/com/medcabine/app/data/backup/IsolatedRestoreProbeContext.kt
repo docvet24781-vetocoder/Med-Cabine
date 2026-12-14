@@ -74,7 +74,7 @@ internal class IsolatedRestoreProbeContext(
         val database = if (errorHandler == null) {
             SQLiteDatabase.openOrCreateDatabase(file, factory)
         } else {
-            SQLiteDatabase.openOrCreateDatabase(file, factory, errorHandler)
+            SQLiteDatabase.openOrCreateDatabase(file.absolutePath, factory, errorHandler)
         }
         // Keep the probe database private to the application UID. These tests never
         // request world-readable or world-writable storage.
