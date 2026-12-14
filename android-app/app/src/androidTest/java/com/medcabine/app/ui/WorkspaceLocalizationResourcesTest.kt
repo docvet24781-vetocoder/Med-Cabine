@@ -47,5 +47,12 @@ class WorkspaceLocalizationResourcesTest {
             "المصاريف والإيرادات والتحويلات",
             arabicContext.getString(R.string.expenses_income_transfers)
         )
+
+        val unsupportedConfiguration = Configuration(base.resources.configuration).apply {
+            setLocale(Locale("es"))
+        }
+        val unsupportedContext = base.createConfigurationContext(unsupportedConfiguration)
+        assertEquals("Hello 👋", unsupportedContext.getString(R.string.greeting))
+        assertEquals("Workspace name", unsupportedContext.getString(R.string.workspace_name))
     }
 }
