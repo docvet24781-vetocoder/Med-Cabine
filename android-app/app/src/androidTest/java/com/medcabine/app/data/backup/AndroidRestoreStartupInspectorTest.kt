@@ -276,6 +276,105 @@ class AndroidRestoreStartupInspectorTest {
     }
 
     @Test
+    fun preparedJournalAfterProcessRestartBlocksRoomAndPreservesOriginalAndStagedCandidate() = runBlocking {
+        val directory = newDirectory()
+        try {
+            val operationId = UUID.randomUUID().toString()
+            val journal = RestoreJournalRecord(
+                operationId = operationId,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = System.currentTimeMillis(),
+                stagedDatabaseName = "med-cabine-restore-$operationId.db",
+                rollbackDatabaseName = "med-cabine-rollback-$operationId.db"
+            )
+            val live = File(directory, "med-cabine.db").apply { writeText("original-live") }
+            val staged = File(directory, journal.stagedDatabaseName).apply { writeText("staged-candidate") }
+            RestoreJournalStore(directory).write(journal)
+            var roomValidationCalls = 0
+
+            val decision = AndroidRestoreStartupInspector(directory) {
+                roomValidationCalls++
+            }.inspect()
+
+            assertEquals(UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT, decision.route)
+            assertEquals(RestoreRecoveryAction.ABORT_PREPARED_RESTORE, decision.journalDecision?.action)
+            assertEquals(0, roomValidationCalls)
+            assertEquals(RestoreJournalPhase.PREPARED, RestoreJournalStore(directory).read()?.phase)
+            assertEquals("original-live", live.readText())
+            assertEquals("staged-candidate", staged.readText())
+            assertFalse(File(directory, journal.rollbackDatabaseName).exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun originalMovedJournalAfterProcessRestartBlocksRoomAndPreservesBothCandidates() = runBlocking {
+        val directory = newDirectory()
+        try {
+            val operationId = UUID.randomUUID().toString()
+            val journal = RestoreJournalRecord(
+                operationId = operationId,
+                phase = RestoreJournalPhase.ORIGINAL_MOVED,
+                createdAtEpochMillis = System.currentTimeMillis(),
+                stagedDatabaseName = "med-cabine-restore-$operationId.db",
+                rollbackDatabaseName = "med-cabine-rollback-$operationId.db"
+            )
+            val staged = File(directory, journal.stagedDatabaseName).apply { writeText("staged-candidate") }
+            val rollback = File(directory, journal.rollbackDatabaseName).apply { writeText("original-rollback") }
+            RestoreJournalStore(directory).write(journal)
+            var roomValidationCalls = 0
+
+            val decision = AndroidRestoreStartupInspector(directory) {
+                roomValidationCalls++
+            }.inspect()
+
+            assertEquals(UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT, decision.route)
+            assertEquals(RestoreRecoveryAction.VALIDATE_STAGED_DATABASE, decision.journalDecision?.action)
+            assertEquals(0, roomValidationCalls)
+            assertEquals(RestoreJournalPhase.ORIGINAL_MOVED, RestoreJournalStore(directory).read()?.phase)
+            assertEquals("staged-candidate", staged.readText())
+            assertEquals("original-rollback", rollback.readText())
+            assertFalse(File(directory, "med-cabine.db").exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreInstalledJournalAfterProcessRestartBlocksRoomAndPreservesInstalledAndRollbackFiles() = runBlocking {
+        val directory = newDirectory()
+        try {
+            val operationId = UUID.randomUUID().toString()
+            val journal = RestoreJournalRecord(
+                operationId = operationId,
+                phase = RestoreJournalPhase.RESTORE_INSTALLED,
+                createdAtEpochMillis = System.currentTimeMillis(),
+                stagedDatabaseName = "med-cabine-restore-$operationId.db",
+                rollbackDatabaseName = "med-cabine-rollback-$operationId.db"
+            )
+            val live = File(directory, "med-cabine.db").apply { writeText("installed-candidate") }
+            val rollback = File(directory, journal.rollbackDatabaseName).apply { writeText("original-rollback") }
+            RestoreJournalStore(directory).write(journal)
+            var roomValidationCalls = 0
+
+            val decision = AndroidRestoreStartupInspector(directory) {
+                roomValidationCalls++
+            }.inspect()
+
+            assertEquals(UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT, decision.route)
+            assertEquals(RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE, decision.journalDecision?.action)
+            assertEquals(0, roomValidationCalls)
+            assertEquals(RestoreJournalPhase.RESTORE_INSTALLED, RestoreJournalStore(directory).read()?.phase)
+            assertEquals("installed-candidate", live.readText())
+            assertEquals("original-rollback", rollback.readText())
+            assertFalse(File(directory, journal.stagedDatabaseName).exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun committedRestoreRequiresIndependentRoomValidationAndPreservesRollbackArtifacts() = runBlocking {
         val directory = newDirectory()
         try {
