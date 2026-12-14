@@ -1,0 +1,38 @@
+package com.medcabine.app.ui
+
+import android.content.res.Configuration
+import android.view.View
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.medcabine.app.R
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.Locale
+
+@RunWith(AndroidJUnit4::class)
+class WorkspaceLocalizationResourcesTest {
+
+    @Test
+    fun workspaceShellProvidesFrenchAndArabicResourcesWithExpectedDirection() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+
+        val frenchConfiguration = Configuration(base.resources.configuration).apply {
+            setLocale(Locale.FRENCH)
+        }
+        val frenchContext = base.createConfigurationContext(frenchConfiguration)
+        assertEquals("Bonjour 👋", frenchContext.getString(R.string.greeting))
+        assertEquals(View.LAYOUT_DIRECTION_LTR, frenchContext.resources.configuration.layoutDirection)
+
+        val arabicConfiguration = Configuration(base.resources.configuration).apply {
+            setLocale(Locale("ar"))
+        }
+        val arabicContext = base.createConfigurationContext(arabicConfiguration)
+        assertEquals("مرحباً 👋", arabicContext.getString(R.string.greeting))
+        assertEquals(View.LAYOUT_DIRECTION_RTL, arabicContext.resources.configuration.layoutDirection)
+        assertEquals(
+            "المصاريف والإيرادات والتحويلات",
+            arabicContext.getString(R.string.expenses_income_transfers)
+        )
+    }
+}
