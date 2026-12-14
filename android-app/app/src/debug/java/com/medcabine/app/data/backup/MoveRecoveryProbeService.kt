@@ -378,7 +378,7 @@ class MoveRecoveryProbeService : Service() {
                         throw IOException("Production restore journal did not durably reach COMMITTED.")
                     }
                     committedFile.writeText(
-                        committed.operationId + "\\n" + committed.phase.name + "\\n" + probePid
+                        committed.operationId + "\n" + committed.phase.name + "\n" + probePid
                     )
                     if (Process.myPid() == instrumentationPid) {
                         throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
