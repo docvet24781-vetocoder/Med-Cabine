@@ -60,7 +60,10 @@ class RoomSessionProcessDeathTest {
                 "The process must leave the before-publish marker before dying.",
                 validatedFile.isFile
             )
-            assertEquals(databaseName, validatedFile.readText())
+            val validationMarker = validatedFile.readLines()
+            assertEquals(databaseName, validationMarker.firstOrNull())
+            val sentinelId = validationMarker.getOrNull(1)
+            assertTrue("The helper must record the persisted sentinel ID.", !sentinelId.isNullOrBlank())
             assertFalse(
                 "The debug helper must not be recreated and replay the destructive checkpoint.",
                 activityManager.runningAppProcesses.orEmpty().any {
@@ -78,7 +81,11 @@ class RoomSessionProcessDeathTest {
             try {
                 runBlocking {
                     assertEquals("ok", reopened.readString("PRAGMA integrity_check"))
-                    assertEquals(0, reopened.workspaceDao().countActive())
+                    assertEquals(1, reopened.workspaceDao().countActive())
+                    assertEquals(
+                        "Room process-death sentinel",
+                        reopened.workspaceDao().getById(checkNotNull(sentinelId))?.name
+                    )
                 }
             } finally {
                 reopened.close()
