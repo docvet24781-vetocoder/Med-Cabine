@@ -209,6 +209,75 @@ class RestoreTransactionCoordinatorTest {
     }
 
     @Test
+    fun installDirectorySyncFailureAfterAtomicRenameRestoresOriginalAndPreservesCandidate() = runBlocking {
+        val f = fixture()
+        try {
+            val record = RestoreJournalRecord(
+                operationId = OPERATION_ID,
+                phase = RestoreJournalPhase.PREPARED,
+                createdAtEpochMillis = 1_800_000_000_000L,
+                stagedDatabaseName = ValidatedRestoreDatabaseStager.stagedDatabaseName(OPERATION_ID),
+                rollbackDatabaseName = "med-cabine-rollback-$OPERATION_ID.db"
+            )
+            val original = byteArrayOf(31, 32, 33, 34)
+            val candidate = byteArrayOf(41, 42, 43, 44)
+            f.write(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME, original)
+            f.write(record.stagedDatabaseName, candidate)
+
+            val candidateRenameOccurred = AtomicBoolean(false)
+            val failFirstCandidateDirectorySync = AtomicBoolean(true)
+            val coordinator = f.coordinator(
+                fileOperationsFactory = { operationId ->
+                    val delegate = ScopedDatabaseFileOperations(
+                        directory = f.directory,
+                        operationId = operationId,
+                        directorySync = {}
+                    )
+                    object : DatabaseFileOperations {
+                        override fun inspect(databaseName: String): DatabaseFileSet.Snapshot =
+                            delegate.inspect(databaseName)
+
+                        override fun moveAtomically(
+                            member: DatabaseFileSet.Member,
+                            sourceDatabaseName: String,
+                            destinationDatabaseName: String
+                        ) {
+                            delegate.moveAtomically(member, sourceDatabaseName, destinationDatabaseName)
+                            if (sourceDatabaseName == record.stagedDatabaseName) {
+                                candidateRenameOccurred.set(true)
+                            }
+                        }
+
+                        override fun syncDirectory() {
+                            if (candidateRenameOccurred.get() &&
+                                failFirstCandidateDirectorySync.compareAndSet(true, false)
+                            ) {
+                                throw IOException("Injected directory fsync failure after candidate rename.")
+                            }
+                            delegate.syncDirectory()
+                        }
+                    }
+                }
+            )
+
+            val outcome = coordinator.installStagedCandidate(OPERATION_ID)
+
+            assertTrue(candidateRenameOccurred.get())
+            assertFalse(failFirstCandidateDirectorySync.get())
+            assertTrue(outcome is DatabaseReplacementOutcome.RolledBack)
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
+            assertTrue(f.read(ScopedDatabaseFileOperations.LIVE_DATABASE_NAME).contentEquals(original))
+            assertTrue(f.read(record.stagedDatabaseName).contentEquals(candidate))
+            assertFalse(f.exists(record.rollbackDatabaseName))
+
+            coordinator.commitAfterSessionValidation(outcome)
+            assertEquals(RestoreJournalPhase.ROLLED_BACK, f.journal.value?.phase)
+        } finally {
+            f.cleanup()
+        }
+    }
+
+    @Test
     fun refusesToStartWhenJournalAlreadyExistsWithoutChangingAnyDatabaseFile() {
         val f = fixture()
         try {
