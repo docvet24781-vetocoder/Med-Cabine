@@ -115,11 +115,12 @@ class MainActivity : ComponentActivity() {
             }
 
             val startupAction = decision.journalDecision?.action
-            val safeRolledBackStartup =
-                startupAction == com.medcabine.app.data.backup.RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE
+            val safeTerminalStartup =
+                startupAction == com.medcabine.app.data.backup.RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE ||
+                    startupAction == com.medcabine.app.data.backup.RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE
             if (decision.route != com.medcabine.app.data.backup.UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT ||
                 (startupAction != com.medcabine.app.data.backup.RestoreRecoveryAction.NO_PENDING_RESTORE &&
-                    !safeRolledBackStartup)
+                    !safeTerminalStartup)
             ) {
                 val reason = decision.journalDecision?.reason
                     ?: decision.ledgerDecision?.reason
