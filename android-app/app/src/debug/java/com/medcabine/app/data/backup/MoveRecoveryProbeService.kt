@@ -35,7 +35,9 @@ class MoveRecoveryProbeService : Service() {
         // yet observed the return value and may recreate the started service with the
         // same MOVE_AND_CRASH intent, replaying setup over a partially moved file set.
         Handler(Looper.getMainLooper()).post {
-            val directoryPrefix = if (action == ACTION_RESTORE_TRANSACTION_AND_CRASH) "restore-transaction-probe-" else "move-recovery-probe-"
+            val isRestoreTransactionProbe = action == ACTION_RESTORE_TRANSACTION_AND_CRASH ||
+                action == ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH
+            val directoryPrefix = if (isRestoreTransactionProbe) "restore-transaction-probe-" else "move-recovery-probe-"
             val directory = File(noBackupFilesDir, directoryPrefix + operationId)
             when (action) {
                 ACTION_MOVE_AND_CRASH -> moveAndCrash(
@@ -45,10 +47,16 @@ class MoveRecoveryProbeService : Service() {
                     instrumentationPid
                 )
                 ACTION_RECOVER -> recover(directory, operationId, startId)
-                ACTION_RESTORE_TRANSACTION_AND_CRASH -> restoreTransactionAndCrash(
+                ACTION_RESTORE_TRANSACTION_AND_CRASH,
+                ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH -> restoreTransactionAndCrash(
                     directory,
                     operationId,
-                    instrumentationPid
+                    instrumentationPid,
+                    crashCheckpoint = if (action == ACTION_RESTORE_TRANSACTION_AND_CRASH) {
+                        DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE
+                    } else {
+                        DatabaseFileOperationCheckpoint.AFTER_DIRECTORY_FSYNC
+                    }
                 )
                 else -> stopSelf(startId)
             }
@@ -122,7 +130,8 @@ class MoveRecoveryProbeService : Service() {
     private fun restoreTransactionAndCrash(
         directory: File,
         operationId: String,
-        instrumentationPid: Int
+        instrumentationPid: Int,
+        crashCheckpoint: DatabaseFileOperationCheckpoint
     ) {
         try {
             if (!directory.mkdirs() && !directory.isDirectory) {
@@ -151,8 +160,7 @@ class MoveRecoveryProbeService : Service() {
                         directory = directory,
                         operationId = scopedOperationId,
                         faultInjector = DatabaseFileOperationFaultInjector { checkpoint ->
-                            if (checkpoint == DatabaseFileOperationCheckpoint.AFTER_ATOMIC_MOVE &&
-                                killed.compareAndSet(false, true)
+                            if (checkpoint == crashCheckpoint && killed.compareAndSet(false, true)
                             ) {
                                 val currentPid = Process.myPid()
                                 if (currentPid == instrumentationPid) {
@@ -200,6 +208,8 @@ class MoveRecoveryProbeService : Service() {
         const val ACTION_MOVE_AND_CRASH = "com.medcabine.app.test.MOVE_AND_CRASH"
         const val ACTION_RECOVER = "com.medcabine.app.test.RECOVER"
         const val ACTION_RESTORE_TRANSACTION_AND_CRASH = "com.medcabine.app.test.RESTORE_TRANSACTION_AND_CRASH"
+        const val ACTION_RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH =
+            "com.medcabine.app.test.RESTORE_TRANSACTION_AFTER_DIRECTORY_FSYNC_AND_CRASH"
         const val EXTRA_OPERATION_ID = "operation_id"
         const val EXTRA_CRASH_AFTER_MEMBER = "crash_after_member"
         const val EXTRA_INSTRUMENTATION_PID = "instrumentation_pid"
