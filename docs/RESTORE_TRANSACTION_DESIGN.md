@@ -1,3 +1,19 @@
+## 2026-12-14 startup coverage and CI correction
+
+- The CI exact-count guard for `AndroidRestoreStartupInspectorTest` was updated from 15 to 18 after adding persisted-state startup tests for `PREPARED`, `ORIGINAL_MOVED`, and `RESTORE_INSTALLED`. This changes only the expected count; all failure/skip assertions remain active.
+- Android quality run [#49293675812](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49293675812), commit `06cf1e631bcc35bd869d0bd9ce28e0f11bd283f3`: API 26 and API 35 passed, each with **199 JVM + 135 instrumentation = 334 tests**, zero failures/errors/skips. Each executed 18 startup-inspector cases. Workbook PR and push runs [#49293675920](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49293675920) and [#49293666425](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/49293666425) passed.
+- The three added startup tests validate persisted filesystem/journal layouts against a newly constructed inspector. They do not kill and relaunch the app process; do not count them as production process-death coverage.
+- Actual startup policy: the inspector performs ledger-aware rollback for `ROLLBACK_STARTED` and `FAILED_INSTALL_STAGED`; terminal `COMMITTED`/`ROLLED_BACK` states are independently validated. `PREPARED`, `ORIGINAL_MOVED`, and `RESTORE_INSTALLED` remain blocked/fail-closed in `MainActivity`, with candidate files preserved. This is safe preservation, not automatic forward recovery.
+
+### Remaining release gates
+
+1. Production restore transaction process-death matrix across journal persistence, every move-ledger persistence/rename/fsync boundary, candidate Room validation, rollback, and controller pre-publication commit. Existing separate-process coverage proves only the generic database-file move executor.
+2. Idempotent startup behavior for all supported recovery states, including the currently blocked forward/intermediate phases.
+3. Physical-device acceptance on real Android hardware.
+4. User-facing restore UI remains disabled until these gates are completed and reviewed.
+
+---
+
 ## 2026-12-14 implementation and validation update
 
 This addendum supersedes the earlier statements in sections 2–3 that described the production orchestration as missing. The production path is now connected internally through the application-scoped `RestoreWorkflow` and is covered by `RestoreWorkflowProductionIntegrationTest`; it is still not exposed through a user-facing restore screen.
@@ -21,8 +37,8 @@ PR #1 remains Draft/open/unmerged. All changes remain on `feature/android-app-fo
 
 # Restore transaction design and release gates
 
-Status (2026-12-14): production restore orchestration and two-consecutive-restore integration are implemented and CI-verified on API 26/API 35. No user-facing restore UI is exposed. Full transaction-level process-death matrix and real-device acceptance remain release gates.
-Reviewed against branch commit `13af6bf3ca98eb245994214308bd626650325f1c` (2026-12-14).
+Status (2026-12-14): production restore orchestration and two-consecutive-restore integration are implemented. Startup-state tests and Android CI pass on API 26/API 35 at `06cf1e631bcc35bd869d0bd9ce28e0f11bd283f3`. No user-facing restore UI is exposed. Full transaction-level process-death matrix and real-device acceptance remain release gates.
+Reviewed against branch commit `06cf1e631bcc35bd869d0bd9ce28e0f11bd283f3` (2026-12-14).
 
 ## 1. Verified components
 
@@ -37,39 +53,37 @@ Reviewed against branch commit `13af6bf3ca98eb245994214308bd626650325f1c` (2026-
 - `RestoreDatabaseIntegrityValidator` independently opens a selected database through Room and checks SQLite integrity, foreign keys, and the current schema version. Terminal COMMITTED/ROLLED_BACK startup states are independently validated before startup is allowed.
 - `DatabaseSessionController.replaceAfterQuiescence` closes the current Room session after leases drain, executes a non-cancellable file callback, then opens and validates a new Room session before publishing it.
 
-## 2. Confirmed missing integration
+## 2. Production integration and current startup policy
 
-The forward `RestoreTransactionCoordinator` now exists, but end-to-end production integration is still incomplete: `MainActivity` currently wires backup export only; SAF import, preflight-to-operation staging handoff, restore mutex/quiescence orchestration, and the coordinator's `beforePublish` hook are not yet connected to a user-facing restore flow. Do not expose restore UI until that orchestration and its process-restart matrix are complete.
+The application-scoped production path is connected internally through `RestoreWorkflow.from`: SAF import, archive and migration/integrity preflight, operation-scoped staging, workflow serialization, presentation pause and Room-operation quiescence, Room close, journaled file replacement, independent candidate validation, production Room reopen, and journal commit from the session controller's `beforePublish` hook. The production instrumentation test executes two consecutive restores and checks generation changes, workspace preservation, SQLite integrity, SAF stream closure, immutable input bytes, import-temp cleanup, and the terminal `COMMITTED` record. There is no user-facing restore UI.
 
-The startup inspector deliberately auto-recovers only the journal-authorized rollback phases `ROLLBACK_STARTED` and `FAILED_INSTALL_STAGED`. It independently validates the live database for terminal `COMMITTED` and `ROLLED_BACK` states. Other forward/intermediate phases remain fail-closed and are not auto-continued yet:
-- `PREPARED` → abort only after fresh file/ledger evidence proves no move began
-- `ORIGINAL_MOVED` → validate staged candidate or restore original
-- `RESTORE_INSTALLED` → validate installed candidate or roll back
+Startup recovery is intentionally partial and fail-closed:
+- `ROLLBACK_STARTED` and `FAILED_INSTALL_STAGED`: reconcile durable move ledgers and complete authorized rollback before Room startup.
+- `COMMITTED` and `ROLLED_BACK`: independently validate the live database before allowing startup.
+- `PREPARED`, `ORIGINAL_MOVED`, and `RESTORE_INSTALLED`: preserve all candidates and block startup. The current inspector can classify these states, but `MainActivity` does not automatically abort, continue installation, or perform forward recovery for them.
+- Orphan staged candidates or ledgers without a journal block startup and are preserved.
 
-`MainActivity` blocks startup for unresolved decisions. Do not weaken that gate to make startup appear successful.
+The three added tests for the forward/intermediate phases create persisted disk states and call a fresh inspector. They are startup-inspection tests, not true separate-process crash/relaunch tests. Do not weaken `MainActivity`'s startup gate.
 
 ## 3. Forward transaction contract and implementation status
 
-The coordinator implements the durable journaled file-swap and rollback core. The following orchestration requirements remain release gates before any UI or live replacement is enabled:
+The normal production restore orchestration and journaled forward/rollback core are implemented and exercised by the two-consecutive-restore integration test. The outstanding gate is not basic wiring; it is proof of crash consistency for the complete production transaction.
 
-All steps run under one application-level restore mutex. No UI, repository, or other consumer may access the database while the transition is active.
-
-1. Import the selected SAF document into a unique app-private directory. Never modify the source document.
+The integrated ordering is:
+1. Import the selected SAF document into unique app-private staging without modifying the source.
 2. Validate archive structure, manifest, schema compatibility, and SHA-256.
-3. Run preflight migration and SQLite integrity/foreign-key checks using the production Room factory. Keep the validated preflight file alive until the operation-scoped staged database has been prepared and revalidated.
-4. Allocate a UUID operation ID. The journal requires exact names:
-   - live: `med-cabine.db`
-   - staged: `med-cabine-restore-<operationId>.db`
-   - rollback: `med-cabine-rollback-<operationId>.db`
-   The current preflight validator emits a different `med-cabine-restore-preflight-<uuid>.db` name. A dedicated, checked handoff to the journal-scoped staged name is required; do not silently rename an open Room database or copy sidecars inconsistently.
-5. Pause presentation, stop database admission, and drain all operation/observation leases. Confirm Room is closed before touching any live database member.
-6. Persist `PREPARED` and reread the exact record.
-7. Execute `ORIGINAL_TO_ROLLBACK` using its durable ledger. Fsync the database directory and reread/verify the ledger; then persist `ORIGINAL_MOVED`.
-8. Execute `STAGED_TO_LIVE` using its durable ledger. Fsync and verify all members; then persist `RESTORE_INSTALLED`.
-9. Before publishing a new session, independently open the installed candidate through the production Room factory and validate integrity, foreign keys, and schema version. Close that validation Room instance.
-10. If candidate validation succeeds, perform the controller's validated Room handoff. Persist `COMMITTED` only after the controller has validated the newly opened production session and before presentation/repositories are resumed.
-11. If candidate validation fails, persist `ROLLBACK_STARTED`, stage the failed installed candidate using `FAILED_INSTALL_TO_STAGING`, persist `FAILED_INSTALL_STAGED`, restore the original with `ROLLBACK_TO_LIVE`, verify the original through the production Room factory, then persist `ROLLED_BACK`. Return the application to service only after the original Room session has been validated.
-12. Keep rollback and failed-candidate artifacts until a separately specified, verified retention/cleanup phase. No cleanup is part of the initial restore transaction.
+3. Run migration preflight and SQLite integrity/foreign-key checks using the production Room factory.
+4. Create and independently validate an operation-scoped staged database with canonical UUID-derived names.
+5. Pause presentation, stop database admission, drain Room operation/observation leases, and close Room before changing live database members.
+6. Persist and verify `PREPARED`.
+7. Execute `ORIGINAL_TO_ROLLBACK` with durable per-member intent/move ledger; fsync and verify, then persist `ORIGINAL_MOVED`.
+8. Execute `STAGED_TO_LIVE` with the same durable protocol; fsync and verify, then persist `RESTORE_INSTALLED`.
+9. Independently validate the installed candidate through Room.
+10. Open and validate the production Room session; commit `COMMITTED` in `beforePublish` before the new session becomes observable.
+11. On ordinary failure, execute journaled rollback, validate the original database/session, and persist `ROLLED_BACK` before publishing the restored session. Cancellation after the file transaction begins is handled non-cancellably for rollback.
+12. Preserve rollback and failed-candidate artifacts until a separately reviewed retention/cleanup phase.
+
+What remains unproven: process termination at each durable transition and file-operation checkpoint; actual new-process recovery of the entire restore coordinator; crash behavior around candidate Room validation and the controller's pre-publication commit; and idempotence across the complete forward/intermediate-state matrix.
 
 ## 4. Crash/restart rules
 
@@ -95,7 +109,7 @@ At every restart boundary:
 
 ## 5. Room session handoff requirement
 
-`DatabaseSessionController.replaceAfterQuiescence` already exposes `beforePublish`, which runs after the candidate Room session has passed integrity, foreign-key, and schema validation but before the new session is made observable. `DatabaseSessionControllerTest` covers both ordering (`beforePublishHookRunsAfterCandidateValidationButBeforeSessionPublication`) and fail-closed behavior when the hook throws (`beforePublishFailureClosesValidatedCandidateAndLeavesControllerFailClosed`). The restore coordinator must use this existing hook to durably persist `COMMITTED` (or `ROLLED_BACK`) before presentation resumes. Do not add a second handoff mechanism. Preserve the existing fail-closed behavior on callback cancellation, Room-open failure, validation failure, or journal-commit failure.
+`DatabaseSessionController.replaceAfterQuiescence` already exposes `beforePublish`, which runs after the candidate Room session has passed integrity, foreign-key, and schema validation but before the new session is made observable. `DatabaseSessionControllerTest` covers both ordering (`beforePublishHookRunsAfterCandidateValidationButBeforeSessionPublication`) and fail-closed behavior when the hook throws (`beforePublishFailureClosesValidatedCandidateAndLeavesControllerFailClosed`). The production restore workflow uses this existing hook to durably persist `COMMITTED` (or confirm durable `ROLLED_BACK`) before presentation resumes. Do not add a second handoff mechanism. Preserve the existing fail-closed behavior on callback cancellation, Room-open failure, validation failure, or journal-commit failure.
 
 Do not invoke `currentSession()` from the restore callback: Room is deliberately closed there.
 
@@ -121,7 +135,7 @@ For every injected interruption, recreate the inspector/controller as a new proc
 
 ## 7. Acceptance gates
 
-- No restore UI or live replacement wiring until SAF import/staging, application mutex and quiescence, session-controller handoff, and the complete transaction-level restart matrix are integrated and pass.
+- No user-facing restore UI until the complete transaction-level restart matrix passes and is reviewed. The internal production restore workflow is already integrated; do not expose it prematurely.
 - API 26 and API 35: all existing tests plus new end-to-end restore instrumentation tests, zero failures/errors/skips.
 - At least one device-level acceptance run on real Android hardware before declaring restore production-ready.
 - PR #1 remains Draft/open/unmerged; `main` is untouched.
