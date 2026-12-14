@@ -315,59 +315,42 @@ class ProductionRestoreWorkflowProcessDeathTest {
             assertTrue("The installed candidate must remain at the live path.", liveFile.isFile)
             assertFalse("The installed candidate must no longer remain in staging.", stagedFile.exists())
 
-            // The production startup inspector must distinguish the two sides of the
-            // Room-validation/COMMITTED boundary and preserve all candidates when commit
-            // was not durable. MainActivity permits only terminal journal actions.
-            val validationCalls = AtomicInteger()
-            val decision = runBlocking {
-                AndroidRestoreStartupInspector(databaseDirectory) { name ->
-                    validationCalls.incrementAndGet()
-                    RestoreDatabaseIntegrityValidator.validate(isolated, databaseDirectory, name)
-                }.inspect()
-            }
+            // Relaunch startup inspection in a second helper process. The process that
+            // performed the destructive restore has already died; no startup assertion is
+            // delegated to the still-running instrumentation process.
+            val startupPidFile = File(isolated.noBackupFilesDir, "production-startup-probe.pid")
+            val startupResultFile = File(isolated.noBackupFilesDir, "production-startup-result.txt")
+            val startupErrorFile = File(isolated.noBackupFilesDir, "production-startup-error.txt")
+            context.startService(
+                Intent(context, MoveRecoveryProbeService::class.java)
+                    .setAction(MoveRecoveryProbeService.ACTION_VERIFY_PRODUCTION_RESTORE_STARTUP)
+                    .putExtra(MoveRecoveryProbeService.EXTRA_OPERATION_ID, operationId)
+                    .putExtra(MoveRecoveryProbeService.EXTRA_INSTRUMENTATION_PID, Process.myPid())
+            )
+            awaitCondition(
+                "Fresh startup helper did not finish: ${startupErrorFile.takeIf { it.exists() }?.readText()}"
+            ) { startupResultFile.isFile || startupErrorFile.isFile }
+            assertTrue(
+                "Fresh startup helper failed: ${startupErrorFile.takeIf { it.exists() }?.readText()}",
+                startupResultFile.isFile
+            )
+            val startup = startupResultFile.readLines()
+            assertEquals(operationId, startup.getOrNull(0))
+            assertEquals(expectedPhase.name, startup.getOrNull(1))
+            val startupPid = startupPidFile.readText().trim().toInt()
+            assertEquals(startupPid.toString(), startup.getOrNull(2))
+            assertNotEquals("Startup must run in a newly created process.", helperPid, startupPid)
+            assertNotEquals(Process.myPid(), startupPid)
             if (crashBeforeCommit) {
-                assertEquals(
-                    UnifiedRestoreRecoveryDecision.Route.JOURNAL_LAYOUT,
-                    decision.route
-                )
-                assertEquals(
-                    RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE,
-                    decision.journalDecision?.action
-                )
-                assertEquals(
-                    "A non-terminal RESTORE_INSTALLED journal must not trigger startup Room access.",
-                    0,
-                    validationCalls.get()
-                )
-                assertFalse(
-                    "A non-terminal action is not one of the safe terminal startup actions.",
-                    decision.journalDecision?.action in setOf(
-                        RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE,
-                        RestoreRecoveryAction.FINALIZE_ROLLED_BACK_RESTORE
-                    )
-                )
+                assertEquals(RestoreRecoveryAction.VALIDATE_INSTALLED_DATABASE.name, startup.getOrNull(3))
+                assertEquals("0", startup.getOrNull(4))
+                assertEquals("not-opened", startup.getOrNull(5))
                 assertTrue("The rollback copy must remain untouched while startup is blocked.", rollbackFile.isFile)
                 assertTrue("The uncommitted installed candidate must remain untouched.", liveFile.isFile)
             } else {
-                assertEquals(
-                    RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE,
-                    decision.journalDecision?.action
-                )
-                assertEquals("COMMITTED startup must independently validate the live Room database.", 1, validationCalls.get())
-
-                val reopened = MedCabineDatabaseFactory.create(isolated)
-                try {
-                    runBlocking {
-                        assertEquals("ok", reopened.readString("PRAGMA integrity_check"))
-                        assertEquals(
-                            restoredWorkspace,
-                            reopened.workspaceDao().getById(restoredWorkspace.id)
-                        )
-                        assertEquals(null, reopened.workspaceDao().getById(oldWorkspace.id))
-                    }
-                } finally {
-                    reopened.close()
-                }
+                assertEquals(RestoreRecoveryAction.FINALIZE_COMMITTED_RESTORE.name, startup.getOrNull(3))
+                assertEquals("1", startup.getOrNull(4))
+                assertEquals("ok", startup.getOrNull(5))
             }
 
             assertEquals(
