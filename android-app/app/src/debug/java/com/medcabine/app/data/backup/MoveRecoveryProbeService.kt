@@ -437,65 +437,59 @@ class MoveRecoveryProbeService : Service() {
                 throw IOException("The isolated production restore archive is missing or empty.")
             }
 
-            val coordinator = RestoreTransactionCoordinator.from(isolated)
-            val importer = SafBackupImporter(
-                documentStore = BackupInputDocumentStore { uri ->
-                    if (uri.scheme != "file" || File(uri.path ?: "").canonicalFile != archive.canonicalFile) {
-                        throw IOException("Production restore probe rejected an archive URI outside its isolated input.")
-                    }
-                    FileInputStream(archive)
-                },
-                stagingRoot = File(directory, "backup-imports"),
-                supportedSchemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION
-            )
             val controller = DatabaseSessionController(isolated)
-            val workflow = RestoreWorkflow(
-                importBackup = importer::importFromDocument,
-                validateBackup = BackupRestoreValidator(isolated)::validate,
-                stageDatabase = ValidatedRestoreDatabaseStager(isolated)::stage,
+            val documentStore = BackupInputDocumentStore { uri ->
+                if (uri.scheme != "file" || File(uri.path ?: "").canonicalFile != archive.canonicalFile) {
+                    throw IOException("Production restore probe rejected an archive URI outside its isolated input.")
+                }
+                FileInputStream(archive)
+            }
+            val workflow = RestoreWorkflow.from(
+                context = isolated,
+                documentStore = documentStore,
                 replaceSession = { replaceFiles, beforePublish ->
                     val current = controller.currentSession()
                     current.operationGate.awaitQuiescence()
                     controller.replaceAfterQuiescence(
                         replaceFiles = replaceFiles,
-                        beforePublish = { result -> beforePublish(result.outcome) }
-                    ).outcome
-                },
-                installCandidate = coordinator::installStagedCandidate,
-                commitCandidate = { outcome ->
-                    val journalStore = RestoreJournalStore(isolated.databaseDirectory())
-                    if (crashBeforeCommit) {
-                        val installed = journalStore.read()
-                        if (installed?.phase != RestoreJournalPhase.RESTORE_INSTALLED ||
-                            installed.operationId != operationId
-                        ) {
-                            throw IOException("Room validation completed without a durable RESTORE_INSTALLED journal.")
-                        }
-                        checkpointFile.writeText(
-                            installed.operationId + "\n" + installed.phase.name + "\n" + probePid
-                        )
-                        if (Process.myPid() == instrumentationPid) {
-                            throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
-                        }
-                        Process.killProcess(probePid)
-                    throw IOException("Process-death signal returned before the helper terminated; refusing session publication.")
-                    }
+                        beforePublish = { result ->
+                            val journalStore = RestoreJournalStore(isolated.databaseDirectory())
+                            if (crashBeforeCommit) {
+                                val installed = journalStore.read()
+                                if (installed?.phase != RestoreJournalPhase.RESTORE_INSTALLED ||
+                                    installed.operationId != operationId
+                                ) {
+                                    throw IOException("Room validation completed without a durable RESTORE_INSTALLED journal.")
+                                }
+                                checkpointFile.writeText(
+                                    installed.operationId + "\\n" + installed.phase.name + "\\n" + probePid
+                                )
+                                if (Process.myPid() == instrumentationPid) {
+                                    throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
+                                }
+                                Process.killProcess(probePid)
+                                throw IOException("Process-death signal returned before the helper terminated; refusing session publication.")
+                            }
 
-                    coordinator.commitAfterSessionValidation(outcome)
-                    val committed = journalStore.read()
-                    if (committed?.phase != RestoreJournalPhase.COMMITTED ||
-                        committed.operationId != operationId
-                    ) {
-                        throw IOException("Production restore journal did not durably reach COMMITTED.")
-                    }
-                    checkpointFile.writeText(
-                        committed.operationId + "\n" + committed.phase.name + "\n" + probePid
-                    )
-                    if (Process.myPid() == instrumentationPid) {
-                        throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
-                    }
-                    Process.killProcess(probePid)
-                    throw IOException("Process-death signal returned before the helper terminated; refusing session publication.")
+                            // The factory supplies the production coordinator commit callback.
+                            // Kill only after COMMITTED is durable and before session publication.
+                            beforePublish(result.outcome)
+                            val committed = journalStore.read()
+                            if (committed?.phase != RestoreJournalPhase.COMMITTED ||
+                                committed.operationId != operationId
+                            ) {
+                                throw IOException("Production restore journal did not durably reach COMMITTED.")
+                            }
+                            checkpointFile.writeText(
+                                committed.operationId + "\\n" + committed.phase.name + "\\n" + probePid
+                            )
+                            if (Process.myPid() == instrumentationPid) {
+                                throw IOException("Refusing to kill instrumentation process $instrumentationPid.")
+                            }
+                            Process.killProcess(probePid)
+                            throw IOException("Process-death signal returned before the helper terminated; refusing session publication.")
+                        }
+                    ).outcome
                 },
                 operationIdFactory = { operationId }
             )
