@@ -117,11 +117,11 @@ class RestoreJournalStoreTest {
             val prepared = record()
             val moved = prepared.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
             RestoreJournalStore(directory).write(prepared)
-            val failingStore = RestoreJournalStore(directory) { checkpoint ->
+            val failingStore = RestoreJournalStore(directory, RestoreJournalFaultInjector { checkpoint ->
                 if (checkpoint == RestoreJournalWriteCheckpoint.AFTER_TEMPORARY_FILE_FSYNC) {
                     throw IOException("injected failure before journal rename")
                 }
-            }
+            })
 
             assertThrows(IOException::class.java) { failingStore.write(moved) }
             assertEquals(prepared, RestoreJournalStore(directory).read())
@@ -138,11 +138,11 @@ class RestoreJournalStoreTest {
             val prepared = record()
             val moved = prepared.transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
             RestoreJournalStore(directory).write(prepared)
-            val failingStore = RestoreJournalStore(directory) { checkpoint ->
+            val failingStore = RestoreJournalStore(directory, RestoreJournalFaultInjector { checkpoint ->
                 if (checkpoint == RestoreJournalWriteCheckpoint.AFTER_ATOMIC_RENAME) {
                     throw IOException("injected failure after atomic rename")
                 }
-            }
+            })
 
             val failure = assertThrows(DurablePersistenceWriteException::class.java) { failingStore.write(moved) }
             assertFalse(failure.durabilityConfirmed)
@@ -158,11 +158,11 @@ class RestoreJournalStoreTest {
         val directory = newDirectory()
         try {
             val moved = record().transitionTo(RestoreJournalPhase.ORIGINAL_MOVED)
-            val failingStore = RestoreJournalStore(directory) { checkpoint ->
+            val failingStore = RestoreJournalStore(directory, RestoreJournalFaultInjector { checkpoint ->
                 if (checkpoint == RestoreJournalWriteCheckpoint.AFTER_DIRECTORY_FSYNC) {
                     throw IOException("injected failure after directory fsync")
                 }
-            }
+            })
 
             val failure = assertThrows(DurablePersistenceWriteException::class.java) { failingStore.write(moved) }
             assertTrue(failure.durabilityConfirmed)
