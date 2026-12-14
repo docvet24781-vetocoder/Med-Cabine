@@ -1,5 +1,7 @@
 package com.medcabine.app.ui
 
+import com.medcabine.app.R
+
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 
