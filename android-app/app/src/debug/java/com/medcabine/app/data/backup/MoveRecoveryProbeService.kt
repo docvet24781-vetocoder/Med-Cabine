@@ -62,7 +62,6 @@ class MoveRecoveryProbeService : Service() {
                 action == ACTION_RESTORE_TRANSACTION_DURING_ROLLBACK_MOVE_AND_CRASH
             val directoryPrefix = when {
                 isRestoreTransactionProbe -> "restore-transaction-probe-"
-                isProductionRestoreWorkflowProbe -> "restore-workflow-probe-"
                 action == ACTION_ROOM_VALIDATED_BEFORE_PUBLISH_AND_CRASH -> "room-session-probe-"
                 else -> "move-recovery-probe-"
             }
@@ -330,8 +329,9 @@ class MoveRecoveryProbeService : Service() {
     }
 
     /**
-     * Runs the real importer, Room preflight, stager, file coordinator, Room validation
-     * and durable COMMITTED journal write, then dies before session publication.
+     * Runs the real importer, Room preflight, stager, file coordinator and Room validation.
+     * It then dies either before COMMITTED persistence or after the durable COMMITTED write,
+     * always before the session controller can publish its new repository graph.
      */
     private fun productionRestoreWorkflowAndCrash(
         operationId: String,
