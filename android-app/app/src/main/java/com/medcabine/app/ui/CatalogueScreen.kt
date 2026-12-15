@@ -73,12 +73,12 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                 if (lookup == null) {
                     pendingCode = code
                     showCreateDialog = true
-                    feedback = "Code inconnu : associez-le à un nouveau produit."
+                    feedback = context.getString(R.string.unknown_code_message)
                 } else {
                     matchedProduct = lookup.product
                 }
             }.onFailure { error ->
-                feedback = error.message ?: "Impossible de rechercher ce code."
+                feedback = error.message ?: context.getString(R.string.code_lookup_error)
             }
         }
     }
@@ -137,7 +137,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { showArchived = !showArchived }) {
-                        Text(if (showArchived) "Masquer les archivés" else "Afficher les archivés")
+                        Text(stringResource(if (showArchived) R.string.hide_archived else R.string.show_archived))
                     }
                 }
             }
@@ -153,7 +153,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     is LoadState.Loading -> item { Text(stringResource(R.string.catalogue_loading), modifier = Modifier.padding(18.dp)) }
                     is LoadState.Error -> item {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("تعذر تحميل الكتالوج: ${refresh.error.localizedMessage ?: "خطأ غير معروف"}")
+                            Text(stringResource(R.string.catalogue_load_error, refresh.error.localizedMessage ?: stringResource(R.string.unknown_error)))
                             Button(onClick = { products.retry() }) { Text(stringResource(R.string.retry)) }
                         }
                     }
@@ -175,7 +175,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(product.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text("Unité : ${product.unit}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.unit_value, product.unit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (product.isArchived) Text(stringResource(R.string.archived), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                 }
                             }
@@ -190,7 +190,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                                         viewModel.setProductArchived(workspace.id, product.id, false) { result ->
                                             isSaving = false
                                             result.onSuccess { feedback = context.getString(R.string.restore_product_success) }
-                                                .onFailure { error -> feedback = error.message ?: "تعذرت استعادة المنتج." }
+                                                .onFailure { error -> feedback = error.message ?: context.getString(R.string.restore_product_error) }
                                         }
                                     }, enabled = !isSaving) { Text(stringResource(R.string.restore)) }
                                 }
@@ -200,7 +200,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                 }
             }
             when (val append = products.loadState.append) {
-                is LoadState.Loading -> item { Text("تحميل المزيد…", modifier = Modifier.padding(18.dp)) }
+                is LoadState.Loading -> item { Text(stringResource(R.string.loading_more), modifier = Modifier.padding(18.dp)) }
                 is LoadState.Error -> item {
                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) {
                         Button(onClick = { products.retry() }) { Text(stringResource(R.string.retry_load_more)) }
@@ -254,7 +254,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     enabled = manualCode.isNotBlank()
                 ) { Text(stringResource(R.string.search)) }
             },
-            dismissButton = { TextButton(onClick = { showManualEntry = false }) { Text("Annuler") } }
+            dismissButton = { TextButton(onClick = { showManualEntry = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 
@@ -265,7 +265,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(product.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Unité : ${product.unit}")
+                    Text(stringResource(R.string.unit_value, product.unit))
                     Text(stringResource(R.string.code_already_exists))
                 }
             },
@@ -284,9 +284,9 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     isSaving = false
                     result.onSuccess {
                         productToEdit = null
-                        feedback = "تم تحديث بيانات المنتج."
+                        feedback = context.getString(R.string.product_updated)
                     }.onFailure { error ->
-                        feedback = error.message ?: "تعذر تحديث المنتج."
+                        feedback = error.message ?: context.getString(R.string.product_update_error)
                     }
                 }
             }
@@ -298,7 +298,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
             onDismissRequest = { if (!isSaving) productToArchive = null },
             title = { Text(stringResource(R.string.archive_product_title)) },
             text = {
-                Text("سيختفي «${product.name}» من قائمة المنتجات النشطة، لكن لن يُحذف المنتج أو سجل أسعاره أو عملياته السابقة.")
+                Text(stringResource(R.string.archive_product_message, product.name))
             },
             confirmButton = {
                 Button(
@@ -308,9 +308,9 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                             isSaving = false
                             result.onSuccess {
                                 productToArchive = null
-                                feedback = "تمت أرشفة المنتج دون حذف سجله."
+                                feedback = context.getString(R.string.archive_product_success)
                             }.onFailure { error ->
-                                feedback = error.message ?: "تعذرت أرشفة المنتج."
+                                feedback = error.message ?: context.getString(R.string.archive_product_error)
                             }
                         }
                     },
@@ -318,7 +318,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                 ) { Text(stringResource(R.string.archive)) }
             },
             dismissButton = {
-                TextButton(onClick = { productToArchive = null }, enabled = !isSaving) { Text("إلغاء") }
+                TextButton(onClick = { productToArchive = null }, enabled = !isSaving) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -343,9 +343,9 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     result.onSuccess { product ->
                         showCreateDialog = false
                         pendingCode = null
-                        feedback = "Produit « ${product.name} » ajouté au catalogue."
+                        feedback = context.getString(R.string.product_added_to_catalogue, product.name)
                     }.onFailure { error ->
-                        feedback = error.message ?: "Impossible de créer le produit."
+                        feedback = error.message ?: context.getString(R.string.create_product_error)
                     }
                 }
             }
@@ -400,7 +400,7 @@ private fun EditProductDialog(
                 enabled = !isSaving && name.isNotBlank()
             ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
@@ -439,8 +439,8 @@ private fun CreateProductDialog(
                     singleLine = true
                 )
                 scannedCode?.let {
-                    Text("Code à associer : ${it.value}", style = MaterialTheme.typography.bodySmall)
-                    Text("Format : ${it.format}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.code_to_link, it.value), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.format_value, it.format), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -455,6 +455,6 @@ private fun CreateProductDialog(
                 enabled = !isSaving && name.isNotBlank()
             ) { Text(if (isSaving) stringResource(R.string.saving) else "Créer") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Annuler") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text(stringResource(R.string.cancel)) } }
     )
 }
