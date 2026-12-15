@@ -49,7 +49,7 @@ fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceE
             feedback = if (kind == FinancialEntryKind.EXPENSE) context.getString(R.string.operation_saved_expense) else context.getString(R.string.operation_saved_income)
             amount = ""
             note = ""
-        }.onFailure { feedback = it.message ?: context.getString(R.string.operation_save_error) }
+        }.onFailure { feedback = context.getString(R.string.operation_save_error) }
     }
 
     Scaffold(topBar = {
@@ -120,7 +120,7 @@ fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceE
                                     else viewModel.recordTransfer(workspace.id, target.id, value, occurredAt, note) { result ->
                                         saving = false
                                         result.onSuccess { feedback = context.getString(R.string.transfer_saved); amount = ""; note = "" }
-                                            .onFailure { feedback = it.message ?: context.getString(R.string.transfer_save_error) }
+                                            .onFailure { feedback = context.getString(R.string.transfer_save_error) }
                                     }
                                 }
                             }
