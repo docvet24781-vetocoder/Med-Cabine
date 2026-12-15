@@ -46,6 +46,12 @@
     <string name="load_more">جارٍ تحميل المزيد…</string>
     <string name="retry_load_more">إعادة تحميل المزيد</string>
     <string name="scan_product">مسح منتج</string>
+    <string name="scanner_title">ماسح الباركود ورموز QR</string>
+    <string name="scanner_description">ضع الرمز أمام الكاميرا. تتم القراءة على هذا الجهاز.</string>
+    <string name="scanner_manual_entry">إدخال الرمز يدوياً</string>
+    <string name="scanner_permission_denied">لم يُسمح بالوصول إلى الكاميرا. يمكنك إدخال الرمز يدوياً.</string>
+    <string name="scanner_permission_waiting">بانتظار إذن استخدام الكاميرا…</string>
+    <string name="scanner_camera_error">تعذر تشغيل الكاميرا. يمكنك إدخال الرمز يدوياً.</string>
     <string name="close">إغلاق</string>
     <string name="enter_code">إدخال رمز</string>
     <string name="barcode_or_qr">باركود أو QR</string>
