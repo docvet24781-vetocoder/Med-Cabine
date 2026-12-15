@@ -412,7 +412,8 @@ private fun CreateProductDialog(
     onCreate: (String, String) -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    var unit by rememberSaveable { mutableStateOf(stringResource(R.string.default_unit)) }
+    val defaultUnit = stringResource(R.string.default_unit)
+    var unit by rememberSaveable { mutableStateOf(defaultUnit) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
