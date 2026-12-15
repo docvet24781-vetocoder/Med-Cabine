@@ -8,6 +8,9 @@ import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -55,6 +58,50 @@ class CatalogueRepositoryTest {
         assertEquals("0001234567890", lookup?.code?.value)
         assertEquals("EAN_13", lookup?.code?.format)
         assertEquals(1, repository.observeProducts(WORKSPACE_ID).first().size)
+    }
+
+    @Test
+    fun enforcesTwoHundredProductLimitAtomicallyPerWorkspaceIncludingArchivedProducts() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other-workspace")
+        repeat(MAX_PRODUCTS_PER_WORKSPACE - 1) { index ->
+            repository.createProduct(
+                WORKSPACE_ID,
+                "Product ${index.toString().padStart(3, '0')}",
+                "unit"
+            )
+        }
+
+        val concurrentAttempts = (0 until 5).map { index ->
+            async(Dispatchers.IO) {
+                runCatching {
+                    repository.createProduct(WORKSPACE_ID, "Concurrent $index", "unit")
+                }
+            }
+        }.awaitAll()
+
+        assertEquals(1, concurrentAttempts.count { it.isSuccess })
+        assertEquals(
+            4,
+            concurrentAttempts.count { it.exceptionOrNull() is CatalogueLimitReachedException }
+        )
+        assertEquals(MAX_PRODUCTS_PER_WORKSPACE, repository.observeProductCount(WORKSPACE_ID).first())
+
+        val productToArchive = repository.observeProducts(WORKSPACE_ID).first().first()
+        repository.setProductArchived(WORKSPACE_ID, productToArchive.id, true)
+        val archivedCapacityError = runCatching {
+            repository.createProduct(WORKSPACE_ID, "Must remain blocked", "unit")
+        }.exceptionOrNull()
+        assertTrue(archivedCapacityError is CatalogueLimitReachedException)
+        assertEquals(MAX_PRODUCTS_PER_WORKSPACE, repository.observeProductCount(WORKSPACE_ID).first())
+
+        repository.createProduct("other-workspace", "Independent catalogue", "unit")
+        assertEquals(1, repository.observeProductCount("other-workspace").first())
+
+        val pageLimitError = runCatching {
+            repository.observeCatalogue(WORKSPACE_ID, limit = MAX_PRODUCTS_PER_WORKSPACE + 1)
+        }.exceptionOrNull()
+        assertNotNull(pageLimitError)
     }
 
     @Test
