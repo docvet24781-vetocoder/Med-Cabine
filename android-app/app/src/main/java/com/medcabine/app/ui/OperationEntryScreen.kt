@@ -7,6 +7,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.medcabine.app.R
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -24,6 +27,7 @@ private enum class FinancialEntryKind { EXPENSE, INCOME, TRANSFER }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceEntity>, viewModel: OperationEntryViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
     var kind by rememberSaveable(workspace.id) { mutableStateOf(FinancialEntryKind.EXPENSE) }
     var amount by rememberSaveable(workspace.id) { mutableStateOf("") }
     var note by rememberSaveable(workspace.id) { mutableStateOf("") }
@@ -42,29 +46,29 @@ fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceE
     fun complete(result: Result<OperationEntity>) {
         saving = false
         result.onSuccess {
-            feedback = if (kind == FinancialEntryKind.EXPENSE) "Dépense enregistrée." else "Revenu enregistré."
+            feedback = if (kind == FinancialEntryKind.EXPENSE) context.getString(R.string.operation_saved_expense) else context.getString(R.string.operation_saved_income)
             amount = ""
             note = ""
-        }.onFailure { feedback = it.message ?: "Impossible d'enregistrer l'opération." }
+        }.onFailure { feedback = it.message ?: context.getString(R.string.operation_save_error) }
     }
 
     Scaffold(topBar = {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-            TextButton(onClick = onBack, enabled = !saving) { Text("Retour") }
-            Text("Nouvelle opération", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onBack, enabled = !saving) { Text(stringResource(R.string.back)) }
+            Text(stringResource(R.string.new_operation), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(workspace.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
-                Text("Type d'opération", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.operation_type), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     FinancialEntryKind.values().forEach { option ->
                         FilterChip(selected = kind == option, onClick = { kind = option; feedback = null }, label = {
                             Text(when (option) {
-                                FinancialEntryKind.EXPENSE -> "Dépense"
-                                FinancialEntryKind.INCOME -> "Revenu"
-                                FinancialEntryKind.TRANSFER -> "Transfert"
+                                FinancialEntryKind.EXPENSE -> stringResource(R.string.expense)
+                                FinancialEntryKind.INCOME -> stringResource(R.string.income_singular)
+                                FinancialEntryKind.TRANSFER -> stringResource(R.string.transfer)
                             })
                         })
                     }
@@ -73,13 +77,13 @@ fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceE
             item {
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Date", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.date), fontWeight = FontWeight.SemiBold)
                         OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) { Text(formatEntryDate(occurredAt)) }
-                        OutlinedTextField(amount, { amount = it.take(24); feedback = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Montant (" + workspace.currencyCode + ")") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(amount, { amount = it.take(24); feedback = null }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.amount_currency, workspace.currencyCode)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                         if (kind == FinancialEntryKind.TRANSFER) {
                             Box {
                                 OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(destination?.name ?: "Choisir l'espace destinataire")
+                                    Text(destination?.name ?: stringResource(R.string.choose_destination))
                                 }
                                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                     destinations.forEach { target ->
@@ -87,21 +91,21 @@ fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceE
                                     }
                                 }
                             }
-                            if (destinations.isEmpty()) Text("Aucun autre espace actif avec la même devise (" + workspace.currencyCode + ").", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            if (destinations.isEmpty()) Text(stringResource(R.string.no_other_workspace_currency, workspace.currencyCode), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
-                        OutlinedTextField(note, { note = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Note (facultative)") }, minLines = 2)
+                        OutlinedTextField(note, { note = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.note_optional)) }, minLines = 2)
                     }
                 }
             }
             item {
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Récapitulatif", fontWeight = FontWeight.SemiBold)
-                        Text(parsed?.let { MoneyAmount.formatMinorUnits(it) + " " + workspace.currencyCode } ?: "Montant à vérifier", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.summary), fontWeight = FontWeight.SemiBold)
+                        Text(parsed?.let { MoneyAmount.formatMinorUnits(it) + " " + workspace.currencyCode } ?: stringResource(R.string.amount_to_check), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Text(when (kind) {
-                            FinancialEntryKind.EXPENSE -> "Comptabilisée uniquement comme dépense."
-                            FinancialEntryKind.INCOME -> "Comptabilisée uniquement comme revenu."
-                            FinancialEntryKind.TRANSFER -> "Sortie dans cet espace et entrée dans l'espace destinataire, sans devenir une dépense ni un revenu."
+                            FinancialEntryKind.EXPENSE -> stringResource(R.string.expense_only)
+                            FinancialEntryKind.INCOME -> stringResource(R.string.income_only)
+                            FinancialEntryKind.TRANSFER -> stringResource(R.string.transfer_explanation)
                         }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(onClick = {
                             val value = parsed ?: return@Button
@@ -115,13 +119,13 @@ fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceE
                                     if (target == null) saving = false
                                     else viewModel.recordTransfer(workspace.id, target.id, value, occurredAt, note) { result ->
                                         saving = false
-                                        result.onSuccess { feedback = "Transfert enregistré dans les deux espaces."; amount = ""; note = "" }
-                                            .onFailure { feedback = it.message ?: "Impossible d'enregistrer le transfert." }
+                                        result.onSuccess { feedback = context.getString(R.string.transfer_saved); amount = ""; note = "" }
+                                            .onFailure { feedback = it.message ?: context.getString(R.string.transfer_save_error) }
                                     }
                                 }
                             }
                         }, enabled = valid && !saving, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (saving) "Enregistrement…" else "Enregistrer")
+                            Text(if (saving) stringResource(R.string.saving) else stringResource(R.string.save))
                         }
                     }
                 }
@@ -131,8 +135,8 @@ fun OperationEntryScreen(workspace: WorkspaceEntity, workspaces: List<WorkspaceE
     }
     if (showDatePicker) {
         DatePickerDialog(onDismissRequest = { showDatePicker = false }, confirmButton = {
-            TextButton(onClick = { occurredAt = dateState.selectedDateMillis ?: occurredAt; showDatePicker = false }) { Text("Confirmer") }
-        }, dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Annuler") } }) {
+            TextButton(onClick = { occurredAt = dateState.selectedDateMillis ?: occurredAt; showDatePicker = false }) { Text(stringResource(R.string.confirm)) }
+        }, dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) } }) {
             DatePicker(state = dateState)
         }
     }
