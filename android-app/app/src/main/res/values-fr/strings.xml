@@ -211,4 +211,5 @@
     <string name="unknown_purchase_code">Code inconnu dans ce catalogue. Ajoutez d’abord le produit au catalogue.</string>
     <string name="purchase_code_lookup_error">La recherche du code a échoué.</string>
     <string name="manual_code_guidance">Saisissez le code dans le champ de recherche du catalogue.</string>
+    <string name="default_unit">unité</string>
 </resources>
