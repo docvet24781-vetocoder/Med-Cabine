@@ -333,7 +333,7 @@ fun PurchaseScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = isFormValid && !isSaving
-                        ) { Text(if (isSaving) stringResource(R.string.saving) else "Enregistrer l'achat") }
+                        ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.save_purchase)) }
                     }
                 }
             }
