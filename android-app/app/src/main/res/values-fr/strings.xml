@@ -213,4 +213,5 @@
     <string name="manual_code_guidance">Saisissez le code dans le champ de recherche du catalogue.</string>
     <string name="default_unit">unité</string>
     <string name="latest_price_recorded_value">Dernier prix enregistré : %1$s %2$s — modifiable.</string>
+    <string name="save_purchase">Enregistrer l’achat</string>
 </resources>
