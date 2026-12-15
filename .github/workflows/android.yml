@@ -711,6 +711,15 @@ jobs:
               sys.exit(1)
           PY
 
+      - name: Upload installable debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: med-cabine-debug-apk-api-${{ matrix.api-level }}
+          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Android and JVM test reports
         if: always()
         uses: actions/upload-artifact@v4
