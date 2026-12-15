@@ -22,9 +22,6 @@ class CatalogueViewModel(private val repository: CatalogueRepository) : ViewMode
     fun observeProducts(workspaceId: String): Flow<List<ProductEntity>> =
         repository.observeProducts(workspaceId)
 
-    fun observeProductCount(workspaceId: String): Flow<Int> =
-        repository.observeProductCount(workspaceId)
-
     fun pagedCatalogue(workspaceId: String, query: String, includeArchived: Boolean): Flow<PagingData<ProductEntity>> =
         repository.pagedCatalogue(workspaceId, query, includeArchived)
 
