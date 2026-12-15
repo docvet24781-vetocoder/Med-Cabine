@@ -46,6 +46,12 @@
     <string name="load_more">Chargement de plus…</string>
     <string name="retry_load_more">Réessayer de charger la suite</string>
     <string name="scan_product">Scanner un produit</string>
+    <string name="scanner_title">Scanner de codes-barres et QR</string>
+    <string name="scanner_description">Placez le code dans le champ de la caméra. La lecture est effectuée sur l'appareil.</string>
+    <string name="scanner_manual_entry">Saisir le code manuellement</string>
+    <string name="scanner_permission_denied">L’accès à la caméra n’est pas autorisé. Vous pouvez saisir le code manuellement.</string>
+    <string name="scanner_permission_waiting">En attente de l’autorisation de la caméra…</string>
+    <string name="scanner_camera_error">La caméra n’a pas pu démarrer. Vous pouvez saisir le code manuellement.</string>
     <string name="close">Fermer</string>
     <string name="enter_code">Saisir un code</string>
     <string name="barcode_or_qr">Code-barres ou QR</string>
