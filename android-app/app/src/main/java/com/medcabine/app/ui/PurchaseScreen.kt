@@ -327,7 +327,7 @@ fun PurchaseScreen(
                                         productQuery = ""
                                         showProductResults = false
                                     }.onFailure { error ->
-                                        feedback = error.message ?: context.getString(R.string.save_purchase_error)
+                                        feedback = context.getString(R.string.save_purchase_error)
                                     }
                                 }
                             },
@@ -361,7 +361,7 @@ fun PurchaseScreen(
                                         addProduct(product)
                                     }
                                 }.onFailure { error ->
-                                    feedback = error.message ?: context.getString(R.string.purchase_code_lookup_error)
+                                    feedback = context.getString(R.string.purchase_code_lookup_error)
                                 }
                             }
                         },
