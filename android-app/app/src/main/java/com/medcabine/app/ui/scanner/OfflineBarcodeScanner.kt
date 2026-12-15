@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,6 +68,7 @@ fun OfflineBarcodeScanner(
     }
     var permissionDenied by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf(false) }
+    var cameraSessionKey by remember { mutableStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -97,17 +99,26 @@ fun OfflineBarcodeScanner(
 
         when {
             permissionGranted -> {
-                CameraPreview(
-                    lifecycleOwner = lifecycleOwner,
-                    onCodeDetected = onCodeDetected,
-                    onCameraError = { cameraError = true },
-                    modifier = Modifier.fillMaxWidth().height(320.dp)
-                )
+                key(cameraSessionKey) {
+                    CameraPreview(
+                        lifecycleOwner = lifecycleOwner,
+                        onCodeDetected = onCodeDetected,
+                        onCameraError = { cameraError = true },
+                        modifier = Modifier.fillMaxWidth().height(320.dp)
+                    )
+                }
                 if (cameraError) {
                     Text(
                         stringResource(R.string.scanner_camera_error),
                         color = MaterialTheme.colorScheme.error
                     )
+                    OutlinedButton(
+                        onClick = {
+                            cameraError = false
+                            cameraSessionKey += 1
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(R.string.scanner_retry_camera)) }
                 }
                 OutlinedButton(
                     onClick = onManualEntryRequested,
@@ -119,6 +130,13 @@ fun OfflineBarcodeScanner(
                     stringResource(R.string.scanner_permission_denied),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                OutlinedButton(
+                    onClick = {
+                        permissionDenied = false
+                        permissionLauncher.launch(Manifest.permission.CAMERA)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.scanner_retry_permission)) }
                 Button(
                     onClick = onManualEntryRequested,
                     modifier = Modifier.fillMaxWidth()
@@ -183,11 +201,11 @@ private fun CameraPreview(
     )
 
     DisposableEffect(lifecycleOwner, previewView, scanner, analyzerExecutor) {
-        var disposed = false
+        val disposed = AtomicBoolean(false)
         val mainExecutor = ContextCompat.getMainExecutor(context)
 
         cameraProviderFuture.addListener({
-            if (disposed) return@addListener
+            if (disposed.get()) return@addListener
             try {
                 val cameraProvider = cameraProviderFuture.get()
                 val preview = Preview.Builder().build().also {
@@ -198,7 +216,7 @@ private fun CameraPreview(
                     .build()
 
                 analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
-                    if (resultDelivered.get() || !frameProcessing.compareAndSet(false, true)) {
+                    if (disposed.get() || resultDelivered.get() || !frameProcessing.compareAndSet(false, true)) {
                         imageProxy.close()
                         return@setAnalyzer
                     }
@@ -214,7 +232,7 @@ private fun CameraPreview(
                             )
                             scanner.process(inputImage)
                                 .addOnSuccessListener { barcodes ->
-                                    if (!resultDelivered.get()) {
+                                    if (!disposed.get() && !resultDelivered.get()) {
                                         val result = barcodes.firstNotNullOfOrNull { barcode ->
                                             val rawValue = barcode.rawValue
                                                 ?.takeIf { it.isNotBlank() }
@@ -240,7 +258,7 @@ private fun CameraPreview(
                         } catch (_: Exception) {
                             frameProcessing.set(false)
                             imageProxy.close()
-                            currentOnCameraError()
+                            if (!disposed.get()) currentOnCameraError()
                         }
                     }
                 }
@@ -253,12 +271,12 @@ private fun CameraPreview(
                     analysis
                 )
             } catch (_: Exception) {
-                currentOnCameraError()
+                if (!disposed.get()) currentOnCameraError()
             }
         }, mainExecutor)
 
         onDispose {
-            disposed = true
+            disposed.set(true)
             cameraProviderFuture.addListener({
                 runCatching { cameraProviderFuture.get().unbindAll() }
             }, mainExecutor)
