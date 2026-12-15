@@ -27,8 +27,6 @@
     <string name="create">Créer</string>
     <string name="cancel">Annuler</string>
     <string name="catalogue_title">Catalogue</string>
-    <string name="catalogue_capacity">Capacité du catalogue : %1$d / %2$d produits (archives incluses)</string>
-    <string name="catalogue_limit_reached">Ce catalogue contient déjà le maximum de 200 produits, archives comprises.</string>
     <string name="back_to_workspaces">Retour aux espaces</string>
     <string name="add_product">Ajouter un produit</string>
     <string name="scan">Scanner</string>
