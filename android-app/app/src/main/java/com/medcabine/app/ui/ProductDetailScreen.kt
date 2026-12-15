@@ -72,7 +72,7 @@ fun ProductDetailScreen(
                 history = it
                 historyError = null
             }.onFailure {
-                historyError = it.message ?: context.getString(R.string.price_history_load_error)
+                historyError = context.getString(R.string.price_history_load_error)
             }
         }
     }
@@ -86,7 +86,7 @@ fun ProductDetailScreen(
                 showScanner = false
                 feedback = context.getString(R.string.identifier_added)
             }.onFailure {
-                feedback = it.message ?: context.getString(R.string.identifier_add_error)
+                feedback = context.getString(R.string.identifier_add_error)
             }
         }
     }
@@ -229,7 +229,7 @@ fun ProductDetailScreen(
                             result.onSuccess {
                                 codeToRemove = null
                                 feedback = context.getString(R.string.identifier_removed)
-                            }.onFailure { feedback = it.message ?: context.getString(R.string.identifier_remove_error) }
+                            }.onFailure { feedback = context.getString(R.string.identifier_remove_error) }
                         }
                     },
                     enabled = !isSaving
