@@ -133,6 +133,13 @@ class WorkspaceLocalizationResourcesTest {
 
     @Test
     fun operationEntryAndPaymentScreensAreLocalizedAcrossSupportedLanguages() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        fun localized(language: String, key: Int, vararg args: Any): String {
+            val configuration = Configuration(base.resources.configuration).apply {
+                setLocale(Locale(language))
+            }
+            return base.createConfigurationContext(configuration).resources.getString(key, *args)
+        }
         assertEquals("New operation", localized("en", R.string.new_operation))
         assertEquals("Nouvelle opération", localized("fr", R.string.new_operation))
         assertEquals("عملية جديدة", localized("ar", R.string.new_operation))
