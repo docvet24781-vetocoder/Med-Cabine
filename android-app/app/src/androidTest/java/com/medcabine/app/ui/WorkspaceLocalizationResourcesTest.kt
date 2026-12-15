@@ -14,6 +14,24 @@ import java.util.Locale
 class WorkspaceLocalizationResourcesTest {
 
     @Test
+    fun productValidationErrorsAreLocalizedAcrossSupportedLanguages() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        fun localized(language: String, key: Int): String {
+            val configuration = Configuration(base.resources.configuration).apply {
+                setLocale(Locale(language))
+            }
+            return base.createConfigurationContext(configuration).resources.getString(key)
+        }
+
+        assertEquals("Enter a valid product name.", localized("en", R.string.invalid_product_name))
+        assertEquals("Saisissez un nom de produit valide.", localized("fr", R.string.invalid_product_name))
+        assertEquals("أدخل اسمًا صالحًا للمنتج.", localized("ar", R.string.invalid_product_name))
+        assertEquals("Enter a valid product code.", localized("en", R.string.invalid_product_code))
+        assertEquals("Saisissez un code produit valide.", localized("fr", R.string.invalid_product_code))
+        assertEquals("أدخل رمز منتج صالحًا.", localized("ar", R.string.invalid_product_code))
+    }
+
+    @Test
     fun scannerMessagesAreLocalizedAcrossSupportedLanguages() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         fun localized(language: String, key: Int): String {
