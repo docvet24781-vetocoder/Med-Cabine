@@ -1,6 +1,7 @@
 package com.medcabine.app.ui
 
 import com.medcabine.app.R
+import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +27,7 @@ import java.util.Locale
 
 @Composable
 fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
     val purchases by viewModel.observeOpenPurchases(workspace.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var selected by remember { mutableStateOf<PurchaseBalanceRow?>(null) }
     var amount by rememberSaveable { mutableStateOf("") }
@@ -35,7 +37,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
     Scaffold(topBar = {
         Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.payments), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onBack) { Text("Retour") }
+            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
         }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -49,12 +51,12 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
             items(purchases, key = { it.purchaseOperationId }) { p ->
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(p.supplierName?.takeIf(String::isNotBlank) ?: "Achat sans fournisseur", fontWeight = FontWeight.SemiBold)
+                        Text(p.supplierName?.takeIf(String::isNotBlank) ?: stringResource(R.string.purchase_without_supplier), fontWeight = FontWeight.SemiBold)
                         Text(paymentDate(p.occurredAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (!p.note.isNullOrBlank()) Text(p.note, style = MaterialTheme.typography.bodySmall)
-                        BalanceLine("Total achat", p.purchaseAmountMinor, workspace.currencyCode)
-                        BalanceLine("Déjà versé", p.paidAmountMinor, workspace.currencyCode)
-                        BalanceLine("Reste à payer", p.outstandingAmountMinor, workspace.currencyCode, true)
+                        BalanceLine(stringResource(R.string.purchase_total_label), p.purchaseAmountMinor, workspace.currencyCode)
+                        BalanceLine(stringResource(R.string.already_paid), p.paidAmountMinor, workspace.currencyCode)
+                        BalanceLine(stringResource(R.string.remaining_to_pay), p.outstandingAmountMinor, workspace.currencyCode, true)
                         Button(onClick = {
                             selected = p
                             amount = MoneyAmount.formatMinorUnits(p.outstandingAmountMinor)
@@ -75,7 +77,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
             title = { Text(stringResource(R.string.record_payment)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Solde : " + MoneyAmount.formatMinorUnits(p.outstandingAmountMinor) + " " + workspace.currencyCode)
+                    Text(stringResource(R.string.balance_value, MoneyAmount.formatMinorUnits(p.outstandingAmountMinor) + " " + workspace.currencyCode))
                     OutlinedTextField(amount, { amount = it.take(24) }, label = { Text(stringResource(R.string.amount_paid)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(note, { note = it.take(2_000) }, label = { Text(stringResource(R.string.note_optional)) }, minLines = 2)
                     if (parsed != null && parsed > p.outstandingAmountMinor) Text(stringResource(R.string.payment_exceeds_balance), color = MaterialTheme.colorScheme.error)
@@ -89,12 +91,12 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                         saving = false
                         result.onSuccess {
                             selected = null
-                            feedback = "Versement enregistré : " + MoneyAmount.formatMinorUnits(it.amountMinor) + " " + workspace.currencyCode
-                        }.onFailure { feedback = it.message ?: "Impossible d'enregistrer le versement." }
+                            feedback = context.getString(R.string.payment_saved_value, MoneyAmount.formatMinorUnits(it.amountMinor) + " " + workspace.currencyCode)
+                        }.onFailure { feedback = it.message ?: context.getString(R.string.payment_save_error) }
                     }
                 }) { Text(if (saving) stringResource(R.string.saving) else stringResource(R.string.confirm)) }
             },
-            dismissButton = { TextButton(enabled = !saving, onClick = { selected = null }) { Text("Annuler") } }
+            dismissButton = { TextButton(enabled = !saving, onClick = { selected = null }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }
