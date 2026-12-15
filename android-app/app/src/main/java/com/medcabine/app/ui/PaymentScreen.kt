@@ -92,7 +92,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                         result.onSuccess {
                             selected = null
                             feedback = context.getString(R.string.payment_saved_value, MoneyAmount.formatMinorUnits(it.amountMinor) + " " + workspace.currencyCode)
-                        }.onFailure { feedback = it.message ?: context.getString(R.string.payment_save_error) }
+                        }.onFailure { feedback = context.getString(R.string.payment_save_error) }
                     }
                 }) { Text(if (saving) stringResource(R.string.saving) else stringResource(R.string.confirm)) }
             },
