@@ -64,6 +64,8 @@
     <string name="restore_product_success">Produit restauré.</string>
     <string name="edit_product_title">Modifier le produit</string>
     <string name="product_name">Nom du produit</string>
+    <string name="invalid_product_name">Saisissez un nom de produit valide.</string>
+    <string name="invalid_product_code">Saisissez un code produit valide.</string>
     <string name="unit">Unité</string>
     <string name="save">Enregistrer</string>
     <string name="saving">Enregistrement…</string>
