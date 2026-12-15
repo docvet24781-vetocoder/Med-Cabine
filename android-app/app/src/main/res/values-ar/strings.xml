@@ -213,4 +213,5 @@
     <string name="manual_code_guidance">أدخل الرمز في خانة البحث داخل الكتالوج.</string>
     <string name="default_unit">وحدة</string>
     <string name="latest_price_recorded_value">آخر سعر مسجل: %1$s %2$s — قابل للتعديل.</string>
+    <string name="save_purchase">حفظ الشراء</string>
 </resources>
