@@ -52,6 +52,8 @@
     <string name="scanner_permission_denied">لم يُسمح بالوصول إلى الكاميرا. يمكنك إدخال الرمز يدوياً.</string>
     <string name="scanner_permission_waiting">بانتظار إذن استخدام الكاميرا…</string>
     <string name="scanner_camera_error">تعذر تشغيل الكاميرا. يمكنك إدخال الرمز يدوياً.</string>
+    <string name="scanner_retry_camera">إعادة تشغيل الكاميرا</string>
+    <string name="scanner_retry_permission">إعادة طلب إذن الكاميرا</string>
     <string name="close">إغلاق</string>
     <string name="enter_code">إدخال رمز</string>
     <string name="barcode_or_qr">باركود أو QR</string>
