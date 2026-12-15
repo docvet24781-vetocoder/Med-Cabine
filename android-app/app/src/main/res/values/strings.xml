@@ -46,6 +46,12 @@
     <string name="load_more">Loading more…</string>
     <string name="retry_load_more">Retry loading more</string>
     <string name="scan_product">Scan a product</string>
+    <string name="scanner_title">Barcode and QR scanner</string>
+    <string name="scanner_description">Place the code in the camera view. Scanning is performed on this device.</string>
+    <string name="scanner_manual_entry">Enter code manually</string>
+    <string name="scanner_permission_denied">Camera access is not allowed. You can enter the code manually.</string>
+    <string name="scanner_permission_waiting">Waiting for camera permission…</string>
+    <string name="scanner_camera_error">The camera could not be started. You can enter the code manually.</string>
     <string name="close">Close</string>
     <string name="enter_code">Enter a code</string>
     <string name="barcode_or_qr">Barcode or QR code</string>
