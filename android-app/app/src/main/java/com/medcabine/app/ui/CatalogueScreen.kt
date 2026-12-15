@@ -35,12 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.items
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.medcabine.app.data.CatalogueLimitReachedException
-import com.medcabine.app.data.MAX_PRODUCTS_PER_WORKSPACE
 import com.medcabine.app.data.ProductCodeInput
 import com.medcabine.app.data.ProductNamePolicy
 import com.medcabine.app.data.local.ProductEntity
@@ -51,8 +48,6 @@ import com.medcabine.app.ui.scanner.ScannedProductCode
 @Composable
 fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    val productCountFlow = remember(workspace.id) { viewModel.observeProductCount(workspace.id) }
-    val productCount by productCountFlow.collectAsStateWithLifecycle(initialValue = 0)
     var searchQuery by rememberSaveable(workspace.id) { mutableStateOf("") }
     var showArchived by rememberSaveable(workspace.id) { mutableStateOf(false) }
     val productsFlow = remember(workspace.id, searchQuery, showArchived) {
@@ -107,11 +102,6 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                 TextButton(onClick = onBack) { Text(stringResource(R.string.back_to_workspaces)) }
                 Text(stringResource(R.string.catalogue_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(workspace.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    stringResource(R.string.catalogue_capacity, productCount, MAX_PRODUCTS_PER_WORKSPACE),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     ) { padding ->
@@ -122,11 +112,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
         ) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { showCreateDialog = true },
-                        modifier = Modifier.weight(1f),
-                        enabled = productCount < MAX_PRODUCTS_PER_WORKSPACE
-                    ) {
+                    Button(onClick = { showCreateDialog = true }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.add_product))
                     }
                     OutlinedButton(onClick = { showScanner = true }, modifier = Modifier.weight(1f)) {
@@ -359,11 +345,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                         pendingCode = null
                         feedback = context.getString(R.string.product_added_to_catalogue, product.name)
                     }.onFailure { error ->
-                        feedback = if (error is CatalogueLimitReachedException) {
-                            context.getString(R.string.catalogue_limit_reached)
-                        } else {
-                            error.message ?: context.getString(R.string.create_product_error)
-                        }
+                        feedback = error.message ?: context.getString(R.string.create_product_error)
                     }
                 }
             }
