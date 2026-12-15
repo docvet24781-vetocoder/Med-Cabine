@@ -212,4 +212,5 @@
     <string name="purchase_code_lookup_error">La recherche du code a échoué.</string>
     <string name="manual_code_guidance">Saisissez le code dans le champ de recherche du catalogue.</string>
     <string name="default_unit">unité</string>
+    <string name="latest_price_recorded_value">Dernier prix enregistré : %1$s %2$s — modifiable.</string>
 </resources>
