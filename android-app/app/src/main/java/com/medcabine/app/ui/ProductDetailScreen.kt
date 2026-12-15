@@ -272,6 +272,7 @@ private fun AddProductCodeDialog(
     var format by rememberSaveable { mutableStateOf("UNKNOWN") }
     var expanded by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    val invalidCodeMessage = stringResource(R.string.invalid_product_code)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_identifier)) },
@@ -302,7 +303,7 @@ private fun AddProductCodeDialog(
                 onClick = {
                     val normalized = runCatching { ProductCodePolicy.normalizeValue(value) }
                     if (normalized.isSuccess) onAdd(normalized.getOrThrow(), format)
-                    else validationError = normalized.exceptionOrNull()?.message
+                    else validationError = invalidCodeMessage
                 },
                 enabled = !isSaving && value.isNotBlank()
             ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.add)) }
