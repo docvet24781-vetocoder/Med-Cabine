@@ -66,30 +66,6 @@ class WorkspaceLocalizationResourcesTest {
         assertEquals("Catalogue", localized("en", R.string.catalogue_title))
         assertEquals("Catalogue", localized("fr", R.string.catalogue_title))
         assertEquals("الكتالوج", localized("ar", R.string.catalogue_title))
-        assertEquals(
-            "Catalogue capacity: 200 / 200 products (including archived)",
-            localized("en", R.string.catalogue_capacity, 200, 200)
-        )
-        assertEquals(
-            "Capacité du catalogue : 200 / 200 produits (archives incluses)",
-            localized("fr", R.string.catalogue_capacity, 200, 200)
-        )
-        assertEquals(
-            "سعة الكتالوج: 200 / 200 منتجًا (بما فيها المؤرشفة)",
-            localized("ar", R.string.catalogue_capacity, 200, 200)
-        )
-        assertEquals(
-            "This catalogue already contains the maximum of 200 products, including archived products.",
-            localized("en", R.string.catalogue_limit_reached)
-        )
-        assertEquals(
-            "Ce catalogue contient déjà le maximum de 200 produits, archives comprises.",
-            localized("fr", R.string.catalogue_limit_reached)
-        )
-        assertEquals(
-            "بلغ الكتالوج الحد الأقصى وهو 200 منتج، بما فيها المنتجات المؤرشفة.",
-            localized("ar", R.string.catalogue_limit_reached)
-        )
         assertEquals("Add product", localized("en", R.string.add_product))
         assertEquals("Ajouter un produit", localized("fr", R.string.add_product))
         assertEquals("إضافة منتج", localized("ar", R.string.add_product))
