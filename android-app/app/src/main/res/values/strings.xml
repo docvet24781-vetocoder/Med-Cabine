@@ -52,6 +52,8 @@
     <string name="scanner_permission_denied">Camera access is not allowed. You can enter the code manually.</string>
     <string name="scanner_permission_waiting">Waiting for camera permission…</string>
     <string name="scanner_camera_error">The camera could not be started. You can enter the code manually.</string>
+    <string name="scanner_retry_camera">Retry camera</string>
+    <string name="scanner_retry_permission">Try camera permission again</string>
     <string name="close">Close</string>
     <string name="enter_code">Enter a code</string>
     <string name="barcode_or_qr">Barcode or QR code</string>
