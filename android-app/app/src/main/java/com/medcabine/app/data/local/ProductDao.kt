@@ -54,6 +54,12 @@ abstract class ProductDao {
     """)
     abstract fun pagingCatalogue(workspaceId: String, query: String, includeArchived: Boolean): PagingSource<Int, ProductEntity>
 
+    @Query("SELECT COUNT(*) FROM products WHERE workspaceId = :workspaceId")
+    abstract suspend fun countWorkspaceProducts(workspaceId: String): Int
+
+    @Query("SELECT COUNT(*) FROM products WHERE workspaceId = :workspaceId")
+    abstract fun observeWorkspaceProductCount(workspaceId: String): Flow<Int>
+
     @Query("""
         SELECT * FROM products
         WHERE workspaceId = :workspaceId AND isArchived = 0
