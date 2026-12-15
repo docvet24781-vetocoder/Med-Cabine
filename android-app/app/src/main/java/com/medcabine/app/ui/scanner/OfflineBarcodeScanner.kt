@@ -139,7 +139,7 @@ fun OfflineBarcodeScanner(
 private fun CameraPreview(
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
     onCodeDetected: (ScannedProductCode) -> Unit,
-    onCameraError: (String) -> Unit,
+    onCameraError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -237,12 +237,10 @@ private fun CameraPreview(
                                     frameProcessing.set(false)
                                     imageProxy.close()
                                 }
-                        } catch (exception: Exception) {
+                        } catch (_: Exception) {
                             frameProcessing.set(false)
                             imageProxy.close()
-                            currentOnCameraError(
-                                exception.localizedMessage ?: "Erreur pendant l'analyse du code."
-                            )
+                            currentOnCameraError()
                         }
                     }
                 }
@@ -254,10 +252,8 @@ private fun CameraPreview(
                     preview,
                     analysis
                 )
-            } catch (exception: Exception) {
-                currentOnCameraError(
-                    exception.localizedMessage ?: "Impossible de démarrer la caméra."
-                )
+            } catch (_: Exception) {
+                currentOnCameraError()
             }
         }, mainExecutor)
 
