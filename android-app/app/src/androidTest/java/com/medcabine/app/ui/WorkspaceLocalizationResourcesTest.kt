@@ -83,6 +83,37 @@ class WorkspaceLocalizationResourcesTest {
     }
 
     @Test
+    fun catalogueAndPurchaseScreensAreLocalizedAcrossSupportedLanguages() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        fun localized(language: String, key: Int, vararg args: Any): String {
+            val configuration = Configuration(base.resources.configuration).apply { setLocale(Locale(language)) }
+            return base.createConfigurationContext(configuration).resources.getString(key, *args)
+        }
+        assertEquals("Show archived products", localized("en", R.string.show_archived))
+        assertEquals("Afficher les produits archivés", localized("fr", R.string.show_archived))
+        assertEquals("إظهار المنتجات المؤرشفة", localized("ar", R.string.show_archived))
+        assertEquals("Unit: kg", localized("en", R.string.unit_value, "kg"))
+        assertEquals("Unité : kg", localized("fr", R.string.unit_value, "kg"))
+        assertEquals("الوحدة: kg", localized("ar", R.string.unit_value, "kg"))
+        assertEquals("Product “Vaccine” added to the catalogue.", localized("en", R.string.product_added_to_catalogue, "Vaccine"))
+        assertEquals("Le produit « Vaccine » a été ajouté au catalogue.", localized("fr", R.string.product_added_to_catalogue, "Vaccine"))
+        assertEquals("تمت إضافة المنتج «Vaccine» إلى الكتالوج.", localized("ar", R.string.product_added_to_catalogue, "Vaccine"))
+        assertEquals("Add a line", localized("en", R.string.add_purchase_line))
+        assertEquals("Ajouter une ligne", localized("fr", R.string.add_purchase_line))
+        assertEquals("إضافة سطر", localized("ar", R.string.add_purchase_line))
+        assertEquals("Last price: 12.50 DZD", localized("en", R.string.last_purchase_price_value, "12.50", "DZD"))
+        assertEquals("Dernier prix : 12.50 DZD", localized("fr", R.string.last_purchase_price_value, "12.50", "DZD"))
+        assertEquals("آخر سعر: 12.50 DZD", localized("ar", R.string.last_purchase_price_value, "12.50", "DZD"))
+        assertEquals("Line total: 25.00 DZD", localized("en", R.string.line_total_value, "25.00", "DZD"))
+        assertEquals("Total de la ligne : 25.00 DZD", localized("fr", R.string.line_total_value, "25.00", "DZD"))
+        assertEquals("إجمالي السطر: 25.00 DZD", localized("ar", R.string.line_total_value, "25.00", "DZD"))
+        assertEquals("Purchase saved: 25.00 DZD.", localized("en", R.string.purchase_saved_value, "25.00", "DZD"))
+        assertEquals("Achat enregistré : 25.00 DZD.", localized("fr", R.string.purchase_saved_value, "25.00", "DZD"))
+        assertEquals("تم تسجيل الشراء: 25.00 DZD.", localized("ar", R.string.purchase_saved_value, "25.00", "DZD"))
+        assertEquals(View.LAYOUT_DIRECTION_RTL, base.createConfigurationContext(Configuration(base.resources.configuration).apply { setLocale(Locale("ar")) }).resources.configuration.layoutDirection)
+    }
+
+    @Test
     fun dashboardHistoryAndProductDetailsAreLocalizedAcrossSupportedLanguages() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         fun localized(language: String, key: Int, vararg args: Any): String {
