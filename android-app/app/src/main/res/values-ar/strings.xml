@@ -27,6 +27,8 @@
     <string name="create">إنشاء</string>
     <string name="cancel">إلغاء</string>
     <string name="catalogue_title">الكتالوج</string>
+    <string name="catalogue_capacity">سعة الكتالوج: %1$d / %2$d منتجًا (بما فيها المؤرشفة)</string>
+    <string name="catalogue_limit_reached">بلغ الكتالوج الحد الأقصى وهو 200 منتج، بما فيها المنتجات المؤرشفة.</string>
     <string name="back_to_workspaces">العودة إلى مساحات العمل</string>
     <string name="add_product">إضافة منتج</string>
     <string name="scan">مسح</string>
