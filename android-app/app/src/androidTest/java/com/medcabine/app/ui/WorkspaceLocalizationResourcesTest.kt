@@ -14,6 +14,48 @@ import java.util.Locale
 class WorkspaceLocalizationResourcesTest {
 
     @Test
+    fun scannerMessagesAreLocalizedAcrossSupportedLanguages() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        fun localized(language: String, key: Int): String {
+            val configuration = Configuration(base.resources.configuration).apply {
+                setLocale(Locale(language))
+            }
+            return base.createConfigurationContext(configuration).resources.getString(key)
+        }
+
+        assertEquals("Barcode and QR scanner", localized("en", R.string.scanner_title))
+        assertEquals("Scanner de codes-barres et QR", localized("fr", R.string.scanner_title))
+        assertEquals("ماسح الباركود ورموز QR", localized("ar", R.string.scanner_title))
+        assertEquals("Enter code manually", localized("en", R.string.scanner_manual_entry))
+        assertEquals("Saisir le code manuellement", localized("fr", R.string.scanner_manual_entry))
+        assertEquals("إدخال الرمز يدوياً", localized("ar", R.string.scanner_manual_entry))
+        assertEquals(
+            "Camera access is not allowed. You can enter the code manually.",
+            localized("en", R.string.scanner_permission_denied)
+        )
+        assertEquals(
+            "L’accès à la caméra n’est pas autorisé. Vous pouvez saisir le code manuellement.",
+            localized("fr", R.string.scanner_permission_denied)
+        )
+        assertEquals(
+            "لم يُسمح بالوصول إلى الكاميرا. يمكنك إدخال الرمز يدوياً.",
+            localized("ar", R.string.scanner_permission_denied)
+        )
+        assertEquals(
+            "The camera could not be started. You can enter the code manually.",
+            localized("en", R.string.scanner_camera_error)
+        )
+        assertEquals(
+            "La caméra n’a pas pu démarrer. Vous pouvez saisir le code manuellement.",
+            localized("fr", R.string.scanner_camera_error)
+        )
+        assertEquals(
+            "تعذر تشغيل الكاميرا. يمكنك إدخال الرمز يدوياً.",
+            localized("ar", R.string.scanner_camera_error)
+        )
+    }
+
+    @Test
     fun workspaceShellProvidesFrenchEnglishAndArabicResourcesWithExpectedDirection() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
 
