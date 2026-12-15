@@ -64,6 +64,8 @@
     <string name="restore_product_success">تمت استعادة المنتج.</string>
     <string name="edit_product_title">تعديل المنتج</string>
     <string name="product_name">اسم المنتج</string>
+    <string name="invalid_product_name">أدخل اسمًا صالحًا للمنتج.</string>
+    <string name="invalid_product_code">أدخل رمز منتج صالحًا.</string>
     <string name="unit">الوحدة</string>
     <string name="save">حفظ</string>
     <string name="saving">جارٍ الحفظ…</string>
