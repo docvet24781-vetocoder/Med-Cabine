@@ -31,8 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.medcabine.app.R
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScanner
@@ -64,7 +66,7 @@ fun OfflineBarcodeScanner(
         )
     }
     var permissionDenied by remember { mutableStateOf(false) }
-    var cameraError by remember { mutableStateOf<String?>(null) }
+    var cameraError by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -84,11 +86,11 @@ fun OfflineBarcodeScanner(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Scanner de codes-barres et QR",
+            text = stringResource(R.string.scanner_title),
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            text = "Placez le code dans le champ de la caméra. La lecture est effectuée sur l'appareil.",
+            text = stringResource(R.string.scanner_description),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -98,33 +100,36 @@ fun OfflineBarcodeScanner(
                 CameraPreview(
                     lifecycleOwner = lifecycleOwner,
                     onCodeDetected = onCodeDetected,
-                    onCameraError = { cameraError = it },
+                    onCameraError = { cameraError = true },
                     modifier = Modifier.fillMaxWidth().height(320.dp)
                 )
-                cameraError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
+                if (cameraError) {
+                    Text(
+                        stringResource(R.string.scanner_camera_error),
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
                 OutlinedButton(
                     onClick = onManualEntryRequested,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Saisir le code manuellement") }
+                ) { Text(stringResource(R.string.scanner_manual_entry)) }
             }
             permissionDenied -> {
                 Text(
-                    "L'accès à la caméra n'est pas autorisé. Vous pouvez saisir le code manuellement.",
+                    stringResource(R.string.scanner_permission_denied),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Button(
                     onClick = onManualEntryRequested,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Saisir le code manuellement") }
+                ) { Text(stringResource(R.string.scanner_manual_entry)) }
             }
             else -> {
-                Text("En attente de l'autorisation de la caméra…")
+                Text(stringResource(R.string.scanner_permission_waiting))
                 OutlinedButton(
                     onClick = onManualEntryRequested,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Saisir le code manuellement") }
+                ) { Text(stringResource(R.string.scanner_manual_entry)) }
             }
         }
     }
