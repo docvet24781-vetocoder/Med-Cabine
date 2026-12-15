@@ -106,7 +106,7 @@ class WorkspaceLocalizationResourcesTest {
 
         assertEquals("Page 3", localized("en", R.string.page_number, 3))
         assertEquals("Page 3", localized("fr", R.string.page_number, 3))
-        assertEquals("الصفحة 3", localized("ar", R.string.page_number, 3))
+        assertEquals("الصفحة ٣", localized("ar", R.string.page_number, 3))
 
         assertEquals(
             "Code “12345” will be unlinked from the product. The product and its history will remain intact.",
