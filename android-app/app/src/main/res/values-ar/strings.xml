@@ -211,4 +211,5 @@
     <string name="unknown_purchase_code">الرمز غير موجود في هذا الكتالوج. أضف المنتج إلى الكتالوج أولاً.</string>
     <string name="purchase_code_lookup_error">فشل البحث عن الرمز.</string>
     <string name="manual_code_guidance">أدخل الرمز في خانة البحث داخل الكتالوج.</string>
+    <string name="default_unit">وحدة</string>
 </resources>
