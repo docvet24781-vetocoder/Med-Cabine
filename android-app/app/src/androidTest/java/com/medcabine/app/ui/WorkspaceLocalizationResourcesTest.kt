@@ -71,6 +71,12 @@ class WorkspaceLocalizationResourcesTest {
             "تعذر تشغيل الكاميرا. يمكنك إدخال الرمز يدوياً.",
             localized("ar", R.string.scanner_camera_error)
         )
+        assertEquals("Retry camera", localized("en", R.string.scanner_retry_camera))
+        assertEquals("Réessayer la caméra", localized("fr", R.string.scanner_retry_camera))
+        assertEquals("إعادة تشغيل الكاميرا", localized("ar", R.string.scanner_retry_camera))
+        assertEquals("Try camera permission again", localized("en", R.string.scanner_retry_permission))
+        assertEquals("Réessayer l’autorisation de la caméra", localized("fr", R.string.scanner_retry_permission))
+        assertEquals("إعادة طلب إذن الكاميرا", localized("ar", R.string.scanner_retry_permission))
     }
 
     @Test
