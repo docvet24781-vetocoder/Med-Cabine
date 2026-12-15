@@ -412,7 +412,7 @@ private fun CreateProductDialog(
     onCreate: (String, String) -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    var unit by rememberSaveable { mutableStateOf("unité") }
+    var unit by rememberSaveable { mutableStateOf(stringResource(R.string.default_unit)) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -453,7 +453,7 @@ private fun CreateProductDialog(
                     else validationError = normalized.exceptionOrNull()?.message
                 },
                 enabled = !isSaving && name.isNotBlank()
-            ) { Text(if (isSaving) stringResource(R.string.saving) else "Créer") }
+            ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.create)) }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text(stringResource(R.string.cancel)) } }
     )
