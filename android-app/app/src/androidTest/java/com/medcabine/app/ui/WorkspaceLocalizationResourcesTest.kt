@@ -116,6 +116,9 @@ class WorkspaceLocalizationResourcesTest {
         assertEquals("Purchase saved: 25.00 DZD.", localized("en", R.string.purchase_saved_value, "25.00", "DZD"))
         assertEquals("Achat enregistré : 25.00 DZD.", localized("fr", R.string.purchase_saved_value, "25.00", "DZD"))
         assertEquals("تم تسجيل الشراء: 25.00 DZD.", localized("ar", R.string.purchase_saved_value, "25.00", "DZD"))
+        assertEquals("Save purchase", localized("en", R.string.save_purchase))
+        assertEquals("Enregistrer l’achat", localized("fr", R.string.save_purchase))
+        assertEquals("حفظ الشراء", localized("ar", R.string.save_purchase))
         assertEquals(View.LAYOUT_DIRECTION_RTL, base.createConfigurationContext(Configuration(base.resources.configuration).apply { setLocale(Locale("ar")) }).resources.configuration.layoutDirection)
     }
 
