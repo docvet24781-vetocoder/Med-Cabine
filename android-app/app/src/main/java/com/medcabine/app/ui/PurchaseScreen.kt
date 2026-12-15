@@ -276,7 +276,7 @@ fun PurchaseScreen(
                             )
                             line.product.latestPurchasePriceMinor?.let { suggested ->
                                 Text(
-                                    "Dernier prix enregistré : ${MoneyAmount.formatMinorUnits(suggested)} ${workspace.currencyCode} — modifiable.",
+                                    stringResource(R.string.latest_price_recorded_value, MoneyAmount.formatMinorUnits(suggested), workspace.currencyCode),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
