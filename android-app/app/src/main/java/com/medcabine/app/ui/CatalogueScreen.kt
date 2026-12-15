@@ -78,7 +78,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     matchedProduct = lookup.product
                 }
             }.onFailure { error ->
-                feedback = error.message ?: context.getString(R.string.code_lookup_error)
+                feedback = context.getString(R.string.code_lookup_error)
             }
         }
     }
@@ -153,7 +153,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                     is LoadState.Loading -> item { Text(stringResource(R.string.catalogue_loading), modifier = Modifier.padding(18.dp)) }
                     is LoadState.Error -> item {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(R.string.catalogue_load_error, refresh.error.localizedMessage ?: stringResource(R.string.unknown_error)))
+                            Text(stringResource(R.string.catalogue_load_error, stringResource(R.string.unknown_error)))
                             Button(onClick = { products.retry() }) { Text(stringResource(R.string.retry)) }
                         }
                     }
@@ -190,7 +190,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                                         viewModel.setProductArchived(workspace.id, product.id, false) { result ->
                                             isSaving = false
                                             result.onSuccess { feedback = context.getString(R.string.restore_product_success) }
-                                                .onFailure { error -> feedback = error.message ?: context.getString(R.string.restore_product_error) }
+                                                .onFailure { feedback = context.getString(R.string.restore_product_error) }
                                         }
                                     }, enabled = !isSaving) { Text(stringResource(R.string.restore)) }
                                 }
@@ -286,7 +286,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                         productToEdit = null
                         feedback = context.getString(R.string.product_updated)
                     }.onFailure { error ->
-                        feedback = error.message ?: context.getString(R.string.product_update_error)
+                        feedback = context.getString(R.string.product_update_error)
                     }
                 }
             }
@@ -310,7 +310,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                                 productToArchive = null
                                 feedback = context.getString(R.string.archive_product_success)
                             }.onFailure { error ->
-                                feedback = error.message ?: context.getString(R.string.archive_product_error)
+                                feedback = context.getString(R.string.archive_product_error)
                             }
                         }
                     },
@@ -345,7 +345,7 @@ fun CatalogueScreen(workspace: WorkspaceEntity, viewModel: CatalogueViewModel, o
                         pendingCode = null
                         feedback = context.getString(R.string.product_added_to_catalogue, product.name)
                     }.onFailure { error ->
-                        feedback = error.message ?: context.getString(R.string.create_product_error)
+                        feedback = context.getString(R.string.create_product_error)
                     }
                 }
             }
@@ -363,6 +363,7 @@ private fun EditProductDialog(
     var name by rememberSaveable(product.id) { mutableStateOf(product.name) }
     var unit by rememberSaveable(product.id) { mutableStateOf(product.unit) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    val invalidNameMessage = stringResource(R.string.invalid_product_name)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -395,7 +396,7 @@ private fun EditProductDialog(
                 onClick = {
                     val normalized = runCatching { ProductNamePolicy.normalize(name) }
                     if (normalized.isSuccess) onSave(normalized.getOrThrow(), unit)
-                    else validationError = normalized.exceptionOrNull()?.message
+                    else validationError = invalidNameMessage
                 },
                 enabled = !isSaving && name.isNotBlank()
             ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.save)) }
@@ -415,6 +416,7 @@ private fun CreateProductDialog(
     val defaultUnit = stringResource(R.string.default_unit)
     var unit by rememberSaveable { mutableStateOf(defaultUnit) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    val invalidNameMessage = stringResource(R.string.invalid_product_name)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -451,7 +453,7 @@ private fun CreateProductDialog(
                 onClick = {
                     val normalized = runCatching { ProductNamePolicy.normalize(name) }
                     if (normalized.isSuccess) onCreate(normalized.getOrThrow(), unit)
-                    else validationError = normalized.exceptionOrNull()?.message
+                    else validationError = invalidNameMessage
                 },
                 enabled = !isSaving && name.isNotBlank()
             ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.create)) }
