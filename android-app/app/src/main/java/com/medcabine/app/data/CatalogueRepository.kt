@@ -13,12 +13,6 @@ import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
-const val MAX_PRODUCTS_PER_WORKSPACE = 200
-
-class CatalogueLimitReachedException : IllegalStateException(
-    "The catalogue limit of $MAX_PRODUCTS_PER_WORKSPACE products has been reached."
-)
-
 data class ProductCodeLookup(val code: ProductCodeEntity, val product: ProductEntity)
 data class ProductCodeInput(val value: String, val format: String)
 
@@ -37,11 +31,6 @@ class CatalogueRepository(
     }
 
     fun observeProducts(workspaceId: String): Flow<List<ProductEntity>> = observeCatalogue(workspaceId)
-
-    fun observeProductCount(workspaceId: String): Flow<Int> {
-        require(workspaceId.isNotBlank()) { "Workspace is required." }
-        return operationGate.observe(productDao.observeWorkspaceProductCount(workspaceId))
-    }
 
     fun pagedCatalogue(
         workspaceId: String,
@@ -83,9 +72,6 @@ class CatalogueRepository(
                 require(workspaceId.isNotBlank()) { "Workspace is required." }
                 val name = ProductNamePolicy.normalize(rawName)
                 val unit = normalizeUnit(rawUnit)
-                if (productDao.countWorkspaceProducts(workspaceId) >= MAX_PRODUCTS_PER_WORKSPACE) {
-                    throw CatalogueLimitReachedException()
-                }
                 val timestamp = now()
                 val product = ProductEntity(
                     id = UUID.randomUUID().toString(), workspaceId = workspaceId, name = name,
@@ -193,7 +179,7 @@ class CatalogueRepository(
 
     private companion object {
         const val DEFAULT_PAGE_SIZE = 200
-        const val MAX_PAGE_SIZE = MAX_PRODUCTS_PER_WORKSPACE
+        const val MAX_PAGE_SIZE = 500
         const val CATALOGUE_PAGE_SIZE = 50
         const val CATALOGUE_PREFETCH_DISTANCE = 15
         const val CATALOGUE_MAX_IN_MEMORY_ITEMS = 200
