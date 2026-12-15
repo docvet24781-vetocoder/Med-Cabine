@@ -130,4 +130,30 @@ class WorkspaceLocalizationResourcesTest {
         )
     }
 
+
+    @Test
+    fun operationEntryAndPaymentScreensAreLocalizedAcrossSupportedLanguages() {
+        assertEquals("New operation", localized("en", R.string.new_operation))
+        assertEquals("Nouvelle opération", localized("fr", R.string.new_operation))
+        assertEquals("عملية جديدة", localized("ar", R.string.new_operation))
+        assertEquals("Expense", localized("en", R.string.expense))
+        assertEquals("Dépense", localized("fr", R.string.expense))
+        assertEquals("مصروف", localized("ar", R.string.expense))
+        assertEquals("Choose destination workspace", localized("en", R.string.choose_destination))
+        assertEquals("Choisir l’espace destinataire", localized("fr", R.string.choose_destination))
+        assertEquals("اختر مساحة العمل المستقبِلة", localized("ar", R.string.choose_destination))
+        assertEquals("Amount (DZD)", localized("en", R.string.amount_currency, "DZD"))
+        assertEquals("Montant (DZD)", localized("fr", R.string.amount_currency, "DZD"))
+        assertEquals("المبلغ (DZD)", localized("ar", R.string.amount_currency, "DZD"))
+        assertEquals("Purchase without supplier", localized("en", R.string.purchase_without_supplier))
+        assertEquals("Achat sans fournisseur", localized("fr", R.string.purchase_without_supplier))
+        assertEquals("شراء دون مورد", localized("ar", R.string.purchase_without_supplier))
+        assertEquals("Balance: 125.00 DZD", localized("en", R.string.balance_value, "125.00 DZD"))
+        assertEquals("Solde : 125.00 DZD", localized("fr", R.string.balance_value, "125.00 DZD"))
+        assertEquals("الرصيد: 125.00 DZD", localized("ar", R.string.balance_value, "125.00 DZD"))
+        assertEquals("Payment recorded: 25.00 DZD", localized("en", R.string.payment_saved_value, "25.00 DZD"))
+        assertEquals("Versement enregistré : 25.00 DZD", localized("fr", R.string.payment_saved_value, "25.00 DZD"))
+        assertEquals("تم تسجيل دفعة: 25.00 DZD", localized("ar", R.string.payment_saved_value, "25.00 DZD"))
+        assertEquals(View.LAYOUT_DIRECTION_RTL, Configuration(base.resources.configuration).apply { setLocale(Locale("ar")) }.layoutDirection)
+    }
 }
