@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -68,6 +69,7 @@ fun PurchaseScreen(
     viewModel: PurchaseViewModel,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     var productQuery by rememberSaveable(workspace.id) { mutableStateOf("") }
     var showProductResults by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var showScanner by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +89,7 @@ fun PurchaseScreen(
 
     fun addProduct(product: ProductEntity) {
         if (lines.any { it.product.id == product.id }) {
-            feedback = "Ce produit est déjà dans l'achat. Modifiez sa quantité dans sa ligne."
+            feedback = context.getString(R.string.duplicate_purchase_product)
         } else {
             lines.add(
                 PurchaseLineUi(
@@ -133,7 +135,7 @@ fun PurchaseScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                TextButton(onClick = onBack, enabled = !isSaving) { Text("Retour") }
+                TextButton(onClick = onBack, enabled = !isSaving) { Text(stringResource(R.string.back)) }
                 Text(stringResource(R.string.new_purchase), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(workspace.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -168,12 +170,12 @@ fun PurchaseScreen(
                         onClick = { showProductResults = !showProductResults },
                         modifier = Modifier.weight(1f),
                         enabled = !isSaving
-                    ) { Text(if (showProductResults) "Masquer produits" else "Ajouter une ligne") }
+                    ) { Text(stringResource(if (showProductResults) R.string.hide_products else R.string.add_purchase_line)) }
                     OutlinedButton(
                         onClick = { showScanner = true },
                         modifier = Modifier.weight(1f),
                         enabled = !isSaving
-                    ) { Text("Scanner code") }
+                    ) { Text(stringResource(R.string.scan_code)) }
                 }
             }
             if (showProductResults) {
@@ -189,8 +191,8 @@ fun PurchaseScreen(
                 if (products.isEmpty()) {
                     item {
                         Text(
-                            if (productQuery.isBlank()) "Aucun produit actif dans ce catalogue."
-                            else "Aucun produit correspondant.",
+                            if (productQuery.isBlank()) stringResource(R.string.no_active_products)
+                            else stringResource(R.string.no_matching_products),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -203,11 +205,11 @@ fun PurchaseScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(product.name, fontWeight = FontWeight.SemiBold)
-                                    Text("Unité : ${product.unit}", style = MaterialTheme.typography.bodySmall)
+                                    Text(stringResource(R.string.unit_value, product.unit), style = MaterialTheme.typography.bodySmall)
                                     Text(
                                         product.latestPurchasePriceMinor?.let {
-                                            "Dernier prix : ${MoneyAmount.formatMinorUnits(it)} ${workspace.currencyCode}"
-                                        } ?: "Aucun prix d'achat antérieur",
+                                            stringResource(R.string.last_purchase_price_value, MoneyAmount.formatMinorUnits(it), workspace.currencyCode)
+                                        } ?: stringResource(R.string.no_previous_purchase_price),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -221,14 +223,14 @@ fun PurchaseScreen(
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(stringResource(R.string.purchased_products), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("${lines.size} ligne(s)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.line_count, lines.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (lines.isEmpty()) {
                 item {
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Text(
-                            "Ajoutez les produits de cette facture. Vous pouvez rechercher par nom/code ou scanner un code déjà enregistré dans ce catalogue.",
+                            stringResource(R.string.purchase_empty_guidance),
                             modifier = Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -244,7 +246,7 @@ fun PurchaseScreen(
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(line.product.name, fontWeight = FontWeight.SemiBold)
-                                    Text("Unité : ${line.product.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.unit_value, line.product.unit), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 TextButton(onClick = { lines.removeAt(index) }, enabled = !isSaving) { Text(stringResource(R.string.delete)) }
                             }
@@ -267,8 +269,8 @@ fun PurchaseScreen(
                                 )
                             }
                             Text(
-                                lineTotal?.let { "Total ligne : ${MoneyAmount.formatMinorUnits(it)} ${workspace.currencyCode}" }
-                                    ?: "Vérifiez la quantité (3 décimales max.) et le prix.",
+                                lineTotal?.let { stringResource(R.string.line_total_value, MoneyAmount.formatMinorUnits(it), workspace.currencyCode) }
+                                    ?: stringResource(R.string.invalid_line_values),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (lineTotal == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
@@ -318,14 +320,14 @@ fun PurchaseScreen(
                                 ) { result ->
                                     isSaving = false
                                     result.onSuccess { purchase ->
-                                        feedback = "Achat enregistré : ${MoneyAmount.formatMinorUnits(purchase.amountMinor)} ${workspace.currencyCode}."
+                                        feedback = context.getString(R.string.purchase_saved_value, MoneyAmount.formatMinorUnits(purchase.amountMinor), workspace.currencyCode)
                                         lines.clear()
                                         supplierName = ""
                                         note = ""
                                         productQuery = ""
                                         showProductResults = false
                                     }.onFailure { error ->
-                                        feedback = error.message ?: "Impossible d'enregistrer l'achat."
+                                        feedback = error.message ?: context.getString(R.string.save_purchase_error)
                                     }
                                 }
                             },
@@ -354,12 +356,12 @@ fun PurchaseScreen(
                             viewModel.lookupProductByCode(workspace.id, code.value) { result ->
                                 result.onSuccess { product ->
                                     if (product == null) {
-                                        feedback = "Code inconnu dans ce catalogue. Ajoutez d'abord le produit au catalogue."
+                                        feedback = context.getString(R.string.unknown_purchase_code)
                                     } else {
                                         addProduct(product)
                                     }
                                 }.onFailure { error ->
-                                    feedback = error.message ?: "La recherche du code a échoué."
+                                    feedback = error.message ?: context.getString(R.string.purchase_code_lookup_error)
                                 }
                             }
                         },
@@ -367,7 +369,7 @@ fun PurchaseScreen(
                             showScanner = false
                             showProductResults = true
                             productQuery = ""
-                            feedback = "Saisissez le code dans la recherche du catalogue."
+                            feedback = context.getString(R.string.manual_code_guidance)
                         }
                     )
                     TextButton(onClick = { showScanner = false }) { Text(stringResource(R.string.close)) }
@@ -386,7 +388,7 @@ fun PurchaseScreen(
                 }) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Annuler") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) }
             }
         ) {
             DatePicker(state = datePickerState)
