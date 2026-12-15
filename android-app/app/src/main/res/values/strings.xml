@@ -64,6 +64,8 @@
     <string name="restore_product_success">Product restored.</string>
     <string name="edit_product_title">Edit product</string>
     <string name="product_name">Product name</string>
+    <string name="invalid_product_name">Enter a valid product name.</string>
+    <string name="invalid_product_code">Enter a valid product code.</string>
     <string name="unit">Unit</string>
     <string name="save">Save</string>
     <string name="saving">Saving…</string>
