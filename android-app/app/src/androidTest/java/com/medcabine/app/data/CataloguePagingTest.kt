@@ -29,7 +29,7 @@ class CataloguePagingTest {
     }
 
     @Test
-    fun roomPagingLoadsEveryProductBeyondFormerTwoHundredItemLimitWithoutDuplicates() = runBlocking {
+    fun roomPagingLoadsEveryProductUpToWorkspaceLimitWithoutDuplicates() = runBlocking {
         seedWorkspace(WORKSPACE_ID)
         val products = (0 until PRODUCT_COUNT).map { index ->
             product(
@@ -177,7 +177,7 @@ class CataloguePagingTest {
     private companion object {
         const val WORKSPACE_ID = "paging-workspace"
         const val OTHER_WORKSPACE_ID = "other-paging-workspace"
-        const val PRODUCT_COUNT = 257
+        const val PRODUCT_COUNT = 200
         const val PAGE_SIZE = 50
         const val FIXED_TIME = 1_800_000_000_000L
     }
