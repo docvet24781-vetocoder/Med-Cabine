@@ -5,7 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNode
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -93,8 +93,8 @@ class ProductDetailScreenCodeFeedbackTest {
         }
 
         composeRule.onNodeWithText(addLabel).performClick()
-        composeRule.onNode(hasSetTextAction()).performTextInput("DUPLICATE-CODE-001")
-        composeRule.onAllNodesWithText(addLabel).onLast().performClick()
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("DUPLICATE-CODE-001")
+        composeRule.onAllNodesWithText(addLabel)[1].performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText(duplicateMessage).fetchSemanticsNodes().isNotEmpty()
