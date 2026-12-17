@@ -16,6 +16,7 @@ import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.ProductCodeInput
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -97,7 +98,7 @@ class ProductDetailScreenCodeFeedbackTest {
             composeRule.onAllNodesWithText(duplicateMessage).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(duplicateMessage).assertIsDisplayed()
-        assertTrue(repository.observeProductCodes(workspace.id, target.id).kotlinxFirst().isEmpty())
+        assertTrue(repository.observeProductCodes(workspace.id, target.id).first().isEmpty())
     }
 
     private companion object {
