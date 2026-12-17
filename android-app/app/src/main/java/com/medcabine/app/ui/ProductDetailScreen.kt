@@ -101,6 +101,16 @@ fun ProductDetailScreen(
                 codeEntryError = context.getString(
                     if (duplicateCode) R.string.code_already_exists else R.string.identifier_add_error
                 )
+                if (duplicateCode) {
+                    viewModel.lookupCode(workspace.id, value) { lookup ->
+                        lookup.getOrNull()?.product?.name?.let { existingProductName ->
+                            codeEntryError = context.getString(
+                                R.string.code_already_assigned_to_product,
+                                existingProductName
+                            )
+                        }
+                    }
+                }
                 // A scan is a one-result session. Close it and return to the editable entry
                 // dialog so the user sees the rejection and can correct the value or retry.
                 showScanner = false
