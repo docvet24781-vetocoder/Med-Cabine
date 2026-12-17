@@ -60,6 +60,7 @@
     <string name="search">Rechercher</string>
     <string name="recognized_product">Produit reconnu</string>
     <string name="code_already_exists">Le code existe déjà dans cet espace.</string>
+    <string name="code_already_assigned_to_product">Ce code est déjà associé au produit « %1$s ».</string>
     <string name="ok">OK</string>
     <string name="archive_product_title">Archiver le produit ?</string>
     <string name="archive_product_message">« %1$s » sera retiré de la liste active, mais son historique des prix et ses opérations passées seront conservés.</string>
