@@ -79,7 +79,7 @@ class ProductDetailScreenCodeFeedbackTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val addLabel = context.getString(R.string.add)
         val codeLabel = context.getString(R.string.barcode_or_qr)
-        val duplicateMessage = context.getString(R.string.code_already_exists)
+        val duplicateMessage = context.getString(R.string.code_already_assigned_to_product, "Existing product")
 
         composeRule.setContent {
             ProductDetailScreen(
