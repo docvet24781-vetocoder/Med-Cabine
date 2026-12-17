@@ -62,6 +62,9 @@ fun ProductDetailScreen(
     var historyError by remember(workspace.id, product.id) { mutableStateOf<String?>(null) }
     var showAddCode by rememberSaveable(workspace.id, product.id) { mutableStateOf(false) }
     var showScanner by rememberSaveable { mutableStateOf(false) }
+    var codeEntryValue by rememberSaveable(workspace.id, product.id) { mutableStateOf("") }
+    var codeEntryFormat by rememberSaveable(workspace.id, product.id) { mutableStateOf("UNKNOWN") }
+    var codeEntryError by remember { mutableStateOf<String?>(null) }
     var codeToRemove by remember { mutableStateOf<ProductCodeEntity?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
@@ -78,15 +81,30 @@ fun ProductDetailScreen(
     }
 
     fun addCode(value: String, format: String) {
+        codeEntryValue = value
+        codeEntryFormat = format
+        codeEntryError = null
+        feedback = null
+        showScanner = false
         isSaving = true
         viewModel.addProductCode(workspace.id, product.id, value, format) { result ->
             isSaving = false
             result.onSuccess {
                 showAddCode = false
                 showScanner = false
+                codeEntryError = null
+                codeEntryValue = ""
+                codeEntryFormat = "UNKNOWN"
                 feedback = context.getString(R.string.identifier_added)
-            }.onFailure {
-                feedback = context.getString(R.string.identifier_add_error)
+            }.onFailure { error ->
+                val duplicateCode = error.message.orEmpty().contains("already assigned", ignoreCase = true)
+                codeEntryError = context.getString(
+                    if (duplicateCode) R.string.code_already_exists else R.string.identifier_add_error
+                )
+                // A scan is a one-result session. Close it and return to the editable entry
+                // dialog so the user sees the rejection and can correct the value or retry.
+                showScanner = false
+                showAddCode = true
             }
         }
     }
@@ -196,8 +214,20 @@ fun ProductDetailScreen(
     if (showAddCode) {
         AddProductCodeDialog(
             isSaving = isSaving,
-            onDismiss = { if (!isSaving) showAddCode = false },
-            onScan = { showAddCode = false; showScanner = true },
+            value = codeEntryValue,
+            format = codeEntryFormat,
+            errorMessage = codeEntryError,
+            onValueChange = { codeEntryValue = it; codeEntryError = null },
+            onFormatChange = { codeEntryFormat = it; codeEntryError = null },
+            onDismiss = {
+                if (!isSaving) {
+                    showAddCode = false
+                    codeEntryError = null
+                    codeEntryValue = ""
+                    codeEntryFormat = "UNKNOWN"
+                }
+            },
+            onScan = { codeEntryError = null; showAddCode = false; showScanner = true },
             onAdd = ::addCode
         )
     }
@@ -264,12 +294,15 @@ private fun PriceHistoryRow(entry: PriceHistoryEntity, currencyCode: String) {
 @Composable
 private fun AddProductCodeDialog(
     isSaving: Boolean,
+    value: String,
+    format: String,
+    errorMessage: String?,
+    onValueChange: (String) -> Unit,
+    onFormatChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onScan: () -> Unit,
     onAdd: (String, String) -> Unit
 ) {
-    var value by rememberSaveable { mutableStateOf("") }
-    var format by rememberSaveable { mutableStateOf("UNKNOWN") }
     var expanded by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     val invalidCodeMessage = stringResource(R.string.invalid_product_code)
@@ -280,7 +313,12 @@ private fun AddProductCodeDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = value,
-                    onValueChange = { if (it.length <= ProductCodePolicy.MAX_CODE_LENGTH) { value = it; validationError = null } },
+                    onValueChange = {
+                        if (it.length <= ProductCodePolicy.MAX_CODE_LENGTH) {
+                            onValueChange(it)
+                            validationError = null
+                        }
+                    },
                     label = { Text(stringResource(R.string.barcode_or_qr)) },
                     singleLine = true
                 )
@@ -288,14 +326,18 @@ private fun AddProductCodeDialog(
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.format_value, format)) }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         ProductCodePolicy.supportedFormats.sorted().forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = { format = option; expanded = false })
+                            DropdownMenuItem(text = { Text(option) }, onClick = {
+                                onFormatChange(option)
+                                validationError = null
+                                expanded = false
+                            })
                         }
                     }
                 }
                 OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth(), enabled = !isSaving) {
                     Text(stringResource(R.string.scan_with_camera))
                 }
-                validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                (validationError ?: errorMessage)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
