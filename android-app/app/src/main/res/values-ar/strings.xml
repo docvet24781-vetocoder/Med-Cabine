@@ -60,6 +60,7 @@
     <string name="search">بحث</string>
     <string name="recognized_product">تم التعرف على المنتج</string>
     <string name="code_already_exists">هذا الرمز مسجل بالفعل في مساحة العمل هذه.</string>
+    <string name="code_already_assigned_to_product">هذا الرمز مرتبط مسبقاً بالمنتج «%1$s».</string>
     <string name="ok">حسناً</string>
     <string name="archive_product_title">أرشفة المنتج؟</string>
     <string name="archive_product_message">سيُزال «%1$s» من قائمة المنتجات النشطة، مع الاحتفاظ بسجل أسعاره وعملياته السابقة.</string>
