@@ -18,10 +18,12 @@ import androidx.sqlite.execSQL
         PurchaseLineEntity::class,
         TransferEntity::class,
         StockMovementEntity::class,
-        PurchaseRequestEntity::class
+        PurchaseRequestEntity::class,
+        SaleLineEntity::class,
+        SaleRequestEntity::class
     ],
     // Room KSP must see a literal annotation argument; keep SCHEMA_VERSION synchronized below.
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -32,7 +34,7 @@ abstract class MedCabineDatabase : RoomDatabase() {
     abstract fun stockMovementDao(): StockMovementDao
 
     companion object {
-        const val SCHEMA_VERSION = 10
+        const val SCHEMA_VERSION = 11
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) =
@@ -556,4 +558,43 @@ abstract class MedCabineDatabase : RoomDatabase() {
 
 
     }
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) = migrateStatements { sql -> db.execSQL(sql) }
+            override fun migrate(connection: SQLiteConnection) = migrateStatements { sql -> connection.execSQL(sql) }
+            private fun migrateStatements(execSQL: (String) -> Unit) {
+                execSQL("""
+                    CREATE TABLE sale_lines (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        operationId TEXT NOT NULL,
+                        productId TEXT NOT NULL,
+                        quantityMilli INTEGER NOT NULL,
+                        unitPriceMinor INTEGER NOT NULL,
+                        lineTotalMinor INTEGER NOT NULL,
+                        FOREIGN KEY(workspaceId, operationId) REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(workspaceId, productId) REFERENCES products(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                execSQL("CREATE INDEX index_sale_lines_workspaceId_operationId ON sale_lines(workspaceId, operationId)")
+                execSQL("CREATE INDEX index_sale_lines_workspaceId_productId ON sale_lines(workspaceId, productId)")
+                execSQL("""
+                    CREATE TABLE sale_requests (
+                        workspaceId TEXT NOT NULL,
+                        requestId TEXT NOT NULL,
+                        operationId TEXT NOT NULL,
+                        payloadFingerprint TEXT NOT NULL,
+                        customerName TEXT,
+                        PRIMARY KEY(workspaceId, requestId),
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(workspaceId, operationId) REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                execSQL("CREATE UNIQUE INDEX index_sale_requests_workspaceId_operationId ON sale_requests(workspaceId, operationId)")
+            }
+        }
+
 }
