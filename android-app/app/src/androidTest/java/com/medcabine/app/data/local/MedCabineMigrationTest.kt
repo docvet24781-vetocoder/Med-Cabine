@@ -73,13 +73,13 @@ class MedCabineMigrationTest {
 
 
     @Test
-    fun migratesVersion9To10AndCreatesWorkspaceScopedPurchaseRequestRegistry() = runBlocking {
+    fun migratesVersion9Through11AndCreatesPurchaseAndSaleRequestRegistries() = runBlocking {
         val name = newDatabaseName()
         val current = openCurrentDatabase(name)
         try {
             // Force the bundled SQLite driver to create and open the on-disk database
             // before the test reopens it through Android's platform SQLite API.
-            assertEquals(10, current.readInt("PRAGMA user_version"))
+            assertEquals(11, current.readInt("PRAGMA user_version"))
         } finally {
             current.close()
         }
@@ -87,6 +87,8 @@ class MedCabineMigrationTest {
         check(databaseFile.exists()) { "Room did not create the migration test database file." }
         val legacy = SQLiteDatabase.openDatabase(databaseFile.path, null, SQLiteDatabase.OPEN_READWRITE)
         try {
+            legacy.execSQL("DROP TABLE sale_requests")
+            legacy.execSQL("DROP TABLE sale_lines")
             legacy.execSQL("DROP TABLE purchase_requests")
             legacy.version = 9
         } finally {
@@ -94,14 +96,19 @@ class MedCabineMigrationTest {
         }
         val migrated = openCurrentDatabase(name)
         try {
-            assertEquals(10, migrated.readInt("PRAGMA user_version"))
+            assertEquals(11, migrated.readInt("PRAGMA user_version"))
             assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'purchase_requests'"))
             migrated.assertIndexExists("index_purchase_requests_workspaceId_operationId")
             assertEquals(
-                listOf("workspaceId", "requestId", "operationId", "payloadFingerprint"),
+                listOf("workspaceId", "requestId", "operationId", "payloadFingerprint", "customerName"),
                 migrated.readRows("PRAGMA table_info(purchase_requests)") { it.getText(1) }
             )
-            migrated.assertNoForeignKeyViolations("Foreign-key violations after v9→v10 purchase request migration")
+            assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sale_lines'"))
+            assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sale_requests'"))
+            migrated.assertIndexExists("index_sale_lines_workspaceId_operationId")
+            migrated.assertIndexExists("index_sale_lines_workspaceId_productId")
+            migrated.assertIndexExists("index_sale_requests_workspaceId_operationId")
+            migrated.assertNoForeignKeyViolations("Foreign-key violations after v9→v11 purchase and sale migrations")
         } finally {
             migrated.close()
         }
@@ -179,6 +186,8 @@ class MedCabineMigrationTest {
             SQLiteDatabase.OPEN_READWRITE
         )
         try {
+            legacy.execSQL("DROP TABLE sale_requests")
+            legacy.execSQL("DROP TABLE sale_lines")
             legacy.execSQL("DROP TABLE workspace_transfers")
             legacy.execSQL(
                 """
@@ -223,6 +232,8 @@ class MedCabineMigrationTest {
             // objects before marking it as v7 so the production migration chain sees
             // the same schema shape as a real v7 installation.
             legacy.execSQL("DROP TABLE stock_movements")
+            legacy.execSQL("DROP TABLE sale_requests")
+            legacy.execSQL("DROP TABLE sale_lines")
             legacy.execSQL("DROP TABLE purchase_requests")
             legacy.version = 7
         } finally {
@@ -323,7 +334,7 @@ class MedCabineMigrationTest {
 
         val migrated = openCurrentDatabase(name)
         try {
-            assertEquals(10, migrated.readInt("PRAGMA user_version"))
+            assertEquals(11, migrated.readInt("PRAGMA user_version"))
             assertEquals(2_500L, migrated.stockMovementDao().getBalance("stock-workspace", "stock-product"))
             assertEquals(1, migrated.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceLineId = 'legacy-stock-line' AND idempotencyKey = 'purchase:legacy-stock-line'"))
             val values = migrated.readRows(
