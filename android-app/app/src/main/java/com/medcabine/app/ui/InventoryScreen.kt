@@ -170,14 +170,14 @@ private fun StockAdjustmentDialog(
                     onValueChange = { reason = it.take(2_000); validationError = null },
                     label = { Text(stringResource(R.string.stock_adjustment_reason)) }
                 )
-                validationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                validationError?.let { Text(stringResource(R.string.stock_adjustment_invalid), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             Button(onClick = {
                 val delta = parseMilli(quantity)
                 if (delta == null || delta == 0L || reason.isBlank()) {
-                    validationError = " "
+                    validationError = "invalid"
                 } else {
                     onSubmit(delta, reason.trim(), requestId)
                 }
@@ -201,9 +201,3 @@ private fun parseMilli(raw: String): Long? = runCatching {
 private fun formatMilli(value: Long): String =
     BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 
-@Composable
-private fun stringResourceForAdjustment(delta: Long): String =
-    stringResource(
-        R.string.stock_adjustment_saved,
-        if (delta > 0L) "+" + formatMilli(delta) else formatMilli(delta)
-    )
