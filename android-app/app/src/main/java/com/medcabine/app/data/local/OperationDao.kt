@@ -118,6 +118,12 @@ interface OperationDao {
     """)
     fun observeOutstandingPurchaseBalance(workspaceId: String): Flow<Long>
 
+    @Query("SELECT * FROM purchase_requests WHERE workspaceId = :workspaceId AND requestId = :requestId LIMIT 1")
+    suspend fun getPurchaseRequest(workspaceId: String, requestId: String): PurchaseRequestEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPurchaseRequest(request: PurchaseRequestEntity)
+
     @Query("SELECT * FROM operations WHERE id = :id AND workspaceId = :workspaceId LIMIT 1")
     suspend fun getById(workspaceId: String, id: String): OperationEntity?
 
