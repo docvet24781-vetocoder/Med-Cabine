@@ -275,4 +275,7 @@
     <string name="sale_cancelled_success">Vente annulée et mouvements de stock compensés.</string>
     <string name="sale_cancel_error">Impossible d’annuler cette vente.</string>
     <string name="month_sales">Ventes du mois</string>
+    <string name="sale_draft_restored">Le brouillon de vente a été restauré.</string>
+    <string name="sale_remove_line_title">Supprimer cet article ?</string>
+    <string name="sale_remove_line_message">Cet article sera retiré de la vente en cours. Le brouillon sera mis à jour.</string>
 </resources>
