@@ -172,7 +172,7 @@ fun SaleScreen(
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(line.product.name, fontWeight = FontWeight.SemiBold)
-                                TextButton(onClick = { lines.removeAt(index) }) { Text(stringResource(R.string.remove)) }
+                                TextButton(onClick = { lines.removeAt(index) }) { Text(stringResource(R.string.delete)) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
