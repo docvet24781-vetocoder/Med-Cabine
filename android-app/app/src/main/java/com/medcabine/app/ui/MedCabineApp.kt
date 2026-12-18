@@ -59,6 +59,7 @@ fun MedCabineApp(
     operationHistoryViewModel: OperationHistoryViewModel,
     dashboardViewModel: DashboardViewModel,
     inventoryViewModel: InventoryViewModel,
+    saleViewModel: SaleViewModel,
     onCreateBackup: () -> Unit = {},
     backupStatus: String? = null
 ) {
@@ -72,8 +73,14 @@ fun MedCabineApp(
     var showOperationHistory by rememberSaveable { mutableStateOf(false) }
     var showDashboard by rememberSaveable { mutableStateOf(false) }
     var showInventory by rememberSaveable { mutableStateOf(false) }
+    var showSale by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
+
+    if (showSale && selectedWorkspace != null) {
+        SaleScreen(workspace = selectedWorkspace, viewModel = saleViewModel, onBack = { showSale = false })
+        return
+    }
 
     if (showInventory && selectedWorkspace != null) {
         InventoryScreen(workspace = selectedWorkspace, viewModel = inventoryViewModel, onBack = { showInventory = false })
@@ -174,6 +181,7 @@ fun MedCabineApp(
                         onAddAnother = { showCreateDialog = true },
                         onOpenCatalogue = { showCatalogue = true },
                         onOpenPurchase = { showPurchase = true },
+                        onOpenSale = { showSale = true },
                         onOpenPayments = { showPayments = true },
                         onOpenOperations = { showOperationEntry = true },
                         onOpenHistory = { showOperationHistory = true },
@@ -258,6 +266,7 @@ private fun WorkspaceOverviewCard(
     onAddAnother: () -> Unit,
     onOpenCatalogue: () -> Unit,
     onOpenPurchase: () -> Unit,
+    onOpenSale: () -> Unit,
     onOpenPayments: () -> Unit,
     onOpenOperations: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -284,6 +293,10 @@ private fun WorkspaceOverviewCard(
             Button(onClick = onOpenPurchase, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text(stringResource(R.string.record_purchase))
+            }
+            OutlinedButton(onClick = onOpenSale, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Text(stringResource(R.string.sale_title))
             }
             OutlinedButton(onClick = onOpenOperations, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
