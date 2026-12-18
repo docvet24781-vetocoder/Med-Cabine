@@ -86,7 +86,7 @@ private fun DashboardContent(
         Metric(stringResource(R.string.month_purchases), current.purchaseAmountMinor, MaterialTheme.colorScheme.tertiary),
         Metric(stringResource(R.string.month_expenses), current.expenseAmountMinor, MaterialTheme.colorScheme.error),
         Metric(stringResource(R.string.month_payments), current.paymentAmountMinor, MaterialTheme.colorScheme.secondary),
-        Metric(stringResource(R.string.month_sales), current.saleAmountMinor, MaterialTheme.colorScheme.primary)
+        Metric(stringResource(R.string.month_sales), current.saleAmountMinor, MaterialTheme.colorScheme.onSurfaceVariant)
     )
 
     LazyColumn(
@@ -178,7 +178,7 @@ private fun FinancialBarChart(months: List<DashboardMonth>) {
         MaterialTheme.colorScheme.tertiary,
         MaterialTheme.colorScheme.error,
         MaterialTheme.colorScheme.secondary,
-        MaterialTheme.colorScheme.primary
+        MaterialTheme.colorScheme.onSurfaceVariant
     )
     val chartBaselineColor = MaterialTheme.colorScheme.outlineVariant
     Canvas(Modifier.fillMaxWidth().height(MedCabineControlSize.chartHeight)) {
