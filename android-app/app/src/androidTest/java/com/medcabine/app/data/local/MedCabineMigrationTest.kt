@@ -46,6 +46,8 @@ class MedCabineMigrationTest {
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
             assertEquals(MedCabineDatabase.SCHEMA_VERSION, database.readInt("PRAGMA user_version"))
             database.assertIndexExists("index_stock_movements_workspaceId_idempotencyKey")
+            assertTrue(database.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'purchase_requests'"))
+            database.assertIndexExists("index_purchase_requests_workspaceId_operationId")
             database.assertIndexExists("index_stock_movements_workspaceId_productId_occurredAt_createdAt")
             assertTrue(database.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'stock_movements'"))
             database.assertIndexExists("index_operations_workspaceId_id")
@@ -66,6 +68,33 @@ class MedCabineMigrationTest {
             assertTrue(database.readRows("PRAGMA table_info(operations)") { it.getText(1) }.contains("supplierName"))
         } finally {
             database.close()
+        }
+    }
+
+
+    @Test
+    fun migratesVersion9To10AndCreatesWorkspaceScopedPurchaseRequestRegistry() = runBlocking {
+        val name = newDatabaseName()
+        openCurrentDatabase(name).close()
+        val legacy = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE)
+        try {
+            legacy.execSQL("DROP TABLE purchase_requests")
+            legacy.version = 9
+        } finally {
+            legacy.close()
+        }
+        val migrated = openCurrentDatabase(name)
+        try {
+            assertEquals(10, migrated.readInt("PRAGMA user_version"))
+            assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'purchase_requests'"))
+            migrated.assertIndexExists("index_purchase_requests_workspaceId_operationId")
+            assertEquals(
+                listOf("workspaceId", "requestId", "operationId", "payloadFingerprint"),
+                migrated.readRows("PRAGMA table_info(purchase_requests)") { it.getText(1) }
+            )
+            migrated.assertNoForeignKeyViolations("Foreign-key violations after v9→v10 purchase request migration")
+        } finally {
+            migrated.close()
         }
     }
 
@@ -185,6 +214,7 @@ class MedCabineMigrationTest {
             // objects before marking it as v7 so the production migration chain sees
             // the same schema shape as a real v7 installation.
             legacy.execSQL("DROP TABLE stock_movements")
+            legacy.execSQL("DROP TABLE purchase_requests")
             legacy.version = 7
         } finally {
             legacy.close()
@@ -276,6 +306,7 @@ class MedCabineMigrationTest {
         val legacy = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE)
         try {
             legacy.execSQL("DROP TABLE stock_movements")
+            legacy.execSQL("DROP TABLE purchase_requests")
             legacy.version = 8
         } finally {
             legacy.close()
@@ -283,7 +314,7 @@ class MedCabineMigrationTest {
 
         val migrated = openCurrentDatabase(name)
         try {
-            assertEquals(9, migrated.readInt("PRAGMA user_version"))
+            assertEquals(10, migrated.readInt("PRAGMA user_version"))
             assertEquals(2_500L, migrated.stockMovementDao().getBalance("stock-workspace", "stock-product"))
             assertEquals(1, migrated.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceLineId = 'legacy-stock-line' AND idempotencyKey = 'purchase:legacy-stock-line'"))
             val values = migrated.readRows(
