@@ -186,8 +186,8 @@ class MedCabineMigrationTest {
             SQLiteDatabase.OPEN_READWRITE
         )
         try {
-            legacy.execSQL("DROP TABLE sale_requests")
-            legacy.execSQL("DROP TABLE sale_lines")
+            legacy.execSQL("DROP TABLE IF EXISTS sale_requests")
+            legacy.execSQL("DROP TABLE IF EXISTS sale_lines")
             legacy.execSQL("DROP TABLE workspace_transfers")
             legacy.execSQL(
                 """
@@ -231,10 +231,10 @@ class MedCabineMigrationTest {
             // The fixture was created from the current schema (v9); remove v8→v9
             // objects before marking it as v7 so the production migration chain sees
             // the same schema shape as a real v7 installation.
-            legacy.execSQL("DROP TABLE stock_movements")
-            legacy.execSQL("DROP TABLE sale_requests")
-            legacy.execSQL("DROP TABLE sale_lines")
-            legacy.execSQL("DROP TABLE purchase_requests")
+            legacy.execSQL("DROP TABLE IF EXISTS stock_movements")
+            legacy.execSQL("DROP TABLE IF EXISTS sale_requests")
+            legacy.execSQL("DROP TABLE IF EXISTS sale_lines")
+            legacy.execSQL("DROP TABLE IF EXISTS purchase_requests")
             legacy.version = 7
         } finally {
             legacy.close()
@@ -325,8 +325,8 @@ class MedCabineMigrationTest {
 
         val legacy = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE)
         try {
-            legacy.execSQL("DROP TABLE stock_movements")
-            legacy.execSQL("DROP TABLE purchase_requests")
+            legacy.execSQL("DROP TABLE IF EXISTS stock_movements")
+            legacy.execSQL("DROP TABLE IF EXISTS purchase_requests")
             legacy.version = 8
         } finally {
             legacy.close()
