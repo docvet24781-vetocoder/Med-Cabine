@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import com.medcabine.app.data.MoneyAmount
 import com.medcabine.app.data.PurchaseMath
 import com.medcabine.app.data.QuantityAmount
 import com.medcabine.app.data.SaleLineDraft
+import com.medcabine.app.data.SaleDraftLineInput
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.SaleHistoryRow
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -50,6 +52,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.delay
 
 private data class SaleLineUi(
     val product: ProductEntity,
@@ -72,6 +75,9 @@ fun SaleScreen(
     var showScanner by rememberSaveable { mutableStateOf(false) }
     var showConfirmSave by remember { mutableStateOf(false) }
     var showCancelConfirm by remember { mutableStateOf(false) }
+    var showDeleteLineConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteProductId by remember { mutableStateOf<String?>(null) }
+    var draftLoaded by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var selectedSaleId by remember { mutableStateOf<String?>(null) }
@@ -110,6 +116,46 @@ fun SaleScreen(
         )
     }.getOrNull()
 
+    fun currentDraftInputs() = lines.map {
+        SaleDraftLineInput(it.product.id, it.quantity, it.unitPrice)
+    }
+
+    fun persistCurrentDraft() {
+        viewModel.saveDraft(workspace.id, requestId, customerName, note, currentDraftInputs()) { result ->
+            result.onFailure { feedback = it.message ?: context.getString(R.string.sale_save_error) }
+        }
+    }
+
+    LaunchedEffect(workspace.id) {
+        viewModel.loadDraft(workspace.id) { result ->
+            result.onSuccess { draft ->
+                if (draft != null) {
+                    requestId = draft.requestId
+                    customerName = draft.customerName
+                    note = draft.note
+                    lines.clear()
+                    lines.addAll(draft.lines.map { SaleLineUi(it.product, it.quantity, it.unitPrice) })
+                    feedback = context.getString(R.string.sale_draft_restored)
+                }
+                draftLoaded = true
+            }.onFailure { error ->
+                feedback = error.message ?: context.getString(R.string.sale_save_error)
+                draftLoaded = true
+            }
+        }
+    }
+
+    LaunchedEffect(
+        workspace.id, lines.toList(), customerName, note, requestId, draftLoaded, isSaving
+    ) {
+        if (draftLoaded && !isSaving) {
+            delay(450)
+            viewModel.saveDraft(workspace.id, requestId, customerName, note, currentDraftInputs()) { result ->
+                result.onFailure { feedback = it.message ?: context.getString(R.string.sale_save_error) }
+            }
+        }
+    }
+
     val drafts = lines.map(::parseLine)
     val validDrafts = drafts.filterNotNull()
     val totalMinor = runCatching {
@@ -122,7 +168,7 @@ fun SaleScreen(
     Scaffold(
         topBar = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+                TextButton(onClick = { persistCurrentDraft(); onBack() }) { Text(stringResource(R.string.back)) }
                 Text(stringResource(R.string.sale_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(workspace.name + " · " + workspace.currencyCode, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -172,7 +218,7 @@ fun SaleScreen(
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(line.product.name, fontWeight = FontWeight.SemiBold)
-                                TextButton(onClick = { lines.removeAt(index) }) { Text(stringResource(R.string.delete)) }
+                                TextButton(onClick = { pendingDeleteProductId = line.product.id; showDeleteLineConfirm = true }) { Text(stringResource(R.string.delete)) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
@@ -324,6 +370,30 @@ fun SaleScreen(
                 }) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = { TextButton(onClick = { showConfirmSave = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (showDeleteLineConfirm && pendingDeleteProductId != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteLineConfirm = false; pendingDeleteProductId = null },
+            title = { Text(stringResource(R.string.sale_remove_line_title)) },
+            text = { Text(stringResource(R.string.sale_remove_line_message)) },
+            confirmButton = {
+                Button(onClick = {
+                    val productId = pendingDeleteProductId
+                    if (productId != null) {
+                        val index = lines.indexOfFirst { it.product.id == productId }
+                        if (index >= 0) lines.removeAt(index)
+                    }
+                    pendingDeleteProductId = null
+                    showDeleteLineConfirm = false
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteLineConfirm = false; pendingDeleteProductId = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
         )
     }
 
