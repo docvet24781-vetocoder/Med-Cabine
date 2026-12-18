@@ -275,4 +275,7 @@
     <string name="sale_cancelled_success">Sale cancelled and stock movements reversed.</string>
     <string name="sale_cancel_error">Could not cancel this sale.</string>
     <string name="month_sales">Sales this month</string>
+    <string name="sale_draft_restored">Unfinished sale draft restored.</string>
+    <string name="sale_remove_line_title">Remove this item?</string>
+    <string name="sale_remove_line_message">This item will be removed from the current sale. The saved draft will be updated.</string>
 </resources>
