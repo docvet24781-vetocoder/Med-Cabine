@@ -85,6 +85,13 @@ class OperationRepositoryTest {
             "SELECT COUNT(*) FROM price_history WHERE purchaseOperationId = ?",
             bind = { it.bindText(1, purchase.id) }
         ))
+
+        assertEquals(1_500L, database.stockMovementDao().getBalance(WORKSPACE_ID, first.id))
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, second.id))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
     }
 
     @Test
@@ -131,6 +138,7 @@ class OperationRepositoryTest {
             "SELECT COUNT(*) FROM price_history WHERE workspaceId = ?",
             bind = { it.bindText(1, WORKSPACE_ID) }
         ))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ?", bind = { it.bindText(1, WORKSPACE_ID) }))
         assertEquals(null, database.productDao().getProduct(WORKSPACE_ID, active.id)?.latestPurchasePriceMinor)
     }
 

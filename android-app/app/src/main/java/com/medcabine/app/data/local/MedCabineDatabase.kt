@@ -16,10 +16,11 @@ import androidx.sqlite.execSQL
         OperationEntity::class,
         PaymentAllocationEntity::class,
         PurchaseLineEntity::class,
-        TransferEntity::class
+        TransferEntity::class,
+        StockMovementEntity::class
     ],
     // Room KSP must see a literal annotation argument; keep SCHEMA_VERSION synchronized below.
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -27,9 +28,10 @@ abstract class MedCabineDatabase : RoomDatabase() {
     abstract fun productDao(): ProductDao
     abstract fun productCodeDao(): ProductCodeDao
     abstract fun operationDao(): OperationDao
+    abstract fun stockMovementDao(): StockMovementDao
 
     companion object {
-        const val SCHEMA_VERSION = 8
+        const val SCHEMA_VERSION = 9
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) =
@@ -453,6 +455,81 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 execSQL("CREATE INDEX index_workspace_transfers_destinationWorkspaceId_destinationOperationId ON workspace_transfers(destinationWorkspaceId, destinationOperationId)")
                 execSQL("CREATE INDEX index_workspace_transfers_sourceWorkspaceId_occurredAt ON workspace_transfers(sourceWorkspaceId, occurredAt)")
                 execSQL("CREATE INDEX index_workspace_transfers_destinationWorkspaceId_occurredAt ON workspace_transfers(destinationWorkspaceId, occurredAt)")
+            }
+        }
+
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) =
+                migrateStatements { sql -> db.execSQL(sql) }
+
+            override fun migrate(connection: SQLiteConnection) =
+                migrateStatements { sql -> connection.execSQL(sql) }
+
+            private fun migrateStatements(execSQL: (String) -> Unit) {
+                execSQL("""
+                    CREATE TABLE stock_movements (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        workspaceId TEXT NOT NULL,
+                        productId TEXT NOT NULL,
+                        quantityDeltaMilli INTEGER NOT NULL,
+                        quantityBeforeMilli INTEGER NOT NULL,
+                        quantityAfterMilli INTEGER NOT NULL,
+                        movementType TEXT NOT NULL,
+                        sourceOperationId TEXT,
+                        sourceLineId TEXT,
+                        reversalOfMovementId TEXT,
+                        idempotencyKey TEXT NOT NULL,
+                        occurredAt INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        note TEXT,
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(workspaceId, productId) REFERENCES products(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(workspaceId, sourceOperationId) REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(workspaceId, reversalOfMovementId) REFERENCES stock_movements(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                execSQL("CREATE INDEX index_stock_movements_workspaceId_productId_occurredAt_createdAt ON stock_movements(workspaceId, productId, occurredAt, createdAt)")
+                execSQL("CREATE UNIQUE INDEX index_stock_movements_workspaceId_idempotencyKey ON stock_movements(workspaceId, idempotencyKey)")
+                execSQL("CREATE UNIQUE INDEX index_stock_movements_workspaceId_id ON stock_movements(workspaceId, id)")
+                execSQL("CREATE INDEX index_stock_movements_workspaceId_sourceOperationId ON stock_movements(workspaceId, sourceOperationId)")
+                execSQL("CREATE INDEX index_stock_movements_workspaceId_sourceLineId ON stock_movements(workspaceId, sourceLineId)")
+                execSQL("""
+                    WITH ordered AS (
+                        SELECT line.id AS lineId, line.workspaceId AS workspaceId,
+                               line.productId AS productId, line.quantityMilli AS quantityMilli,
+                               operation.id AS operationId, operation.occurredAt AS occurredAt,
+                               operation.createdAt AS createdAt,
+                               SUM(line.quantityMilli) OVER (
+                                   PARTITION BY line.workspaceId, line.productId
+                                   ORDER BY operation.occurredAt, operation.createdAt, line.id
+                                   ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                               ) AS quantityAfterMilli
+                        FROM purchase_lines line
+                        INNER JOIN operations operation
+                            ON operation.workspaceId = line.workspaceId
+                           AND operation.id = line.operationId
+                        WHERE operation.operationType = 'PURCHASE'
+                          AND operation.isVoided = 0
+                          AND line.quantityMilli > 0
+                    )
+                    INSERT INTO stock_movements (
+                        id, workspaceId, productId, quantityDeltaMilli,
+                        quantityBeforeMilli, quantityAfterMilli, movementType,
+                        sourceOperationId, sourceLineId, reversalOfMovementId,
+                        idempotencyKey, occurredAt, createdAt, note
+                    )
+                    SELECT 'legacy-purchase-' || lineId, workspaceId, productId,
+                           quantityMilli, quantityAfterMilli - quantityMilli,
+                           quantityAfterMilli, 'PURCHASE', operationId, lineId,
+                           NULL, 'purchase:' || lineId, occurredAt, createdAt,
+                           'Backfilled from verified historical purchase line'
+                    FROM ordered
+                """.trimIndent())
             }
         }
 

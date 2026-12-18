@@ -34,7 +34,7 @@ class MedCabineMigrationTest {
     }
 
     @Test
-    fun migratesVersion1ThroughVersion8AndPreservesWorkspace() = runBlocking {
+    fun migratesVersion1ThroughVersion9AndPreservesWorkspace() = runBlocking {
         val name = newDatabaseName()
         createVersion1Database(name)
 
@@ -45,13 +45,16 @@ class MedCabineMigrationTest {
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM products"))
             assertEquals(0, database.readInt("SELECT COUNT(*) FROM product_codes"))
             assertEquals(MedCabineDatabase.SCHEMA_VERSION, database.readInt("PRAGMA user_version"))
+            database.assertIndexExists("index_stock_movements_workspaceId_idempotencyKey")
+            database.assertIndexExists("index_stock_movements_workspaceId_productId_occurredAt_createdAt")
+            assertTrue(database.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'stock_movements'"))
             database.assertIndexExists("index_operations_workspaceId_id")
             database.assertIndexExists("index_purchase_lines_workspaceId_operationId")
             database.assertIndexExists("index_purchase_lines_workspaceId_productId")
             database.assertIndexExists("index_price_history_workspaceId_purchaseOperationId")
             database.assertIndexExists("index_payment_allocations_workspaceId_paymentOperationId")
             database.assertIndexExists("index_payment_allocations_workspaceId_purchaseOperationId")
-            database.assertNoForeignKeyViolations("Foreign-key violations after v1→v8 migration")
+            database.assertNoForeignKeyViolations("Foreign-key violations after v1→v9 migration")
             database.assertIndexExists("index_product_codes_workspaceId_value")
             database.assertIndexExists("index_product_codes_workspaceId_productId")
             database.assertIndexExists("index_products_workspaceId_id")
@@ -241,6 +244,49 @@ class MedCabineMigrationTest {
                     listOf("destinationWorkspaceId" to "workspaceId", "destinationOperationId" to "id")
                 )
             )
+        } finally {
+            migrated.close()
+        }
+    }
+
+
+    @Test
+    fun migratesVersion8PurchaseLinesIntoStockLedger() = runBlocking {
+        val name = newDatabaseName()
+        val database = openCurrentDatabase(name)
+        try {
+            database.workspaceDao().insert(WorkspaceEntity("stock-workspace", "Stock", "wallet", "green", "DZD", 1L, 1L))
+            database.productDao().insertProduct(
+                ProductEntity("stock-product", "stock-workspace", "Legacy product", null, "piece", null, null, 1L, 1L)
+            )
+            database.operationDao().insert(
+                OperationEntity("legacy-stock-purchase", "stock-workspace", "PURCHASE", 3_000L, 10L, 11L, null)
+            )
+            database.operationDao().insertPurchaseLines(
+                listOf(PurchaseLineEntity("legacy-stock-line", "stock-workspace", "legacy-stock-purchase", "stock-product", 2_500L, 1_200L, 3_000L))
+            )
+        } finally {
+            database.close()
+        }
+
+        val legacy = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE)
+        try {
+            legacy.execSQL("DROP TABLE stock_movements")
+            legacy.version = 8
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = openCurrentDatabase(name)
+        try {
+            assertEquals(9, migrated.readInt("PRAGMA user_version"))
+            assertEquals(2_500L, migrated.stockMovementDao().getBalance("stock-workspace", "stock-product"))
+            assertEquals(1, migrated.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceLineId = 'legacy-stock-line' AND idempotencyKey = 'purchase:legacy-stock-line'"))
+            val values = migrated.readRows(
+                "SELECT quantityDeltaMilli, quantityBeforeMilli, quantityAfterMilli, movementType FROM stock_movements WHERE sourceLineId = 'legacy-stock-line'"
+            ) { listOf(it.getLong(0), it.getLong(1), it.getLong(2), it.getText(3)) }.single()
+            assertEquals(listOf(2_500L, 0L, 2_500L, "PURCHASE"), values)
+            migrated.assertNoForeignKeyViolations("Foreign-key violations after v8→v9 stock backfill")
         } finally {
             migrated.close()
         }

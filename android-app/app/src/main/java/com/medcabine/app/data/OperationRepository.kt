@@ -10,6 +10,7 @@ import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.TransferEntity
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.PurchaseLineEntity
+import com.medcabine.app.data.local.StockMovementEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -132,6 +133,28 @@ class OperationRepository(
             operationDao.insertPurchaseLines(
                 preparedLines.map { it.copy(operationId = operationId) }
             )
+
+            val stockMovements = preparedLines.map { line ->
+                val before = database.stockMovementDao().getBalance(workspaceId, line.productId)
+                val after = Math.addExact(before, line.quantityMilli)
+                StockMovementEntity(
+                    id = UUID.randomUUID().toString(),
+                    workspaceId = workspaceId,
+                    productId = line.productId,
+                    quantityDeltaMilli = line.quantityMilli,
+                    quantityBeforeMilli = before,
+                    quantityAfterMilli = after,
+                    movementType = "PURCHASE",
+                    sourceOperationId = operationId,
+                    sourceLineId = line.id,
+                    reversalOfMovementId = null,
+                    idempotencyKey = "purchase:${line.id}",
+                    occurredAt = occurredAt,
+                    createdAt = timestamp,
+                    note = "Purchase stock receipt"
+                )
+            }
+            database.stockMovementDao().insertAll(stockMovements)
             preparedLines.forEach { line ->
                 productDao.recordPurchasePrice(
                     PriceHistoryEntity(
