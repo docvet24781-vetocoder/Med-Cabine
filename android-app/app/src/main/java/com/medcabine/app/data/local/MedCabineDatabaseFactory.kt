@@ -31,7 +31,8 @@ object MedCabineDatabaseFactory {
                 MedCabineDatabase.MIGRATION_6_7,
                 MedCabineDatabase.MIGRATION_7_8,
                 MedCabineDatabase.MIGRATION_8_9,
-                MedCabineDatabase.MIGRATION_9_10
+                MedCabineDatabase.MIGRATION_9_10,
+                MedCabineDatabase.MIGRATION_10_11
             )
             .build()
     }
