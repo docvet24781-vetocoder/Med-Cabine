@@ -20,10 +20,11 @@ import androidx.sqlite.execSQL
         StockMovementEntity::class,
         PurchaseRequestEntity::class,
         SaleLineEntity::class,
-        SaleRequestEntity::class
+        SaleRequestEntity::class,
+        SaleDraftEntity::class
     ],
     // Room KSP must see a literal annotation argument; keep SCHEMA_VERSION synchronized below.
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -34,7 +35,7 @@ abstract class MedCabineDatabase : RoomDatabase() {
     abstract fun stockMovementDao(): StockMovementDao
 
     companion object {
-        const val SCHEMA_VERSION = 11
+        const val SCHEMA_VERSION = 12
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) =
@@ -593,6 +594,26 @@ abstract class MedCabineDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
                 execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_requests_workspaceId_operationId ON sale_requests(workspaceId, operationId)")
+            }
+        }
+
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) = migrateStatements { sql -> db.execSQL(sql) }
+            override fun migrate(connection: SQLiteConnection) = migrateStatements { sql -> connection.execSQL(sql) }
+            private fun migrateStatements(execSQL: (String) -> Unit) {
+                execSQL("""
+                    CREATE TABLE IF NOT EXISTS sale_drafts (
+                        workspaceId TEXT NOT NULL PRIMARY KEY,
+                        requestId TEXT NOT NULL,
+                        customerName TEXT NOT NULL,
+                        note TEXT NOT NULL,
+                        linesPayload TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
             }
         }
 
