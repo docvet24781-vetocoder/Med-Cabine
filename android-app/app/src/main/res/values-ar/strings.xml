@@ -113,7 +113,7 @@
     <string name="purchases">المشتريات</string>
     <string name="expenses">المصاريف</string>
     <string name="payments_label">الدفعات</string>
-    <string name="dashboard_accounting_note">تعرض المشتريات المبالغ المسجلة عند الشراء، بينما تعرض الدفعات المبالغ المسددة فعلياً. ويُعرض كل منهما منفصلاً دون احتساب الدفعات مرة ثانية ضمن المشتريات.</string>
+    <string name="dashboard_accounting_note">تعرض المشتريات مبالغ الشراء المسجلة، وتعرض المبيعات إجمالي عمليات البيع بشكل منفصل عن الإيرادات الأخرى. أما الدفعات فتعرض المبالغ المسددة فعلياً ولا تُضاف مرة ثانية إلى المشتريات.</string>
     <string name="operation_history_title">سجل العمليات</string>
     <string name="history_search_hint">ابحث في الملاحظة أو المورد أو مساحة العمل</string>
     <string name="type">النوع</string>
@@ -274,4 +274,5 @@
     <string name="sale_cancel_message">ستبقى عملية البيع في سجل التتبع، وستُسجل حركات عكسية لاستعادة الكميات المباعة.</string>
     <string name="sale_cancelled_success">تم إلغاء البيع وعكس حركات المخزون.</string>
     <string name="sale_cancel_error">تعذر إلغاء عملية البيع.</string>
+    <string name="month_sales">مبيعات الشهر</string>
 </resources>
