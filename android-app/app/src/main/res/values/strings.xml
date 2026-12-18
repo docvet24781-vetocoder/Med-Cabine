@@ -237,4 +237,11 @@
     <string name="stock_adjustment_saved">Stock adjustment saved: %1$s.</string>
     <string name="stock_adjustment_error">Could not save the adjustment. Check available stock and try again.</string>
     <string name="stock_adjustment_invalid">Enter a non-zero quantity with up to 3 decimals and a reason.</string>
+    <string name="stock_movement_history">Movement history</string>
+    <string name="stock_no_movements">No stock movements have been recorded.</string>
+    <string name="movement_purchase">Purchase receipt</string>
+    <string name="movement_adjustment_in">Stock increase adjustment</string>
+    <string name="movement_adjustment_out">Stock decrease adjustment</string>
+    <string name="movement_delta_value">Change: %1$s %2$s</string>
+    <string name="movement_balance_transition">Balance: %1$s → %2$s %3$s</string>
 </resources>
