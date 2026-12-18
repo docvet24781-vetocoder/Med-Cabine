@@ -191,6 +191,68 @@ class OperationRepositoryTest {
         )
     }
 
+
+    @Test
+    fun replayingSamePurchaseRequestReturnsOriginalOperationAndPostsStockOnlyOnce() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("idempotent-product", "Produit idempotent")
+        val requestId = "purchase-request-replay-1"
+        val lines = listOf(PurchaseLineDraft(product.id, 2_500L, 1_200L))
+        val first = repository.recordPurchase(
+            workspaceId = WORKSPACE_ID, lines = lines, occurredAt = PURCHASE_DATE,
+            note = "Invoice 42", supplierName = "Supplier", requestId = requestId
+        )
+        val replay = repository.recordPurchase(
+            workspaceId = WORKSPACE_ID, lines = lines, occurredAt = PURCHASE_DATE,
+            note = "Invoice 42", supplierName = "Supplier", requestId = requestId
+        )
+        assertEquals(first.id, replay.id)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE'", bind = { it.bindText(1, WORKSPACE_ID) }))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM purchase_lines WHERE operationId = ?", bind = { it.bindText(1, first.id) }))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ?", bind = { it.bindText(1, first.id) }))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM price_history WHERE purchaseOperationId = ?", bind = { it.bindText(1, first.id) }))
+        assertEquals(2_500L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+    }
+
+    @Test
+    fun reusingPurchaseRequestIdWithDifferentPayloadIsRejectedWithoutAdditionalWrites() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("idempotent-mismatch-product", "Produit mismatch")
+        val requestId = "purchase-request-mismatch"
+        val first = repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 1_000L, 500L)), requestId = requestId
+        )
+        val error = runCatching {
+            repository.recordPurchase(
+                WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 2_000L, 500L)), requestId = requestId
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertTrue(error!!.message.orEmpty().contains("different purchase data"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PURCHASE'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ?", bind = { it.bindText(1, first.id) }))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+    }
+
+    @Test
+    fun samePurchaseRequestIdIsIsolatedBetweenWorkspaces() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other-workspace")
+        val local = seedProduct("same-request-local", "Local")
+        val foreign = seedProduct("same-request-foreign", "Foreign", "other-workspace")
+        val requestId = "workspace-scoped-request"
+        val first = repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(local.id, 1_000L, 100L)), requestId = requestId
+        )
+        val second = repository.recordPurchase(
+            "other-workspace", listOf(PurchaseLineDraft(foreign.id, 3_000L, 200L)), requestId = requestId
+        )
+        assertTrue(first.id != second.id)
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, local.id))
+        assertEquals(3_000L, database.stockMovementDao().getBalance("other-workspace", foreign.id))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM purchase_requests WHERE requestId = ?", bind = { it.bindText(1, requestId) }))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(
