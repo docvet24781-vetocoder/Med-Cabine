@@ -55,6 +55,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 
 private data class PurchaseLineUi(
     val product: ProductEntity,
@@ -79,6 +80,7 @@ fun PurchaseScreen(
     var note by rememberSaveable(workspace.id) { mutableStateOf("") }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+    var purchaseRequestId by rememberSaveable(workspace.id) { mutableStateOf(UUID.randomUUID().toString()) }
     val lines = remember(workspace.id) { mutableStateListOf<PurchaseLineUi>() }
 
     val productFlow = remember(workspace.id, productQuery) {
@@ -316,7 +318,8 @@ fun PurchaseScreen(
                                     lines = submitted,
                                     occurredAt = purchaseDateMillis,
                                     supplierName = supplierName,
-                                    note = note
+                                    note = note,
+                                    requestId = purchaseRequestId
                                 ) { result ->
                                     isSaving = false
                                     result.onSuccess { purchase ->
@@ -324,6 +327,7 @@ fun PurchaseScreen(
                                         lines.clear()
                                         supplierName = ""
                                         note = ""
+                                        purchaseRequestId = UUID.randomUUID().toString()
                                         productQuery = ""
                                         showProductResults = false
                                     }.onFailure { error ->
