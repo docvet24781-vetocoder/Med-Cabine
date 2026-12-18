@@ -225,4 +225,16 @@
     <string name="default_unit">وحدة</string>
     <string name="latest_price_recorded_value">آخر سعر مسجل: %1$s %2$s — قابل للتعديل.</string>
     <string name="save_purchase">حفظ الشراء</string>
+    <string name="stock_and_adjustments">المخزون والتسويات</string>
+    <string name="stock_search_hint">البحث في المخزون</string>
+    <string name="stock_no_products">لا توجد منتجات نشطة.</string>
+    <string name="stock_current_quantity">المتاح: %1$s %2$s</string>
+    <string name="adjust_stock">تعديل</string>
+    <string name="stock_adjustment_title">تسوية مخزون — %1$s</string>
+    <string name="stock_adjustment_quantity_hint">تغيير الكمية</string>
+    <string name="stock_adjustment_sign_guidance">قيمة موجبة للإضافة وسالبة للإنقاص. حتى 3 أرقام عشرية.</string>
+    <string name="stock_adjustment_reason">السبب (إجباري)</string>
+    <string name="stock_adjustment_saved">تم حفظ تسوية المخزون: %1$s.</string>
+    <string name="stock_adjustment_error">تعذر حفظ التسوية. تحقق من الكمية المتاحة ثم أعد المحاولة.</string>
+    <string name="stock_adjustment_invalid">أدخل كمية غير صفرية حتى 3 أرقام عشرية، مع ذكر السبب.</string>
 </resources>
