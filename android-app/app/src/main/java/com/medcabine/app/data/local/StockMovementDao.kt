@@ -58,4 +58,18 @@ interface StockMovementDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(movements: List<StockMovementEntity>)
+    @Query("""
+        SELECT * FROM stock_movements
+        WHERE workspaceId = :workspaceId AND sourceOperationId = :operationId
+        ORDER BY id ASC
+    """)
+    suspend fun getBySourceOperation(workspaceId: String, operationId: String): List<StockMovementEntity>
+
+    @Query("""
+        SELECT * FROM stock_movements
+        WHERE workspaceId = :workspaceId AND reversalOfMovementId = :movementId
+        LIMIT 1
+    """)
+    suspend fun getByReversalOfMovement(workspaceId: String, movementId: String): StockMovementEntity?
+
 }
