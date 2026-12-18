@@ -247,6 +247,15 @@ interface OperationDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSaleLines(lines: List<SaleLineEntity>)
 
+    @Query("SELECT * FROM sale_drafts WHERE workspaceId = :workspaceId LIMIT 1")
+    suspend fun getSaleDraft(workspaceId: String): SaleDraftEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSaleDraft(draft: SaleDraftEntity)
+
+    @Query("DELETE FROM sale_drafts WHERE workspaceId = :workspaceId")
+    suspend fun deleteSaleDraft(workspaceId: String)
+
     @Query("UPDATE operations SET isVoided = :isVoided WHERE workspaceId = :workspaceId AND id = :operationId")
     suspend fun setVoided(workspaceId: String, operationId: String, isVoided: Boolean)
 
