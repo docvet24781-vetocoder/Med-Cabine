@@ -6,7 +6,6 @@ import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.StockBalanceRow
 import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.StockMovementDao
-import com.medcabine.app.data.local.StockMovementEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
