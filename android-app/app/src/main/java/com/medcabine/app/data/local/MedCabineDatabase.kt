@@ -17,10 +17,11 @@ import androidx.sqlite.execSQL
         PaymentAllocationEntity::class,
         PurchaseLineEntity::class,
         TransferEntity::class,
-        StockMovementEntity::class
+        StockMovementEntity::class,
+        PurchaseRequestEntity::class
     ],
     // Room KSP must see a literal annotation argument; keep SCHEMA_VERSION synchronized below.
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class MedCabineDatabase : RoomDatabase() {
@@ -31,7 +32,7 @@ abstract class MedCabineDatabase : RoomDatabase() {
     abstract fun stockMovementDao(): StockMovementDao
 
     companion object {
-        const val SCHEMA_VERSION = 9
+        const val SCHEMA_VERSION = 10
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) =
@@ -532,6 +533,27 @@ abstract class MedCabineDatabase : RoomDatabase() {
                 """.trimIndent())
             }
         }
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) = migrateStatements { sql -> db.execSQL(sql) }
+            override fun migrate(connection: SQLiteConnection) = migrateStatements { sql -> connection.execSQL(sql) }
+            private fun migrateStatements(execSQL: (String) -> Unit) {
+                execSQL("""
+                    CREATE TABLE purchase_requests (
+                        workspaceId TEXT NOT NULL,
+                        requestId TEXT NOT NULL,
+                        operationId TEXT NOT NULL,
+                        payloadFingerprint TEXT NOT NULL,
+                        PRIMARY KEY(workspaceId, requestId),
+                        FOREIGN KEY(workspaceId) REFERENCES workspaces(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(workspaceId, operationId) REFERENCES operations(workspaceId, id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                execSQL("CREATE UNIQUE INDEX index_purchase_requests_workspaceId_operationId ON purchase_requests(workspaceId, operationId)")
+            }
+        }
+
 
     }
 }
