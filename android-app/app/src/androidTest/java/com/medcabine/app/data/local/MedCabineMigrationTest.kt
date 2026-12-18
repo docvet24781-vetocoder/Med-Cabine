@@ -134,7 +134,7 @@ class MedCabineMigrationTest {
         }
 
         // Recreate the v7 transfer table shape (single-column operation FKs) while
-        // preserving a real transfer row, then let the production 7→8 migration run.
+        // preserving a real transfer row, then let the production 7→8→9 migration chain run.
         val legacy = SQLiteDatabase.openDatabase(
             context.getDatabasePath(name).path,
             null,
@@ -181,6 +181,10 @@ class MedCabineMigrationTest {
                 put("note", "legacy transfer")
             }
             assertEquals(1L, legacy.insertOrThrow("workspace_transfers", null, transfer))
+            // The fixture was created from the current schema (v9); remove v8→v9
+            // objects before marking it as v7 so the production migration chain sees
+            // the same schema shape as a real v7 installation.
+            legacy.execSQL("DROP TABLE stock_movements")
             legacy.version = 7
         } finally {
             legacy.close()
@@ -206,7 +210,7 @@ class MedCabineMigrationTest {
                 )
             )
             migrated.assertNoForeignKeyViolations(
-                "Foreign-key violations after v7→v8 transfer migration"
+                "Foreign-key violations after v7→v9 transfer migration"
             )
             data class ForeignKeyColumn(
                 val id: Int,
