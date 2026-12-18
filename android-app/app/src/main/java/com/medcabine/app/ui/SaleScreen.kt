@@ -121,6 +121,7 @@ fun SaleScreen(
     }
 
     fun persistCurrentDraft() {
+        if (!draftLoaded) return
         viewModel.saveDraft(workspace.id, requestId, customerName, note, currentDraftInputs()) { result ->
             result.onFailure { feedback = it.message ?: context.getString(R.string.sale_save_error) }
         }
@@ -186,9 +187,10 @@ fun SaleScreen(
                     onValueChange = { productQuery = it.take(100); showProductResults = true },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.sale_product_search)) },
-                    singleLine = true
+                    singleLine = true,
+                    enabled = draftLoaded
                 )
-                OutlinedButton(onClick = { showScanner = true }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { showScanner = true }, enabled = draftLoaded, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.sale_scan_code))
                 }
             }
@@ -254,6 +256,7 @@ fun SaleScreen(
                 OutlinedTextField(
                     value = customerName,
                     onValueChange = { customerName = it.take(120) },
+                    enabled = draftLoaded,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.sale_customer_optional)) },
                     singleLine = true
@@ -261,6 +264,7 @@ fun SaleScreen(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(2_000) },
+                    enabled = draftLoaded,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.note_optional)) },
                     minLines = 2
@@ -278,7 +282,7 @@ fun SaleScreen(
                         Button(
                             onClick = { showConfirmSave = true },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = formValid && !isSaving
+                            enabled = draftLoaded && formValid && !isSaving
                         ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.sale_confirm)) }
                     }
                 }
