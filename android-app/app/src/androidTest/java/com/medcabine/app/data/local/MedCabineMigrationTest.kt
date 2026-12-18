@@ -73,13 +73,13 @@ class MedCabineMigrationTest {
 
 
     @Test
-    fun migratesVersion9Through11AndCreatesPurchaseAndSaleRequestRegistries() = runBlocking {
+    fun migratesVersion9Through12AndCreatesPurchaseAndSaleRequestRegistries() = runBlocking {
         val name = newDatabaseName()
         val current = openCurrentDatabase(name)
         try {
             // Force the bundled SQLite driver to create and open the on-disk database
             // before the test reopens it through Android's platform SQLite API.
-            assertEquals(11, current.readInt("PRAGMA user_version"))
+            assertEquals(MedCabineDatabase.SCHEMA_VERSION, current.readInt("PRAGMA user_version"))
         } finally {
             current.close()
         }
@@ -96,7 +96,7 @@ class MedCabineMigrationTest {
         }
         val migrated = openCurrentDatabase(name)
         try {
-            assertEquals(11, migrated.readInt("PRAGMA user_version"))
+            assertEquals(MedCabineDatabase.SCHEMA_VERSION, migrated.readInt("PRAGMA user_version"))
             assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'purchase_requests'"))
             migrated.assertIndexExists("index_purchase_requests_workspaceId_operationId")
             assertEquals(
@@ -108,14 +108,14 @@ class MedCabineMigrationTest {
             migrated.assertIndexExists("index_sale_lines_workspaceId_operationId")
             migrated.assertIndexExists("index_sale_lines_workspaceId_productId")
             migrated.assertIndexExists("index_sale_requests_workspaceId_operationId")
-            migrated.assertNoForeignKeyViolations("Foreign-key violations after v9→v11 purchase and sale migrations")
+            migrated.assertNoForeignKeyViolations("Foreign-key violations after v9→v12 purchase, sale and draft migrations")
         } finally {
             migrated.close()
         }
     }
 
     @Test
-    fun migratesVersion10To11CreatesSaleTablesAndPreservesPurchaseRegistry() = runBlocking {
+    fun migratesVersion10Through12CreatesSaleTablesAndPreservesPurchaseRegistry() = runBlocking {
         val name = newDatabaseName()
         val current = openCurrentDatabase(name)
         try {
@@ -153,7 +153,43 @@ class MedCabineMigrationTest {
             migrated.assertIndexExists("index_sale_lines_workspaceId_productId")
             migrated.assertIndexExists("index_sale_requests_workspaceId_operationId")
             migrated.assertIndexExists("index_purchase_requests_workspaceId_operationId")
-            migrated.assertNoForeignKeyViolations("Foreign-key violations after v10→v11 sale migration")
+            migrated.assertNoForeignKeyViolations("Foreign-key violations after v10→v12 sale and draft migrations")
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migratesVersion11To12AndCreatesWorkspaceScopedSaleDraftTable() = runBlocking {
+        val name = newDatabaseName()
+        val current = openCurrentDatabase(name)
+        try {
+            assertEquals(MedCabineDatabase.SCHEMA_VERSION, current.readInt("PRAGMA user_version"))
+        } finally {
+            current.close()
+        }
+
+        val legacy = SQLiteDatabase.openDatabase(
+            context.getDatabasePath(name).path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
+        try {
+            legacy.execSQL("DROP TABLE IF EXISTS sale_drafts")
+            legacy.version = 11
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = openCurrentDatabase(name)
+        try {
+            assertEquals(12, migrated.readInt("PRAGMA user_version"))
+            assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sale_drafts'"))
+            assertEquals(
+                listOf("workspaceId", "requestId", "customerName", "note", "linesPayload", "updatedAt"),
+                migrated.readRows("PRAGMA table_info(sale_drafts)") { it.getText(1) }
+            )
+            migrated.assertNoForeignKeyViolations("Foreign-key violations after v11→v12 sale draft migration")
         } finally {
             migrated.close()
         }
