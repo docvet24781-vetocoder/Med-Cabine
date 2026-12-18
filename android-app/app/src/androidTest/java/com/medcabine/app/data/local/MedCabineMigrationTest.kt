@@ -75,8 +75,17 @@ class MedCabineMigrationTest {
     @Test
     fun migratesVersion9To10AndCreatesWorkspaceScopedPurchaseRequestRegistry() = runBlocking {
         val name = newDatabaseName()
-        openCurrentDatabase(name).close()
-        val legacy = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE)
+        val current = openCurrentDatabase(name)
+        try {
+            // Force the bundled SQLite driver to create and open the on-disk database
+            // before the test reopens it through Android's platform SQLite API.
+            assertEquals(10, current.readInt("PRAGMA user_version"))
+        } finally {
+            current.close()
+        }
+        val databaseFile = context.getDatabasePath(name)
+        check(databaseFile.exists()) { "Room did not create the migration test database file." }
+        val legacy = SQLiteDatabase.openDatabase(databaseFile.path, null, SQLiteDatabase.OPEN_READWRITE)
         try {
             legacy.execSQL("DROP TABLE purchase_requests")
             legacy.version = 9
