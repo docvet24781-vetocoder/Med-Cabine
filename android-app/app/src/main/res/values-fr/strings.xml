@@ -225,4 +225,16 @@
     <string name="default_unit">unité</string>
     <string name="latest_price_recorded_value">Dernier prix enregistré : %1$s %2$s — modifiable.</string>
     <string name="save_purchase">Enregistrer l’achat</string>
+    <string name="stock_and_adjustments">Stock et ajustements</string>
+    <string name="stock_search_hint">Rechercher dans le stock</string>
+    <string name="stock_no_products">Aucun produit actif trouvé.</string>
+    <string name="stock_current_quantity">Disponible : %1$s %2$s</string>
+    <string name="adjust_stock">Ajuster</string>
+    <string name="stock_adjustment_title">Ajuster le stock — %1$s</string>
+    <string name="stock_adjustment_quantity_hint">Variation de quantité</string>
+    <string name="stock_adjustment_sign_guidance">Valeur positive pour ajouter, négative pour retirer. 3 décimales maximum.</string>
+    <string name="stock_adjustment_reason">Motif (obligatoire)</string>
+    <string name="stock_adjustment_saved">Ajustement du stock enregistré : %1$s.</string>
+    <string name="stock_adjustment_error">Impossible d’enregistrer l’ajustement. Vérifiez le stock disponible.</string>
+    <string name="stock_adjustment_invalid">Saisissez une quantité non nulle (3 décimales maximum) et un motif.</string>
 </resources>
