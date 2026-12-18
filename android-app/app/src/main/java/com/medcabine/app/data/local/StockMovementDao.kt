@@ -39,6 +39,18 @@ interface StockMovementDao {
 
     @Query("""
         SELECT * FROM stock_movements
+        WHERE workspaceId = :workspaceId AND productId = :productId
+        ORDER BY occurredAt DESC, createdAt DESC, id DESC
+        LIMIT :limit
+    """)
+    fun observeProductMovements(
+        workspaceId: String,
+        productId: String,
+        limit: Int
+    ): Flow<List<StockMovementEntity>>
+
+    @Query("""
+        SELECT * FROM stock_movements
         WHERE workspaceId = :workspaceId AND idempotencyKey = :idempotencyKey
         LIMIT 1
     """)
