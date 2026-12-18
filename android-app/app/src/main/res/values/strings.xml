@@ -225,4 +225,16 @@
     <string name="default_unit">unit</string>
     <string name="latest_price_recorded_value">Last recorded price: %1$s %2$s — editable.</string>
     <string name="save_purchase">Save purchase</string>
+    <string name="stock_and_adjustments">Stock and adjustments</string>
+    <string name="stock_search_hint">Search stock</string>
+    <string name="stock_no_products">No active products found.</string>
+    <string name="stock_current_quantity">Available: %1$s %2$s</string>
+    <string name="adjust_stock">Adjust</string>
+    <string name="stock_adjustment_title">Adjust stock — %1$s</string>
+    <string name="stock_adjustment_quantity_hint">Quantity change</string>
+    <string name="stock_adjustment_sign_guidance">Use a positive value to add stock and a negative value to remove it. Up to 3 decimals.</string>
+    <string name="stock_adjustment_reason">Reason (required)</string>
+    <string name="stock_adjustment_saved">Stock adjustment saved: %1$s.</string>
+    <string name="stock_adjustment_error">Could not save the adjustment. Check available stock and try again.</string>
+    <string name="stock_adjustment_invalid">Enter a non-zero quantity with up to 3 decimals and a reason.</string>
 </resources>
