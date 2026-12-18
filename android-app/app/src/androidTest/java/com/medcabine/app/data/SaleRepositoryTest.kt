@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,6 +107,56 @@ class SaleRepositoryTest {
         assertNotNull(mismatch)
         assertTrue(mismatch!!.message.orEmpty().contains("different sale data"))
         assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
+    fun saleDraftSurvivesReloadAndIsClearedAtomicallyAfterSale() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("draft-product")
+        repository.saveSaleDraft(
+            workspaceId = WORKSPACE,
+            requestId = "sale-draft-request",
+            customerName = "Draft Client",
+            note = "Resume later",
+            lines = listOf(SaleDraftLineInput(product.id, "1.250", "12.50"))
+        )
+
+        val restored = repository.loadSaleDraft(WORKSPACE)
+        assertNotNull(restored)
+        assertEquals("sale-draft-request", restored!!.requestId)
+        assertEquals("Draft Client", restored.customerName)
+        assertEquals("Resume later", restored.note)
+        assertEquals(1, restored.lines.size)
+        assertEquals(product.id, restored.lines.single().product.id)
+        assertEquals("1.250", restored.lines.single().quantity)
+        assertEquals("12.50", restored.lines.single().unitPrice)
+
+        seedStock(product.id, 5_000L)
+        repository.recordSale(
+            workspaceId = WORKSPACE,
+            lines = listOf(SaleLineDraft(product.id, 1_250L, 1_250L)),
+            occurredAt = SALE_TIME,
+            customerName = "Draft Client",
+            note = "Resume later",
+            requestId = "sale-draft-request"
+        )
+        assertNull(repository.loadSaleDraft(WORKSPACE))
+    }
+
+    @Test
+    fun saleDraftsAreIsolatedByWorkspace() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other")
+        val product = seedProduct("draft-isolated", "other")
+        repository.saveSaleDraft(
+            workspaceId = "other",
+            requestId = "other-draft",
+            customerName = "",
+            note = "",
+            lines = listOf(SaleDraftLineInput(product.id, "2", "3.00"))
+        )
+        assertNull(repository.loadSaleDraft(WORKSPACE))
+        assertEquals("other-draft", repository.loadSaleDraft("other")?.requestId)
     }
 
     @Test
