@@ -18,12 +18,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import com.medcabine.app.data.InventoryRepository
 import com.medcabine.app.data.backup.BackupArchiveService
 import com.medcabine.app.data.backup.BackupArchiveWriter
 import com.medcabine.app.data.backup.BackupRestoreValidator
 import com.medcabine.app.data.backup.ContentResolverBackupDocumentStore
 import com.medcabine.app.data.backup.RoomOwnedSqliteSnapshotter
 import com.medcabine.app.data.backup.SafBackupExporter
+import com.medcabine.app.ui.InventoryViewModel
+import com.medcabine.app.ui.InventoryViewModelFactory
 import com.medcabine.app.ui.DashboardViewModel
 import com.medcabine.app.ui.DashboardViewModelFactory
 import com.medcabine.app.ui.CatalogueViewModel
@@ -164,6 +167,14 @@ class MainActivity : ComponentActivity() {
                 .get("operation-history-${session.generation}", OperationHistoryViewModel::class.java)
             val dashboardViewModel = ViewModelProvider(this@MainActivity, DashboardViewModelFactory(session.dashboardRepository))
                 .get("dashboard-${session.generation}", DashboardViewModel::class.java)
+            val inventoryRepository = InventoryRepository(
+                database = session.database,
+                productDao = session.database.productDao(),
+                stockMovementDao = session.database.stockMovementDao(),
+                operationGate = session.operationGate
+            )
+            val inventoryViewModel = ViewModelProvider(this@MainActivity, InventoryViewModelFactory(inventoryRepository))
+                .get("inventory-${session.generation}", InventoryViewModel::class.java)
 
             setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides presentationHost) {
@@ -176,6 +187,7 @@ class MainActivity : ComponentActivity() {
                             operationEntryViewModel = operationEntryViewModel,
                             operationHistoryViewModel = operationHistoryViewModel,
                             dashboardViewModel = dashboardViewModel,
+                            inventoryViewModel = inventoryViewModel,
                             onCreateBackup = { requestBackupDocument() },
                             backupStatus = backupStatus.value
                         )
