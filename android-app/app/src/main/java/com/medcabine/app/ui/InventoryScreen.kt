@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +50,7 @@ fun InventoryScreen(
     var query by rememberSaveable(workspace.id) { mutableStateOf("") }
     var selectedProduct by remember { mutableStateOf<StockBalanceRow?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val balances by viewModel.observeBalances(workspace.id, query)
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
@@ -121,10 +122,10 @@ fun InventoryScreen(
             onSubmit = { delta, reason, requestId ->
                 viewModel.adjustStock(workspace.id, product.productId, delta, reason, requestId) { result ->
                     result.onSuccess { movement ->
-                        feedback = stringResourceForAdjustment(movement.quantityDeltaMilli)
+                        feedback = context.getString(R.string.stock_adjustment_saved, if (movement.quantityDeltaMilli > 0L) "+" + formatMilli(movement.quantityDeltaMilli) else formatMilli(movement.quantityDeltaMilli))
                         selectedProduct = null
                     }.onFailure {
-                        feedback = it.message ?: " "
+                        feedback = context.getString(R.string.stock_adjustment_error)
                     }
                 }
             }
@@ -140,7 +141,7 @@ private fun StockAdjustmentDialog(
 ) {
     var quantity by rememberSaveable(product.productId) { mutableStateOf("") }
     var reason by rememberSaveable(product.productId) { mutableStateOf("") }
-    var requestId by rememberSaveable(product.productId) { mutableStateOf(UUID.randomUUID().toString()) }
+    val requestId = remember(product.productId) { UUID.randomUUID().toString() }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
