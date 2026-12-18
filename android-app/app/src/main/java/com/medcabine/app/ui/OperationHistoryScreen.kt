@@ -118,6 +118,7 @@ fun OperationHistoryScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = selectedType == OperationType.PAYMENT, onClick = { selectedType = OperationType.PAYMENT; offset = 0 }, label = { Text(stringResource(R.string.payments_label)) })
                     FilterChip(selected = selectedType == OperationType.TRANSFER, onClick = { selectedType = OperationType.TRANSFER; offset = 0 }, label = { Text(stringResource(R.string.transfers)) })
+                    FilterChip(selected = selectedType == OperationType.SALE, onClick = { selectedType = OperationType.SALE; offset = 0 }, label = { Text(stringResource(R.string.sale_title)) })
                 }
             }
             item {
@@ -191,6 +192,7 @@ fun OperationHistoryScreen(
 private fun OperationHistoryCard(operation: OperationHistoryRow, currency: String) {
     val typeLabel = when (operation.operationType) {
         "PURCHASE" -> stringResource(R.string.purchase)
+        "SALE" -> stringResource(R.string.sale_title)
         "EXPENSE" -> stringResource(R.string.expense)
         "INCOME" -> stringResource(R.string.income_singular)
         "PAYMENT" -> stringResource(R.string.payment)
