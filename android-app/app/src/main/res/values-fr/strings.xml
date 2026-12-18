@@ -113,7 +113,7 @@
     <string name="purchases">Achats</string>
     <string name="expenses">Dépenses</string>
     <string name="payments_label">Versements</string>
-    <string name="dashboard_accounting_note">Les achats représentent les montants enregistrés à l’achat. Les versements représentent les paiements réellement saisis : ils sont affichés séparément et ne sont jamais additionnés une seconde fois aux achats.</string>
+    <string name="dashboard_accounting_note">Les achats affichent les montants enregistrés à l’achat. Les ventes affichent les totaux des ventes enregistrées, séparément des autres revenus. Les versements représentent les paiements réellement saisis et ne sont jamais ajoutés une seconde fois aux achats.</string>
     <string name="operation_history_title">Historique des opérations</string>
     <string name="history_search_hint">Rechercher dans la note, le fournisseur ou l’espace</string>
     <string name="type">Type</string>
@@ -274,4 +274,5 @@
     <string name="sale_cancel_message">La vente restera dans l’historique d’audit et des mouvements compensatoires rétabliront les quantités vendues.</string>
     <string name="sale_cancelled_success">Vente annulée et mouvements de stock compensés.</string>
     <string name="sale_cancel_error">Impossible d’annuler cette vente.</string>
+    <string name="month_sales">Ventes du mois</string>
 </resources>
