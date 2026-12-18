@@ -119,13 +119,15 @@ fun InventoryScreen(
         StockAdjustmentDialog(
             product = product,
             onDismiss = { selectedProduct = null },
-            onSubmit = { delta, reason, requestId ->
+            onSubmit = { delta, reason, requestId, onComplete ->
                 viewModel.adjustStock(workspace.id, product.productId, delta, reason, requestId) { result ->
                     result.onSuccess { movement ->
                         feedback = context.getString(R.string.stock_adjustment_saved, if (movement.quantityDeltaMilli > 0L) "+" + formatMilli(movement.quantityDeltaMilli) else formatMilli(movement.quantityDeltaMilli))
                         selectedProduct = null
+                        onComplete(true)
                     }.onFailure {
                         feedback = context.getString(R.string.stock_adjustment_error)
+                        onComplete(false)
                     }
                 }
             }
@@ -137,11 +139,11 @@ fun InventoryScreen(
 private fun StockAdjustmentDialog(
     product: StockBalanceRow,
     onDismiss: () -> Unit,
-    onSubmit: (Long, String, String) -> Unit
+    onSubmit: (Long, String, String, (Boolean) -> Unit) -> Unit
 ) {
     var quantity by rememberSaveable(product.productId) { mutableStateOf("") }
     var reason by rememberSaveable(product.productId) { mutableStateOf("") }
-    val requestId = remember(product.productId) { UUID.randomUUID().toString() }
+    var requestId by rememberSaveable(product.productId) { mutableStateOf(UUID.randomUUID().toString()) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -179,7 +181,13 @@ private fun StockAdjustmentDialog(
                 if (delta == null || delta == 0L || reason.isBlank()) {
                     validationError = "invalid"
                 } else {
-                    onSubmit(delta, reason.trim(), requestId)
+                    onSubmit(delta, reason.trim(), requestId) { saved ->
+                        if (saved) {
+                            quantity = ""
+                            reason = ""
+                            requestId = UUID.randomUUID().toString()
+                        }
+                    }
                 }
             }, enabled = quantity.isNotBlank() && reason.isNotBlank()) {
                 Text(stringResource(R.string.confirm))
