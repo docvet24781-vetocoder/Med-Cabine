@@ -275,4 +275,7 @@
     <string name="sale_cancelled_success">تم إلغاء البيع وعكس حركات المخزون.</string>
     <string name="sale_cancel_error">تعذر إلغاء عملية البيع.</string>
     <string name="month_sales">مبيعات الشهر</string>
+    <string name="sale_draft_restored">تمت استعادة مسودة البيع غير المكتملة.</string>
+    <string name="sale_remove_line_title">هل تريد حذف هذا المنتج؟</string>
+    <string name="sale_remove_line_message">سيُحذف هذا المنتج من عملية البيع الحالية، وسيتم تحديث المسودة المحفوظة.</string>
 </resources>
