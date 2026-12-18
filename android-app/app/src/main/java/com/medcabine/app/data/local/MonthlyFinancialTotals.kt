@@ -5,5 +5,6 @@ data class MonthlyFinancialTotals(
     val purchaseAmountMinor: Long,
     val expenseAmountMinor: Long,
     val incomeAmountMinor: Long,
-    val paymentAmountMinor: Long
+    val paymentAmountMinor: Long,
+    val saleAmountMinor: Long
 )
