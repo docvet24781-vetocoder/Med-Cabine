@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.SaleLineDraft
+import com.medcabine.app.data.SaleDraftLineInput
+import com.medcabine.app.data.SaleDraftSnapshot
 import com.medcabine.app.data.SaleRepository
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.ProductEntity
@@ -43,6 +45,25 @@ class SaleViewModel(
                     "Ce produit est archivé. Restaurez-le avant de l'ajouter à une vente."
                 }
                 product
+            })
+        }
+    }
+
+    fun loadDraft(workspaceId: String, onResult: (Result<SaleDraftSnapshot?>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { saleRepository.loadSaleDraft(workspaceId) }) }
+    }
+
+    fun saveDraft(
+        workspaceId: String,
+        requestId: String,
+        customerName: String,
+        note: String,
+        lines: List<SaleDraftLineInput>,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching {
+                saleRepository.saveSaleDraft(workspaceId, requestId, customerName, note, lines)
             })
         }
     }
