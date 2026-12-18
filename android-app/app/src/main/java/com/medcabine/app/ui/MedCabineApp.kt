@@ -58,6 +58,7 @@ fun MedCabineApp(
     operationEntryViewModel: OperationEntryViewModel,
     operationHistoryViewModel: OperationHistoryViewModel,
     dashboardViewModel: DashboardViewModel,
+    inventoryViewModel: InventoryViewModel,
     onCreateBackup: () -> Unit = {},
     backupStatus: String? = null
 ) {
@@ -70,8 +71,14 @@ fun MedCabineApp(
     var showOperationEntry by rememberSaveable { mutableStateOf(false) }
     var showOperationHistory by rememberSaveable { mutableStateOf(false) }
     var showDashboard by rememberSaveable { mutableStateOf(false) }
+    var showInventory by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
+
+    if (showInventory && selectedWorkspace != null) {
+        InventoryScreen(workspace = selectedWorkspace, viewModel = inventoryViewModel, onBack = { showInventory = false })
+        return
+    }
 
     if (showDashboard && selectedWorkspace != null) {
         DashboardScreen(workspace = selectedWorkspace, viewModel = dashboardViewModel, onBack = { showDashboard = false })
@@ -171,6 +178,7 @@ fun MedCabineApp(
                         onOpenOperations = { showOperationEntry = true },
                         onOpenHistory = { showOperationHistory = true },
                         onOpenDashboard = { showDashboard = true },
+                        onOpenInventory = { showInventory = true },
                         onCreateBackup = onCreateBackup,
                         backupStatus = backupStatus
                     )
@@ -254,6 +262,7 @@ private fun WorkspaceOverviewCard(
     onOpenOperations: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenDashboard: () -> Unit,
+    onOpenInventory: () -> Unit,
     onCreateBackup: () -> Unit,
     backupStatus: String?
 ) {
@@ -279,6 +288,10 @@ private fun WorkspaceOverviewCard(
             OutlinedButton(onClick = onOpenOperations, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text(stringResource(R.string.expenses_income_transfers))
+            }
+            OutlinedButton(onClick = onOpenInventory, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Storefront, contentDescription = null)
+                Text(stringResource(R.string.stock_and_adjustments))
             }
             OutlinedButton(onClick = onOpenDashboard, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Analytics, contentDescription = null)
