@@ -237,4 +237,11 @@
     <string name="stock_adjustment_saved">Ajustement du stock enregistré : %1$s.</string>
     <string name="stock_adjustment_error">Impossible d’enregistrer l’ajustement. Vérifiez le stock disponible.</string>
     <string name="stock_adjustment_invalid">Saisissez une quantité non nulle (3 décimales maximum) et un motif.</string>
+    <string name="stock_movement_history">Historique des mouvements</string>
+    <string name="stock_no_movements">Aucun mouvement de stock enregistré.</string>
+    <string name="movement_purchase">Entrée d’achat</string>
+    <string name="movement_adjustment_in">Ajustement à la hausse</string>
+    <string name="movement_adjustment_out">Ajustement à la baisse</string>
+    <string name="movement_delta_value">Variation : %1$s %2$s</string>
+    <string name="movement_balance_transition">Solde : %1$s → %2$s %3$s</string>
 </resources>
