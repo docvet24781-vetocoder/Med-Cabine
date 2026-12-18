@@ -6,6 +6,7 @@ import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.StockBalanceRow
 import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.StockMovementDao
+import com.medcabine.app.data.local.StockMovementEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -24,6 +25,17 @@ class InventoryRepository(
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(query.length <= MAX_QUERY_LENGTH) { "Stock search is too long." }
         return operationGate.observe(stockMovementDao.observeBalances(workspaceId, query.trim()))
+    }
+
+    fun observeMovements(
+        workspaceId: String,
+        productId: String,
+        limit: Int = DEFAULT_MOVEMENT_HISTORY_LIMIT
+    ): Flow<List<StockMovementEntity>> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(productId.isNotBlank()) { "Product is required." }
+        require(limit in 1..MAX_MOVEMENT_HISTORY_LIMIT) { "Movement history limit is out of range." }
+        return operationGate.observe(stockMovementDao.observeProductMovements(workspaceId, productId, limit))
     }
 
     /**
@@ -97,5 +109,7 @@ class InventoryRepository(
         const val MAX_QUERY_LENGTH = 100
         const val MAX_REASON_LENGTH = 2_000
         const val MAX_REQUEST_ID_LENGTH = 120
+        const val DEFAULT_MOVEMENT_HISTORY_LIMIT = 50
+        const val MAX_MOVEMENT_HISTORY_LIMIT = 100
     }
 }
