@@ -115,6 +115,51 @@ class MedCabineMigrationTest {
     }
 
     @Test
+    fun migratesVersion10To11CreatesSaleTablesAndPreservesPurchaseRegistry() = runBlocking {
+        val name = newDatabaseName()
+        val current = openCurrentDatabase(name)
+        try {
+            assertEquals(11, current.readInt("PRAGMA user_version"))
+        } finally {
+            current.close()
+        }
+
+        val legacy = SQLiteDatabase.openDatabase(
+            context.getDatabasePath(name).path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
+        try {
+            // Simulate a genuine v10 installation: purchase idempotency exists,
+            // while the two v11 sale tables and their indexes do not.
+            legacy.execSQL("DROP TABLE IF EXISTS sale_requests")
+            legacy.execSQL("DROP TABLE IF EXISTS sale_lines")
+            legacy.version = 10
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = openCurrentDatabase(name)
+        try {
+            assertEquals(11, migrated.readInt("PRAGMA user_version"))
+            assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'purchase_requests'"))
+            assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sale_lines'"))
+            assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sale_requests'"))
+            assertEquals(
+                listOf("workspaceId", "requestId", "operationId", "payloadFingerprint", "customerName"),
+                migrated.readRows("PRAGMA table_info(sale_requests)") { it.getText(1) }
+            )
+            migrated.assertIndexExists("index_sale_lines_workspaceId_operationId")
+            migrated.assertIndexExists("index_sale_lines_workspaceId_productId")
+            migrated.assertIndexExists("index_sale_requests_workspaceId_operationId")
+            migrated.assertIndexExists("index_purchase_requests_workspaceId_operationId")
+            migrated.assertNoForeignKeyViolations("Foreign-key violations after v10→v11 sale migration")
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
     fun migratesVersion2PriceHistoryAndCreatesExplicitLegacyPurchase() = runBlocking {
         val name = newDatabaseName()
         createVersion2DatabaseWithLegacyPrice(name)
