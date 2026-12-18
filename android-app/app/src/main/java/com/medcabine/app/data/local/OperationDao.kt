@@ -100,13 +100,14 @@ interface OperationDao {
                COALESCE(SUM(CASE WHEN operationType = 'PURCHASE' THEN amountMinor ELSE 0 END), 0) AS purchaseAmountMinor,
                COALESCE(SUM(CASE WHEN operationType = 'EXPENSE' THEN amountMinor ELSE 0 END), 0) AS expenseAmountMinor,
                COALESCE(SUM(CASE WHEN operationType = 'INCOME' THEN amountMinor ELSE 0 END), 0) AS incomeAmountMinor,
-               COALESCE(SUM(CASE WHEN operationType = 'PAYMENT' THEN amountMinor ELSE 0 END), 0) AS paymentAmountMinor
+               COALESCE(SUM(CASE WHEN operationType = 'PAYMENT' THEN amountMinor ELSE 0 END), 0) AS paymentAmountMinor,
+               COALESCE(SUM(CASE WHEN operationType = 'SALE' THEN amountMinor ELSE 0 END), 0) AS saleAmountMinor
         FROM operations
         WHERE workspaceId = :workspaceId
           AND isVoided = 0
           AND occurredAt >= :fromInclusive
           AND occurredAt < :toExclusive
-          AND operationType IN ('PURCHASE', 'EXPENSE', 'INCOME', 'PAYMENT')
+          AND operationType IN ('PURCHASE', 'EXPENSE', 'INCOME', 'PAYMENT', 'SALE')
         GROUP BY monthKey
         ORDER BY monthKey ASC
     """)
