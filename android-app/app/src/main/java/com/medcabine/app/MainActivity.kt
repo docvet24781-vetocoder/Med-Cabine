@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.medcabine.app.data.InventoryRepository
+import com.medcabine.app.data.SaleRepository
 import com.medcabine.app.data.backup.BackupArchiveService
 import com.medcabine.app.data.backup.BackupArchiveWriter
 import com.medcabine.app.data.backup.BackupRestoreValidator
@@ -26,6 +27,8 @@ import com.medcabine.app.data.backup.ContentResolverBackupDocumentStore
 import com.medcabine.app.data.backup.RoomOwnedSqliteSnapshotter
 import com.medcabine.app.data.backup.SafBackupExporter
 import com.medcabine.app.ui.InventoryViewModel
+import com.medcabine.app.ui.SaleViewModel
+import com.medcabine.app.ui.SaleViewModelFactory
 import com.medcabine.app.ui.InventoryViewModelFactory
 import com.medcabine.app.ui.DashboardViewModel
 import com.medcabine.app.ui.DashboardViewModelFactory
@@ -176,6 +179,18 @@ class MainActivity : ComponentActivity() {
             val inventoryViewModel = ViewModelProvider(this@MainActivity, InventoryViewModelFactory(inventoryRepository))
                 .get("inventory-${session.generation}", InventoryViewModel::class.java)
 
+            val saleRepository = SaleRepository(
+                database = session.database,
+                operationDao = session.database.operationDao(),
+                productDao = session.database.productDao(),
+                stockMovementDao = session.database.stockMovementDao(),
+                operationGate = session.operationGate
+            )
+            val saleViewModel = ViewModelProvider(
+                this@MainActivity,
+                SaleViewModelFactory(session.catalogueRepository, saleRepository)
+            ).get("sale-${session.generation}", SaleViewModel::class.java)
+
             setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides presentationHost) {
                     MedCabineTheme {
@@ -188,6 +203,7 @@ class MainActivity : ComponentActivity() {
                             operationHistoryViewModel = operationHistoryViewModel,
                             dashboardViewModel = dashboardViewModel,
                             inventoryViewModel = inventoryViewModel,
+                            saleViewModel = saleViewModel,
                             onCreateBackup = { requestBackupDocument() },
                             backupStatus = backupStatus.value
                         )
