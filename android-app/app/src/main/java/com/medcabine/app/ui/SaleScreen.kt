@@ -1,5 +1,6 @@
 package com.medcabine.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -155,6 +156,11 @@ fun SaleScreen(
                 result.onFailure { feedback = it.message ?: context.getString(R.string.sale_save_error) }
             }
         }
+    }
+
+    BackHandler(enabled = true) {
+        persistCurrentDraft()
+        onBack()
     }
 
     val drafts = lines.map(::parseLine)
