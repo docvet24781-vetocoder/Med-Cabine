@@ -7,6 +7,27 @@ import androidx.room.Query
 import com.medcabine.app.data.local.TransferEntity
 import kotlinx.coroutines.flow.Flow
 
+data class SaleHistoryRow(
+    val id: String,
+    val workspaceId: String,
+    val amountMinor: Long,
+    val occurredAt: Long,
+    val createdAt: Long,
+    val note: String?,
+    val isVoided: Boolean,
+    val customerName: String?
+)
+
+data class SaleLineDetailRow(
+    val id: String,
+    val productId: String,
+    val productName: String,
+    val unit: String,
+    val quantityMilli: Long,
+    val unitPriceMinor: Long,
+    val lineTotalMinor: Long
+)
+
 @Dao
 interface OperationDao {
     @Query("""
@@ -177,4 +198,55 @@ interface OperationDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTransfer(transfer: TransferEntity)
+    @Query("""
+        SELECT op.id AS id, op.workspaceId AS workspaceId, op.amountMinor AS amountMinor,
+               op.occurredAt AS occurredAt, op.createdAt AS createdAt, op.note AS note,
+               op.isVoided AS isVoided, request.customerName AS customerName
+        FROM operations op
+        INNER JOIN sale_requests request
+          ON request.workspaceId = op.workspaceId AND request.operationId = op.id
+        WHERE op.workspaceId = :workspaceId AND op.operationType = 'SALE'
+          AND (:search = '' OR
+               instr(lower(COALESCE(request.customerName, '')), lower(:search)) > 0 OR
+               instr(lower(COALESCE(op.note, '')), lower(:search)) > 0 OR
+               EXISTS (
+                   SELECT 1 FROM sale_lines line
+                   INNER JOIN products product
+                     ON product.workspaceId = line.workspaceId AND product.id = line.productId
+                   WHERE line.workspaceId = op.workspaceId AND line.operationId = op.id
+                     AND (instr(lower(product.name), lower(:search)) > 0
+                          OR instr(lower(COALESCE(product.internalCode, '')), lower(:search)) > 0)
+               ))
+        ORDER BY op.occurredAt DESC, op.createdAt DESC, op.id ASC
+        LIMIT :limit
+    """)
+    fun observeSaleHistory(workspaceId: String, search: String, limit: Int): Flow<List<SaleHistoryRow>>
+
+    @Query("""
+        SELECT line.id AS id, line.productId AS productId, product.name AS productName,
+               product.unit AS unit, line.quantityMilli AS quantityMilli,
+               line.unitPriceMinor AS unitPriceMinor, line.lineTotalMinor AS lineTotalMinor
+        FROM sale_lines line
+        INNER JOIN products product
+          ON product.workspaceId = line.workspaceId AND product.id = line.productId
+        WHERE line.workspaceId = :workspaceId AND line.operationId = :operationId
+        ORDER BY line.id ASC
+    """)
+    fun observeSaleLines(workspaceId: String, operationId: String): Flow<List<SaleLineDetailRow>>
+
+    @Query("SELECT * FROM sale_requests WHERE workspaceId = :workspaceId AND requestId = :requestId LIMIT 1")
+    suspend fun getSaleRequest(workspaceId: String, requestId: String): SaleRequestEntity?
+
+    @Query("SELECT * FROM sale_requests WHERE workspaceId = :workspaceId AND operationId = :operationId LIMIT 1")
+    suspend fun getSaleRequestByOperation(workspaceId: String, operationId: String): SaleRequestEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSaleRequest(request: SaleRequestEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSaleLines(lines: List<SaleLineEntity>)
+
+    @Query("UPDATE operations SET isVoided = :isVoided WHERE workspaceId = :workspaceId AND id = :operationId")
+    suspend fun setVoided(workspaceId: String, operationId: String, isVoided: Boolean)
+
 }
