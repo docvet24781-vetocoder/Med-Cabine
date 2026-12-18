@@ -41,6 +41,8 @@ class DashboardRepositoryTest {
         insert(SOURCE, "EXPENSE", 2_000, december)
         insert(SOURCE, "INCOME", 18_000, december)
         insert(SOURCE, "PAYMENT", 4_000, december)
+        insert(SOURCE, "SALE", 12_000, december)
+        insert(SOURCE, "SALE", 8_000, december, voided = true)
         insert(SOURCE, "TRANSFER", 99_000, december)
         insert(SOURCE, "EXPENSE", 7_000, december, voided = true)
         insert(OTHER, "INCOME", 50_000, december)
@@ -51,6 +53,7 @@ class DashboardRepositoryTest {
         assertEquals(2_000L, current.expenseAmountMinor)
         assertEquals(18_000L, current.incomeAmountMinor)
         assertEquals(4_000L, current.paymentAmountMinor)
+        assertEquals(12_000L, current.saleAmountMinor)
         assertEquals(listOf(0L, 0L, 10_000L), result.months.map { it.purchaseAmountMinor })
         assertEquals(0L, result.months[0].incomeAmountMinor)
     }
