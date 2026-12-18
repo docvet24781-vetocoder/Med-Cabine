@@ -14,7 +14,8 @@ data class DashboardMonth(
     val purchaseAmountMinor: Long,
     val expenseAmountMinor: Long,
     val incomeAmountMinor: Long,
-    val paymentAmountMinor: Long
+    val paymentAmountMinor: Long,
+    val saleAmountMinor: Long
 )
 
 data class DashboardSnapshot(
@@ -61,7 +62,8 @@ class DashboardRepository(
         purchaseAmountMinor = this?.purchaseAmountMinor ?: 0L,
         expenseAmountMinor = this?.expenseAmountMinor ?: 0L,
         incomeAmountMinor = this?.incomeAmountMinor ?: 0L,
-        paymentAmountMinor = this?.paymentAmountMinor ?: 0L
+        paymentAmountMinor = this?.paymentAmountMinor ?: 0L,
+        saleAmountMinor = this?.saleAmountMinor ?: 0L
     )
 
     companion object {
