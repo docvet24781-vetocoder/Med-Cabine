@@ -8,6 +8,10 @@ import com.medcabine.app.data.local.SaleHistoryRow
 import com.medcabine.app.data.local.SaleLineDetailRow
 import com.medcabine.app.data.local.SaleLineEntity
 import com.medcabine.app.data.local.SaleRequestEntity
+import com.medcabine.app.data.local.SaleDraftEntity
+import com.medcabine.app.data.local.ProductEntity
+import org.json.JSONArray
+import org.json.JSONObject
 import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.StockMovementDao
 import com.medcabine.app.data.local.ProductDao
@@ -19,6 +23,25 @@ data class SaleLineDraft(
     val productId: String,
     val quantityMilli: Long,
     val unitPriceMinor: Long
+)
+
+data class SaleDraftLineInput(
+    val productId: String,
+    val quantity: String,
+    val unitPrice: String
+)
+
+data class SaleDraftLineSnapshot(
+    val product: ProductEntity,
+    val quantity: String,
+    val unitPrice: String
+)
+
+data class SaleDraftSnapshot(
+    val requestId: String,
+    val customerName: String,
+    val note: String,
+    val lines: List<SaleDraftLineSnapshot>
 )
 
 /** A sale commits its financial operation, itemized lines and stock-out ledger atomically. */
@@ -41,6 +64,75 @@ class SaleRepository(
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(operationId.isNotBlank()) { "Sale is required." }
         return operationGate.observe(operationDao.observeSaleLines(workspaceId, operationId))
+    }
+
+    suspend fun loadSaleDraft(workspaceId: String): SaleDraftSnapshot? = operationGate.withOperation {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        val stored = operationDao.getSaleDraft(workspaceId) ?: return@withOperation null
+        val payload = runCatching { JSONArray(stored.linesPayload) }
+            .getOrElse { throw IllegalStateException("The saved sale draft is damaged and was preserved.", it) }
+        val restoredLines = (0 until payload.length()).map { index ->
+            val item = payload.getJSONObject(index)
+            val productId = item.getString("productId")
+            val product = productDao.getProduct(workspaceId, productId)
+                ?: throw IllegalStateException("A product in the saved sale draft is no longer available.")
+            SaleDraftLineSnapshot(
+                product = product,
+                quantity = item.getString("quantity"),
+                unitPrice = item.getString("unitPrice")
+            )
+        }
+        SaleDraftSnapshot(stored.requestId, stored.customerName, stored.note, restoredLines)
+    }
+
+    suspend fun saveSaleDraft(
+        workspaceId: String,
+        requestId: String,
+        customerName: String,
+        note: String,
+        lines: List<SaleDraftLineInput>
+    ) {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(requestId.isNotBlank() && requestId.length <= 120) { "Sale request ID is invalid." }
+        require(customerName.length <= 120) { "Customer name must not exceed 120 characters." }
+        require(note.length <= 2_000) { "Sale note must not exceed 2,000 characters." }
+        require(lines.size <= 200) { "A sale draft cannot contain more than 200 lines." }
+        lines.forEach { line ->
+            require(line.productId.isNotBlank() && line.quantity.length <= 24 && line.unitPrice.length <= 24) {
+                "Sale draft line is invalid."
+            }
+        }
+        val payload = JSONArray().apply {
+            lines.forEach { line ->
+                put(JSONObject()
+                    .put("productId", line.productId)
+                    .put("quantity", line.quantity)
+                    .put("unitPrice", line.unitPrice))
+            }
+        }.toString()
+        operationGate.withOperation {
+            database.withWriterTransaction {
+                lines.forEach { line ->
+                    require(productDao.getProduct(workspaceId, line.productId) != null) {
+                        "A sale draft product does not belong to this workspace."
+                    }
+                }
+                if (lines.isEmpty() && customerName.isBlank() && note.isBlank()) {
+                    operationDao.deleteSaleDraft(workspaceId)
+                } else {
+                    operationDao.upsertSaleDraft(
+                        SaleDraftEntity(
+                            workspaceId = workspaceId,
+                            requestId = requestId,
+                            customerName = customerName,
+                            note = note,
+                            linesPayload = payload,
+                            updatedAt = now()
+                        )
+                    )
+                }
+            }
+        }
     }
 
     suspend fun recordSale(
@@ -80,6 +172,7 @@ class SaleRepository(
                     require(existing.payloadFingerprint == fingerprint) {
                         "This sale request ID was already used with different sale data."
                     }
+                    operationDao.deleteSaleDraft(workspaceId)
                     return@withWriterTransaction operationDao.getById(workspaceId, existing.operationId)
                         ?: error("The saved sale request has no matching operation.")
                 }
@@ -142,6 +235,7 @@ class SaleRepository(
                 operationDao.insertSaleRequest(
                     SaleRequestEntity(workspaceId, requestId, operationId, fingerprint, cleanCustomer)
                 )
+                operationDao.deleteSaleDraft(workspaceId)
                 operation
             }
         }
