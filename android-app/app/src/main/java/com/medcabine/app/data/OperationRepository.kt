@@ -11,8 +11,10 @@ import com.medcabine.app.data.local.TransferEntity
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.PurchaseLineEntity
 import com.medcabine.app.data.local.StockMovementEntity
+import com.medcabine.app.data.local.PurchaseRequestEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
+import java.security.MessageDigest
 
 data class PurchaseLineDraft(
     val productId: String,
@@ -80,9 +82,11 @@ class OperationRepository(
         lines: List<PurchaseLineDraft>,
         occurredAt: Long = now(),
         note: String? = null,
-        supplierName: String? = null
+        supplierName: String? = null,
+        requestId: String = UUID.randomUUID().toString()
     ): OperationEntity {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(requestId.isNotBlank() && requestId.length <= 120) { "Purchase request ID is invalid." }
         require(lines.isNotEmpty()) { "A purchase must contain at least one product." }
         require(supplierName.isNullOrBlank() || supplierName.trim().length <= 120) {
             "Supplier name must not exceed 120 characters."
@@ -99,8 +103,21 @@ class OperationRepository(
             require(it.unitPriceMinor >= 0) { "Unit price cannot be negative." }
         }
 
+        val cleanSupplierName = supplierName?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val fingerprint = purchasePayloadFingerprint(workspaceId, lines, occurredAt, cleanSupplierName, cleanNote)
+
         return operationGate.withOperation {
             database.withWriterTransaction {
+            val existingRequest = operationDao.getPurchaseRequest(workspaceId, requestId)
+            if (existingRequest != null) {
+                require(existingRequest.payloadFingerprint == fingerprint) {
+                    "This purchase request ID was already used with different purchase data."
+                }
+                return@withWriterTransaction operationDao.getById(workspaceId, existingRequest.operationId)
+                    ?: error("The saved purchase request has no matching operation.")
+            }
+
             val timestamp = now()
             val preparedLines = lines.map { draft ->
                 val product = productDao.getProduct(workspaceId, draft.productId)
@@ -126,8 +143,8 @@ class OperationRepository(
                 amountMinor = total,
                 occurredAt = occurredAt,
                 createdAt = timestamp,
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
-                supplierName = supplierName?.trim()?.takeIf { it.isNotEmpty() }
+                note = cleanNote,
+                supplierName = cleanSupplierName
             )
             operationDao.insert(operation)
             operationDao.insertPurchaseLines(
@@ -148,7 +165,7 @@ class OperationRepository(
                     sourceOperationId = operationId,
                     sourceLineId = line.id,
                     reversalOfMovementId = null,
-                    idempotencyKey = "purchase:${line.id}",
+                    idempotencyKey = "purchase-request:$requestId:${line.productId}",
                     occurredAt = occurredAt,
                     createdAt = timestamp,
                     note = "Purchase stock receipt"
@@ -168,9 +185,33 @@ class OperationRepository(
                     )
                 )
             }
+            operationDao.insertPurchaseRequest(
+                PurchaseRequestEntity(workspaceId, requestId, operationId, fingerprint)
+            )
             operation
             }
         }
+    }
+
+    private fun purchasePayloadFingerprint(
+        workspaceId: String,
+        lines: List<PurchaseLineDraft>,
+        occurredAt: Long,
+        supplierName: String?,
+        note: String?
+    ): String {
+        val canonical = buildString {
+            append("purchase-v1|").append(workspaceId.length).append(':').append(workspaceId)
+            append('|').append(occurredAt)
+            append('|').append(supplierName.orEmpty().length).append(':').append(supplierName.orEmpty())
+            append('|').append(note.orEmpty().length).append(':').append(note.orEmpty())
+            lines.forEach { line ->
+                append('|').append(line.productId.length).append(':').append(line.productId)
+                append(':').append(line.quantityMilli).append(':').append(line.unitPriceMinor)
+            }
+        }
+        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     suspend fun recordExpense(
