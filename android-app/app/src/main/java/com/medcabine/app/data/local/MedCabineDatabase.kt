@@ -562,7 +562,7 @@ abstract class MedCabineDatabase : RoomDatabase() {
             override fun migrate(connection: SQLiteConnection) = migrateStatements { sql -> connection.execSQL(sql) }
             private fun migrateStatements(execSQL: (String) -> Unit) {
                 execSQL("""
-                    CREATE TABLE sale_lines (
+                    CREATE TABLE IF NOT EXISTS sale_lines (
                         id TEXT NOT NULL PRIMARY KEY,
                         workspaceId TEXT NOT NULL,
                         operationId TEXT NOT NULL,
@@ -576,10 +576,10 @@ abstract class MedCabineDatabase : RoomDatabase() {
                             ON UPDATE NO ACTION ON DELETE RESTRICT
                     )
                 """.trimIndent())
-                execSQL("CREATE INDEX index_sale_lines_workspaceId_operationId ON sale_lines(workspaceId, operationId)")
-                execSQL("CREATE INDEX index_sale_lines_workspaceId_productId ON sale_lines(workspaceId, productId)")
+                execSQL("CREATE INDEX IF NOT EXISTS index_sale_lines_workspaceId_operationId ON sale_lines(workspaceId, operationId)")
+                execSQL("CREATE INDEX IF NOT EXISTS index_sale_lines_workspaceId_productId ON sale_lines(workspaceId, productId)")
                 execSQL("""
-                    CREATE TABLE sale_requests (
+                    CREATE TABLE IF NOT EXISTS sale_requests (
                         workspaceId TEXT NOT NULL,
                         requestId TEXT NOT NULL,
                         operationId TEXT NOT NULL,
@@ -592,7 +592,7 @@ abstract class MedCabineDatabase : RoomDatabase() {
                             ON UPDATE NO ACTION ON DELETE CASCADE
                     )
                 """.trimIndent())
-                execSQL("CREATE UNIQUE INDEX index_sale_requests_workspaceId_operationId ON sale_requests(workspaceId, operationId)")
+                execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_requests_workspaceId_operationId ON sale_requests(workspaceId, operationId)")
             }
         }
 
