@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,6 +40,8 @@ import com.medcabine.app.data.local.WorkspaceEntity
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.UUID
+import java.util.Date
+import java.text.DateFormat
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +52,7 @@ fun InventoryScreen(
 ) {
     var query by rememberSaveable(workspace.id) { mutableStateOf("") }
     var selectedProduct by remember { mutableStateOf<StockBalanceRow?>(null) }
+    var historyProduct by remember { mutableStateOf<StockBalanceRow?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val balances by viewModel.observeBalances(workspace.id, query)
@@ -104,8 +108,13 @@ fun InventoryScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                OutlinedButton(onClick = { selectedProduct = row }) {
-                                    Text(stringResource(R.string.adjust_stock))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    OutlinedButton(onClick = { selectedProduct = row }) {
+                                        Text(stringResource(R.string.adjust_stock))
+                                    }
+                                    TextButton(onClick = { historyProduct = row }) {
+                                        Text(stringResource(R.string.stock_movement_history))
+                                    }
                                 }
                             }
                         }
@@ -113,6 +122,15 @@ fun InventoryScreen(
                 }
             }
         }
+    }
+
+    historyProduct?.let { product ->
+        MovementHistoryDialog(
+            workspaceId = workspace.id,
+            product = product,
+            viewModel = viewModel,
+            onDismiss = { historyProduct = null }
+        )
     }
 
     selectedProduct?.let { product ->
@@ -209,3 +227,76 @@ private fun parseMilli(raw: String): Long? = runCatching {
 private fun formatMilli(value: Long): String =
     BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 
+
+
+@Composable
+private fun MovementHistoryDialog(
+    workspaceId: String,
+    product: StockBalanceRow,
+    viewModel: InventoryViewModel,
+    onDismiss: () -> Unit
+) {
+    val movements by viewModel.observeMovements(workspaceId, product.productId)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.stock_movement_history) + " — " + product.productName) },
+        text = {
+            if (movements.isEmpty()) {
+                Text(stringResource(R.string.stock_no_movements))
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(movements, key = { it.id }) { movement ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                movementTypeLabel(movement.movementType),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                stringResource(
+                                    R.string.movement_delta_value,
+                                    if (movement.quantityDeltaMilli > 0L) "+" + formatMilli(movement.quantityDeltaMilli)
+                                    else formatMilli(movement.quantityDeltaMilli),
+                                    product.unit
+                                ),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                stringResource(
+                                    R.string.movement_balance_transition,
+                                    formatMilli(movement.quantityBeforeMilli),
+                                    formatMilli(movement.quantityAfterMilli),
+                                    product.unit
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            movement.note?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(
+                                DateFormat.getDateTimeInstance().format(Date(movement.occurredAt)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        }
+    )
+}
+
+@Composable
+private fun movementTypeLabel(type: String): String = when (type) {
+    "PURCHASE" -> stringResource(R.string.movement_purchase)
+    "ADJUSTMENT_IN" -> stringResource(R.string.movement_adjustment_in)
+    "ADJUSTMENT_OUT" -> stringResource(R.string.movement_adjustment_out)
+    else -> type
+}
