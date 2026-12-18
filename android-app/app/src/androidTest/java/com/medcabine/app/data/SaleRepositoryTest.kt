@@ -1,0 +1,177 @@
+package com.medcabine.app.data
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.StockMovementEntity
+import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SaleRepositoryTest {
+    private val database = Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext(),
+        MedCabineDatabase::class.java
+    ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
+
+    private val repository = SaleRepository(
+        database = database,
+        operationDao = database.operationDao(),
+        productDao = database.productDao(),
+        stockMovementDao = database.stockMovementDao()
+    ) { FIXED_TIME }
+
+    @After
+    fun closeDatabase() = database.close()
+
+    @Test
+    fun recordsMultiLineSaleAndDecreasesStockAtomically() = runBlocking {
+        seedWorkspace()
+        val first = seedProduct("sale-a")
+        val second = seedProduct("sale-b")
+        seedStock(first.id, 5_000L)
+        seedStock(second.id, 2_500L)
+
+        val sale = repository.recordSale(
+            workspaceId = WORKSPACE,
+            lines = listOf(
+                SaleLineDraft(first.id, 1_500L, 2_000L),
+                SaleLineDraft(second.id, 500L, 3_000L)
+            ),
+            occurredAt = SALE_TIME,
+            customerName = "  Client Alpha ",
+            note = " Ticket 18 "
+        )
+
+        assertEquals(OperationType.SALE.name, sale.operationType)
+        assertEquals(4_500L, sale.amountMinor)
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM sale_lines WHERE operationId = ?", bind = { it.bindText(1, sale.id) }))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM sale_requests WHERE operationId = ?", bind = { it.bindText(1, sale.id) }))
+        assertEquals(3_500L, database.stockMovementDao().getBalance(WORKSPACE, first.id))
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, second.id))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE'", bind = { it.bindText(1, sale.id) }))
+        assertEquals("Client Alpha", database.operationDao().getSaleRequestByOperation(WORKSPACE, sale.id)?.customerName)
+    }
+
+    @Test
+    fun insufficientStockRejectsEntireSaleWithoutPartialWrites() = runBlocking {
+        seedWorkspace()
+        val enough = seedProduct("enough")
+        val short = seedProduct("short")
+        seedStock(enough.id, 5_000L)
+        seedStock(short.id, 500L)
+
+        val error = runCatching {
+            repository.recordSale(
+                WORKSPACE,
+                listOf(SaleLineDraft(enough.id, 1_000L, 100L), SaleLineDraft(short.id, 1_000L, 100L))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'", bind = { it.bindText(1, WORKSPACE) }))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_lines"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'SALE'"))
+        assertEquals(5_000L, database.stockMovementDao().getBalance(WORKSPACE, enough.id))
+        assertEquals(500L, database.stockMovementDao().getBalance(WORKSPACE, short.id))
+    }
+
+    @Test
+    fun saleRequestReplayIsIdempotentAndPayloadMismatchIsRejected() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("replay")
+        seedStock(product.id, 5_000L)
+        val request = "sale-replay-1"
+        val lines = listOf(SaleLineDraft(product.id, 1_000L, 500L))
+        val first = repository.recordSale(WORKSPACE, lines, SALE_TIME, "Client", "Note", request)
+        val replay = repository.recordSale(WORKSPACE, lines, SALE_TIME, "Client", "Note", request)
+        assertEquals(first.id, replay.id)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'SALE'"))
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+
+        val mismatch = runCatching {
+            repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 2_000L, 500L)), SALE_TIME, "Client", "Note", request)
+        }.exceptionOrNull()
+        assertNotNull(mismatch)
+        assertTrue(mismatch!!.message.orEmpty().contains("different sale data"))
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
+    fun saleCannotUseForeignWorkspaceProduct() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other")
+        val foreign = seedProduct("foreign", "other")
+        seedStock(foreign.id, 5_000L, "other")
+        val error = runCatching {
+            repository.recordSale(WORKSPACE, listOf(SaleLineDraft(foreign.id, 1_000L, 100L)))
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+        assertEquals(5_000L, database.stockMovementDao().getBalance("other", foreign.id))
+    }
+
+    @Test
+    fun cancellationPostsCompensatingMovementsAndKeepsAuditableSale() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("cancel")
+        seedStock(product.id, 4_000L)
+        val sale = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_500L, 700L)))
+        val cancelled = repository.cancelSale(WORKSPACE, sale.id)
+        assertTrue(cancelled.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'", bind = { it.bindText(1, sale.id) }))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE id = ? AND isVoided = 1", bind = { it.bindText(1, sale.id) }))
+        assertEquals(1, repository.observeSales(WORKSPACE).first().size)
+    }
+
+    private suspend fun seedWorkspace(id: String = WORKSPACE) {
+        database.workspaceDao().insert(
+            WorkspaceEntity(id, "Workspace " + id, "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
+        )
+    }
+
+    private suspend fun seedProduct(id: String, workspaceId: String = WORKSPACE): ProductEntity =
+        ProductEntity(id, workspaceId, "Product " + id, null, "piece", null, null, FIXED_TIME, FIXED_TIME)
+            .also { database.productDao().insertProduct(it) }
+
+    private suspend fun seedStock(productId: String, quantity: Long, workspaceId: String = WORKSPACE) {
+        database.stockMovementDao().insertAll(
+            listOf(
+                StockMovementEntity(
+                    id = "opening-" + workspaceId + "-" + productId,
+                    workspaceId = workspaceId,
+                    productId = productId,
+                    quantityDeltaMilli = quantity,
+                    quantityBeforeMilli = 0L,
+                    quantityAfterMilli = quantity,
+                    movementType = "ADJUSTMENT_IN",
+                    sourceOperationId = null,
+                    sourceLineId = null,
+                    reversalOfMovementId = null,
+                    idempotencyKey = "opening-" + workspaceId + "-" + productId,
+                    occurredAt = FIXED_TIME,
+                    createdAt = FIXED_TIME,
+                    note = "Opening stock"
+                )
+            )
+        )
+    }
+
+    private companion object {
+        const val WORKSPACE = "sale-workspace"
+        const val FIXED_TIME = 1_800_000_000_000L
+        const val SALE_TIME = 1_799_000_000_000L
+    }
+}
