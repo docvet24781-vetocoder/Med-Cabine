@@ -87,9 +87,9 @@ class MedCabineMigrationTest {
         check(databaseFile.exists()) { "Room did not create the migration test database file." }
         val legacy = SQLiteDatabase.openDatabase(databaseFile.path, null, SQLiteDatabase.OPEN_READWRITE)
         try {
-            legacy.execSQL("DROP TABLE sale_requests")
-            legacy.execSQL("DROP TABLE sale_lines")
-            legacy.execSQL("DROP TABLE purchase_requests")
+            legacy.execSQL("DROP TABLE IF EXISTS sale_requests")
+            legacy.execSQL("DROP TABLE IF EXISTS sale_lines")
+            legacy.execSQL("DROP TABLE IF EXISTS purchase_requests")
             legacy.version = 9
         } finally {
             legacy.close()
@@ -100,7 +100,7 @@ class MedCabineMigrationTest {
             assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'purchase_requests'"))
             migrated.assertIndexExists("index_purchase_requests_workspaceId_operationId")
             assertEquals(
-                listOf("workspaceId", "requestId", "operationId", "payloadFingerprint", "customerName"),
+                listOf("workspaceId", "requestId", "operationId", "payloadFingerprint"),
                 migrated.readRows("PRAGMA table_info(purchase_requests)") { it.getText(1) }
             )
             assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sale_lines'"))
