@@ -85,7 +85,8 @@ private fun DashboardContent(
         Metric(stringResource(R.string.month_income), current.incomeAmountMinor, MaterialTheme.colorScheme.primary),
         Metric(stringResource(R.string.month_purchases), current.purchaseAmountMinor, MaterialTheme.colorScheme.tertiary),
         Metric(stringResource(R.string.month_expenses), current.expenseAmountMinor, MaterialTheme.colorScheme.error),
-        Metric(stringResource(R.string.month_payments), current.paymentAmountMinor, MaterialTheme.colorScheme.secondary)
+        Metric(stringResource(R.string.month_payments), current.paymentAmountMinor, MaterialTheme.colorScheme.secondary),
+        Metric(stringResource(R.string.month_sales), current.saleAmountMinor, MaterialTheme.colorScheme.primary)
     )
 
     LazyColumn(
@@ -105,6 +106,10 @@ private fun DashboardContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricCard(metrics[2], currency, Modifier.weight(1f))
                     MetricCard(metrics[3], currency, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard(metrics[4], currency, Modifier.weight(1f))
+                    Box(Modifier.weight(1f))
                 }
             }
         }
@@ -135,6 +140,7 @@ private fun DashboardContent(
                         LegendItem(stringResource(R.string.purchases), MaterialTheme.colorScheme.tertiary)
                         LegendItem(stringResource(R.string.expenses), MaterialTheme.colorScheme.error)
                         LegendItem(stringResource(R.string.payments_label), MaterialTheme.colorScheme.secondary)
+                        LegendItem(stringResource(R.string.sale_title), MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -171,19 +177,20 @@ private fun FinancialBarChart(months: List<DashboardMonth>) {
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.tertiary,
         MaterialTheme.colorScheme.error,
-        MaterialTheme.colorScheme.secondary
+        MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.primary
     )
     val chartBaselineColor = MaterialTheme.colorScheme.outlineVariant
     Canvas(Modifier.fillMaxWidth().height(MedCabineControlSize.chartHeight)) {
-        val values = months.flatMap { listOf(it.incomeAmountMinor, it.purchaseAmountMinor, it.expenseAmountMinor, it.paymentAmountMinor) }
+        val values = months.flatMap { listOf(it.incomeAmountMinor, it.purchaseAmountMinor, it.expenseAmountMinor, it.paymentAmountMinor, it.saleAmountMinor) }
         val maximum = (values.maxOrNull() ?: 0L).coerceAtLeast(1L).toDouble()
         val groupWidth = size.width / months.size
         val barWidth = (groupWidth * 0.15f).coerceAtLeast(3.dp.toPx())
         val gap = 2.dp.toPx()
         val baseline = size.height - 8.dp.toPx()
         months.forEachIndexed { index, month ->
-            val amounts = listOf(month.incomeAmountMinor, month.purchaseAmountMinor, month.expenseAmountMinor, month.paymentAmountMinor)
-            val totalBarsWidth = barWidth * 4 + gap * 3
+            val amounts = listOf(month.incomeAmountMinor, month.purchaseAmountMinor, month.expenseAmountMinor, month.paymentAmountMinor, month.saleAmountMinor)
+            val totalBarsWidth = barWidth * 5 + gap * 4
             val left = index * groupWidth + (groupWidth - totalBarsWidth) / 2f
             amounts.forEachIndexed { series, amount ->
                 val barHeight = (amount.toDouble() / maximum * (size.height - 20.dp.toPx())).toFloat()
