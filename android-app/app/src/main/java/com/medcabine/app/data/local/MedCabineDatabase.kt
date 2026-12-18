@@ -557,7 +557,6 @@ abstract class MedCabineDatabase : RoomDatabase() {
         }
 
 
-    }
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) = migrateStatements { sql -> db.execSQL(sql) }
             override fun migrate(connection: SQLiteConnection) = migrateStatements { sql -> connection.execSQL(sql) }
@@ -597,4 +596,5 @@ abstract class MedCabineDatabase : RoomDatabase() {
             }
         }
 
+    }
 }
