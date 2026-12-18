@@ -45,6 +45,7 @@ class PurchaseViewModel(
         occurredAt: Long,
         supplierName: String,
         note: String,
+        requestId: String,
         onResult: (Result<OperationEntity>) -> Unit
     ) {
         viewModelScope.launch {
@@ -55,7 +56,8 @@ class PurchaseViewModel(
                         lines = lines,
                         occurredAt = occurredAt,
                         note = note,
-                        supplierName = supplierName
+                        supplierName = supplierName,
+                        requestId = requestId
                     )
                 }
             )
