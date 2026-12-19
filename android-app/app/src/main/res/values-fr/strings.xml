@@ -295,6 +295,9 @@
     <string name="operation_details_title">Détails de l’opération</string>
     <string name="operation_reference">Référence : %1$s</string>
     <string name="operation_note_value">Note : %1$s</string>
+    <string name="operation_recorded_on">Enregistrée le : %1$s</string>
+    <string name="operation_active_status">Active</string>
+    <string name="operation_voided_status">Annulée (conservée dans l’historique d’audit)</string>
     <string name="restore_backup">Restaurer une sauvegarde</string>
     <string name="restore_confirm_title">Remplacer les données actuelles ?</string>
     <string name="restore_confirm_message">La sauvegarde sélectionnée remplacera les données de cette application. La base actuelle sera conservée pour permettre un retour arrière jusqu’à la validation de la base restaurée. Continuez uniquement si cette sauvegarde est bien celle que vous souhaitez restaurer.</string>
