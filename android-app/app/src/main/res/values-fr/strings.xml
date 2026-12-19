@@ -76,7 +76,7 @@
     <string name="code_to_link">Code à associer : %1$s</string>
     <string name="format_value">Format : %1$s</string>
     <string name="new_purchase">Nouvel achat</string>
-    <string name="purchase_date">Date de l\'achat</string>
+    <string name="purchase_date">Date de l'achat</string>
     <string name="supplier_optional">Fournisseur (facultatif)</string>
     <string name="scan_code">Scanner le code</string>
     <string name="search_product_or_code">Rechercher un produit ou un code</string>
@@ -87,13 +87,13 @@
     <string name="quantity">Quantité</string>
     <string name="unit_price">Prix unitaire</string>
     <string name="note_optional">Note (facultative)</string>
-    <string name="purchase_total">Total de l\'achat</string>
-    <string name="invalid_purchase_lines">Corrigez les lignes invalides avant l\'enregistrement.</string>
+    <string name="purchase_total">Total de l'achat</string>
+    <string name="invalid_purchase_lines">Corrigez les lignes invalides avant l'enregistrement.</string>
     <string name="confirm">Confirmer</string>
     <string name="payments">Versements</string>
-    <string name="payment_balance_note">Chaque versement réduit uniquement le solde de l\'achat sélectionné.</string>
+    <string name="payment_balance_note">Chaque versement réduit uniquement le solde de l'achat sélectionné.</string>
     <string name="no_unpaid_purchases">Aucun achat impayé</string>
-    <string name="all_purchases_paid">Tous les achats sont réglés, ou aucun achat n\'a encore été saisi.</string>
+    <string name="all_purchases_paid">Tous les achats sont réglés, ou aucun achat n'a encore été saisi.</string>
     <string name="add_payment">Ajouter un versement</string>
     <string name="record_payment">Enregistrer un versement</string>
     <string name="amount_paid">Montant versé</string>
@@ -282,9 +282,9 @@
     <string name="sale_save_edit">Vérifier et enregistrer les modifications</string>
     <string name="sale_edit_cancel">Arrêter la modification</string>
     <string name="sale_edit_confirm_title">Confirmer les modifications</string>
-    <string name="sale_edit_confirm_message">Remplacer cette vente par le nouveau total de %1$s %2$s ? La vente d\\'origine restera dans l\\'historique et les mouvements de stock seront tracés.</string>
-    <string name="sale_updated_value">Vente modifiée : %1$s %2$s. La version précédente reste dans l\\'historique.</string>
-    <string name="sale_edit_loaded">Vente chargée pour modification. L\\'original reste intact jusqu\\'à confirmation.</string>
-    <string name="sale_edit_abandoned">Modification annulée. La vente d\\'origine n\\'a pas été modifiée.</string>
+    <string name="sale_edit_confirm_message">Remplacer cette vente par le nouveau total de %1$s %2$s ? La vente d'origine restera dans l'historique et les mouvements de stock seront tracés.</string>
+    <string name="sale_updated_value">Vente modifiée : %1$s %2$s. La version précédente reste dans l'historique.</string>
+    <string name="sale_edit_loaded">Vente chargée pour modification. L'original reste intact jusqu'à confirmation.</string>
+    <string name="sale_edit_abandoned">Modification annulée. La vente d'origine n'a pas été modifiée.</string>
     <string name="sale_edit_load_error">Impossible de charger tous les produits de cette vente.</string>
 </resources>
