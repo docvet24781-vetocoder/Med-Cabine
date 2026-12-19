@@ -287,6 +287,11 @@
     <string name="sale_edit_loaded">Sale loaded for editing. The original record remains unchanged until you confirm.</string>
     <string name="sale_edit_abandoned">Sale editing cancelled. The original sale was not changed.</string>
     <string name="sale_edit_load_error">Could not load all products from this sale for editing.</string>
+    <string name="payment_filter_all">All purchases</string>
+    <string name="payment_filter_unpaid">Unpaid</string>
+    <string name="payment_filter_paid">Paid</string>
+    <string name="purchase_paid_status">Fully paid</string>
+    <string name="purchase_unpaid_status">Payment pending</string>
     <string name="restore_backup">Restore backup</string>
     <string name="restore_confirm_title">Replace current data?</string>
     <string name="restore_confirm_message">The selected backup will replace the data in this app. The current database will be preserved for rollback until the restored database passes validation. Continue only if this is the backup you intend to restore.</string>
