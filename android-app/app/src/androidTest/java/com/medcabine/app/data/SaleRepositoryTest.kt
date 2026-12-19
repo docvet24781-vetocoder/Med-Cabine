@@ -282,6 +282,63 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun saleEditRejectsMismatchedOriginalStockLedgerWithoutWritingChanges() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("edit-sale-corrupt-ledger")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 1_500L, 500L)),
+            SALE_TIME,
+            requestId = "edit-corrupt-original"
+        )
+        database.stockMovementDao().insertAll(
+            listOf(
+                StockMovementEntity(
+                    id = "edit-corrupt-extra-movement",
+                    workspaceId = WORKSPACE,
+                    productId = product.id,
+                    quantityDeltaMilli = -100L,
+                    quantityBeforeMilli = 3_500L,
+                    quantityAfterMilli = 3_400L,
+                    movementType = "SALE",
+                    sourceOperationId = original.id,
+                    sourceLineId = "unknown-sale-line",
+                    reversalOfMovementId = null,
+                    idempotencyKey = "edit-corrupt-extra-key",
+                    occurredAt = SALE_TIME,
+                    createdAt = FIXED_TIME,
+                    note = "Corrupt test movement"
+                )
+            )
+        )
+
+        val error = runCatching {
+            repository.updateSale(
+                workspaceId = WORKSPACE,
+                operationId = original.id,
+                lines = listOf(SaleLineDraft(product.id, 1_000L, 700L)),
+                requestId = "edit-corrupt-replacement"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ?",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+    }
+
+    @Test
     fun failedSaleEditLeavesOriginalSaleAndStockUntouched() = runBlocking {
         seedWorkspace()
         val product = seedProduct("edit-sale-insufficient")
