@@ -282,9 +282,9 @@
     <string name="sale_save_edit">Vérifier et enregistrer les modifications</string>
     <string name="sale_edit_cancel">Arrêter la modification</string>
     <string name="sale_edit_confirm_title">Confirmer les modifications</string>
-    <string name="sale_edit_confirm_message">Remplacer cette vente par le nouveau total de %1$s %2$s ? La vente d'origine restera dans l'historique et les mouvements de stock seront tracés.</string>
-    <string name="sale_updated_value">Vente modifiée : %1$s %2$s. La version précédente reste dans l'historique.</string>
-    <string name="sale_edit_loaded">Vente chargée pour modification. L'original reste intact jusqu'à confirmation.</string>
-    <string name="sale_edit_abandoned">Modification annulée. La vente d'origine n'a pas été modifiée.</string>
+    <string name="sale_edit_confirm_message">Remplacer cette vente par le nouveau total de %1$s %2$s ? La vente d\\'origine restera dans l\\'historique et les mouvements de stock seront tracés.</string>
+    <string name="sale_updated_value">Vente modifiée : %1$s %2$s. La version précédente reste dans l\\'historique.</string>
+    <string name="sale_edit_loaded">Vente chargée pour modification. L\\'original reste intact jusqu\\'à confirmation.</string>
+    <string name="sale_edit_abandoned">Modification annulée. La vente d\\'origine n\\'a pas été modifiée.</string>
     <string name="sale_edit_load_error">Impossible de charger tous les produits de cette vente.</string>
 </resources>
