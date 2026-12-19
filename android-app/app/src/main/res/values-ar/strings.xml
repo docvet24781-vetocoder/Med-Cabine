@@ -292,6 +292,9 @@
     <string name="payment_filter_paid">مسددة</string>
     <string name="purchase_paid_status">مسددة بالكامل</string>
     <string name="purchase_unpaid_status">في انتظار التسديد</string>
+    <string name="operation_details_title">تفاصيل العملية</string>
+    <string name="operation_reference">المرجع: %1$s</string>
+    <string name="operation_note_value">الملاحظة: %1$s</string>
     <string name="restore_backup">استعادة نسخة احتياطية</string>
     <string name="restore_confirm_title">استبدال البيانات الحالية؟</string>
     <string name="restore_confirm_message">ستستبدل النسخة المحددة بيانات هذا التطبيق. ستُحفظ قاعدة البيانات الحالية للرجوع إليها حتى اجتياز قاعدة البيانات المستعادة للتحقق. تابع فقط إذا كانت هذه هي النسخة التي تريد استعادتها.</string>
