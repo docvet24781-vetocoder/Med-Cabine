@@ -110,6 +110,29 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun cancelledSaleRequestCannotBeReplayedAsSuccessfulSale() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("cancelled-replay")
+        seedStock(product.id, 3_000L)
+        val request = "cancelled-sale-request"
+        val lines = listOf(SaleLineDraft(product.id, 1_000L, 400L))
+        val original = repository.recordSale(WORKSPACE, lines, SALE_TIME, requestId = request)
+        repository.cancelSale(WORKSPACE, original.id)
+
+        val replayError = runCatching {
+            repository.recordSale(WORKSPACE, lines, SALE_TIME, requestId = request)
+        }.exceptionOrNull()
+
+        assertNotNull(replayError)
+        assertTrue(replayError!!.message.orEmpty().contains("already cancelled"))
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+    }
+
+    @Test
     fun saleDraftSurvivesReloadAndIsClearedAtomicallyAfterSale() = runBlocking {
         seedWorkspace()
         val product = seedProduct("draft-product")
@@ -409,6 +432,40 @@ class SaleRepositoryTest {
         assertEquals(false, database.operationDao().getById(WORKSPACE, firstReplacement.id)?.isVoided)
         assertEquals(7_500L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
         assertEquals(3, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+    }
+
+    @Test
+    fun cancelledSaleEditRequestCannotBeReplayedAsActiveSale() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("cancelled-edit-replay")
+        seedStock(product.id, 6_000L)
+        val original = repository.recordSale(
+            WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)),
+            SALE_TIME, requestId = "original-before-cancelled-edit"
+        )
+        val editRequest = "cancelled-edit-request"
+        val replacementLines = listOf(SaleLineDraft(product.id, 1_500L, 300L))
+        val replacement = repository.updateSale(
+            WORKSPACE, original.id, replacementLines,
+            SALE_TIME + 1, requestId = editRequest
+        )
+        repository.cancelSale(WORKSPACE, replacement.id)
+
+        val replayError = runCatching {
+            repository.updateSale(
+                WORKSPACE, original.id, replacementLines,
+                SALE_TIME + 1, requestId = editRequest
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(replayError)
+        assertTrue(replayError!!.message.orEmpty().contains("already cancelled"))
+        assertEquals(true, database.operationDao().getById(WORKSPACE, replacement.id)?.isVoided)
+        assertEquals(6_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(2, database.readInt(
             "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
             bind = { it.bindText(1, WORKSPACE) }
         ))
