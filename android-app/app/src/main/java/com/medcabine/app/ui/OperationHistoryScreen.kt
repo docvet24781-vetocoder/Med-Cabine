@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
@@ -65,6 +66,7 @@ fun OperationHistoryScreen(
     var toDate by rememberSaveable(workspace.id) { mutableStateOf<Long?>(null) }
     var offset by rememberSaveable(workspace.id) { mutableStateOf(0) }
     var datePickerFor by remember { mutableStateOf<String?>(null) }
+    var selectedOperation by remember { mutableStateOf<OperationHistoryRow?>(null) }
 
     val invalidDateRange = fromDate != null && toDate != null && toDate!! < fromDate!!
     val filter = remember(selectedType, search, sort, fromDate, toDate, offset) {
@@ -154,7 +156,7 @@ fun OperationHistoryScreen(
                 }
             } else {
                 items(rows, key = { it.id }) { operation ->
-                    OperationHistoryCard(operation, workspace.currencyCode)
+                    OperationHistoryCard(operation, workspace.currencyCode) { selectedOperation = operation }
                 }
             }
             item {
@@ -169,6 +171,26 @@ fun OperationHistoryScreen(
                 }
             }
         }
+    }
+
+    selectedOperation?.let { operation ->
+        AlertDialog(
+            onDismissRequest = { selectedOperation = null },
+            title = { Text(stringResource(R.string.operation_details_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.operation_reference, operation.id), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.date) + ": " + historyDate(operation.occurredAt))
+                    Text(stringResource(R.string.amount_currency, workspace.currencyCode) + ": " + MoneyAmount.formatMinorUnits(operation.amountMinor))
+                    operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it)) }
+                    operation.counterpartyWorkspaceName?.let { Text(stringResource(R.string.related_workspace_value, it)) }
+                    operation.note?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.operation_note_value, it)) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedOperation = null }) { Text(stringResource(R.string.close)) }
+            }
+        )
     }
 
     datePickerFor?.let { target ->
@@ -189,7 +211,7 @@ fun OperationHistoryScreen(
 }
 
 @Composable
-private fun OperationHistoryCard(operation: OperationHistoryRow, currency: String) {
+private fun OperationHistoryCard(operation: OperationHistoryRow, currency: String, onDetails: () -> Unit) {
     val typeLabel = when (operation.operationType) {
         "PURCHASE" -> stringResource(R.string.purchase)
         "SALE" -> stringResource(R.string.sale_title)
@@ -209,6 +231,7 @@ private fun OperationHistoryCard(operation: OperationHistoryRow, currency: Strin
             operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it), style = MaterialTheme.typography.bodySmall) }
             operation.counterpartyWorkspaceName?.let { Text(stringResource(R.string.related_workspace_value, it), style = MaterialTheme.typography.bodySmall) }
             operation.note?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            TextButton(onClick = onDetails) { Text(stringResource(R.string.details)) }
         }
     }
 }
