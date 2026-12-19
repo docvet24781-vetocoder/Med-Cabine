@@ -292,6 +292,9 @@
     <string name="payment_filter_paid">Paid</string>
     <string name="purchase_paid_status">Fully paid</string>
     <string name="purchase_unpaid_status">Payment pending</string>
+    <string name="operation_details_title">Operation details</string>
+    <string name="operation_reference">Reference: %1$s</string>
+    <string name="operation_note_value">Note: %1$s</string>
     <string name="restore_backup">Restore backup</string>
     <string name="restore_confirm_title">Replace current data?</string>
     <string name="restore_confirm_message">The selected backup will replace the data in this app. The current database will be preserved for rollback until the restored database passes validation. Continue only if this is the backup you intend to restore.</string>
