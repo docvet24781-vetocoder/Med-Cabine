@@ -155,6 +155,13 @@ interface OperationDao {
     suspend fun insertPurchaseLines(lines: List<PurchaseLineEntity>)
 
     @Query("""
+        SELECT * FROM purchase_lines
+        WHERE workspaceId = :workspaceId AND operationId = :operationId
+        ORDER BY id ASC
+    """)
+    suspend fun getPurchaseLines(workspaceId: String, operationId: String): List<PurchaseLineEntity>
+
+    @Query("""
         SELECT COALESCE(SUM(pa.amountMinor), 0)
         FROM payment_allocations pa
         INNER JOIN operations payment ON payment.id = pa.paymentOperationId
