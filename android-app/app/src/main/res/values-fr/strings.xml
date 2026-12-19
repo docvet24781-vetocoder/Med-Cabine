@@ -305,4 +305,15 @@
     <string name="restore_success">Sauvegarde restaurée avec succès.</string>
     <string name="restore_rolled_back">La restauration a échoué. Les données d’origine ont été restaurées et validées.</string>
     <string name="restore_failure">La restauration a échoué ou n’a pas pu être vérifiée. La protection au démarrage reste active ; ne supprimez aucun fichier de l’application.</string>
+
+    <string name="operation_edit">Modifier</string>
+    <string name="operation_void">Annuler l’opération</string>
+    <string name="operation_edit_title">Modifier l’opération</string>
+    <string name="operation_amount">Montant</string>
+    <string name="operation_edit_confirm">Enregistrer la correction</string>
+    <string name="operation_void_confirm_title">Annuler cette opération ?</string>
+    <string name="operation_void_confirm_message">L’opération sera exclue des totaux actifs, mais restera visible dans l’historique d’audit.</string>
+    <string name="operation_edit_success">Correction enregistrée. L’enregistrement précédent reste dans l’historique.</string>
+    <string name="operation_void_success">Opération annulée et conservée dans l’historique.</string>
+    <string name="operation_action_error">Impossible de modifier cette opération.</string>
 </resources>
