@@ -305,4 +305,15 @@
     <string name="restore_success">Backup restored successfully.</string>
     <string name="restore_rolled_back">Restore could not be completed. The original data was restored and validated.</string>
     <string name="restore_failure">Restore failed or could not be verified. Startup protection has been retained; do not delete app files.</string>
+
+    <string name="operation_edit">Edit</string>
+    <string name="operation_void">Cancel operation</string>
+    <string name="operation_edit_title">Edit operation</string>
+    <string name="operation_amount">Amount</string>
+    <string name="operation_edit_confirm">Save correction</string>
+    <string name="operation_void_confirm_title">Cancel this operation?</string>
+    <string name="operation_void_confirm_message">The operation will be excluded from active totals but remain visible in audit history.</string>
+    <string name="operation_edit_success">Correction saved. The previous record remains in history.</string>
+    <string name="operation_void_success">Operation cancelled and retained in history.</string>
+    <string name="operation_action_error">The operation could not be changed.</string>
 </resources>
