@@ -200,7 +200,9 @@ fun OperationHistoryScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!operation.isVoided) {
                         if (operation.operationType == OperationType.EXPENSE.name ||
-                            operation.operationType == OperationType.INCOME.name) {
+                            operation.operationType == OperationType.INCOME.name ||
+                            operation.operationType == OperationType.PAYMENT.name ||
+                            operation.operationType == OperationType.TRANSFER.name) {
                             TextButton(onClick = {
                                 editAmount = MoneyAmount.formatMinorUnits(operation.amountMinor)
                                 editNote = operation.note.orEmpty()
@@ -208,10 +210,12 @@ fun OperationHistoryScreen(
                                 selectedOperation = null
                             }) { Text(stringResource(R.string.operation_edit)) }
                         }
-                        TextButton(onClick = {
-                            pendingVoidOperation = operation
-                            selectedOperation = null
-                        }) { Text(stringResource(R.string.operation_void)) }
+                        if (operation.operationType != OperationType.SALE.name) {
+                            TextButton(onClick = {
+                                pendingVoidOperation = operation
+                                selectedOperation = null
+                            }) { Text(stringResource(R.string.operation_void)) }
+                        }
                     }
                     TextButton(onClick = { selectedOperation = null }) { Text(stringResource(R.string.close)) }
                 }
@@ -243,10 +247,21 @@ fun OperationHistoryScreen(
                 TextButton(onClick = {
                     val amountMinor = runCatching { MoneyAmount.parseMinorUnits(editAmount) }.getOrNull()
                     if (amountMinor != null && amountMinor > 0) {
-                        viewModel.updateSimpleOperation(
-                            workspace.id, operation.id, amountMinor, operation.occurredAt, editNote
-                        ) { result ->
+                        val onSaved: (Result<Unit>) -> Unit = { result ->
                             if (result.isSuccess) editingOperation = null else actionError = true
+                        }
+                        when (operation.operationType) {
+                            OperationType.PAYMENT.name -> viewModel.updatePayment(
+                                workspace.id, operation.id, amountMinor, operation.occurredAt, editNote, onSaved
+                            )
+                            OperationType.TRANSFER.name -> viewModel.updateTransfer(
+                                workspace.id, operation.id, amountMinor, operation.occurredAt, editNote, onSaved
+                            )
+                            else -> viewModel.updateSimpleOperation(
+                                workspace.id, operation.id, amountMinor, operation.occurredAt, editNote
+                            ) { result ->
+                                if (result.isSuccess) editingOperation = null else actionError = true
+                            }
                         }
                     }
                 }) { Text(stringResource(R.string.operation_edit_confirm)) }
@@ -264,8 +279,13 @@ fun OperationHistoryScreen(
             text = { Text(stringResource(R.string.operation_void_confirm_message)) },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.voidLinkedOperation(workspace.id, operation.id) { result ->
+                    val onVoided: (Result<com.medcabine.app.data.local.OperationEntity>) -> Unit = { result ->
                         if (result.isSuccess) pendingVoidOperation = null else actionError = true
+                    }
+                    if (operation.operationType == OperationType.PURCHASE.name) {
+                        viewModel.voidPurchase(workspace.id, operation.id, onVoided)
+                    } else {
+                        viewModel.voidLinkedOperation(workspace.id, operation.id, onVoided)
                     }
                 }) { Text(stringResource(R.string.operation_void)) }
             },
