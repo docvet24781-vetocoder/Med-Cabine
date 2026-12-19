@@ -172,9 +172,13 @@ class SaleRepository(
                     require(existing.payloadFingerprint == fingerprint) {
                         "This sale request ID was already used with different sale data."
                     }
-                    operationDao.deleteSaleDraft(workspaceId)
-                    return@withWriterTransaction operationDao.getById(workspaceId, existing.operationId)
+                    val existingOperation = operationDao.getById(workspaceId, existing.operationId)
                         ?: error("The saved sale request has no matching operation.")
+                    require(!existingOperation.isVoided) {
+                        "This sale request was already cancelled and cannot be replayed."
+                    }
+                    operationDao.deleteSaleDraft(workspaceId)
+                    return@withWriterTransaction existingOperation
                 }
 
                 val timestamp = now()
@@ -347,8 +351,12 @@ class SaleRepository(
                     require(replay.payloadFingerprint == fingerprint) {
                         "This sale edit request ID was already used with different sale data."
                     }
-                    return@withWriterTransaction operationDao.getById(workspaceId, replay.operationId)
+                    val replayedOperation = operationDao.getById(workspaceId, replay.operationId)
                         ?: error("The saved sale edit request has no matching operation.")
+                    require(!replayedOperation.isVoided) {
+                        "This sale edit request was already cancelled and cannot be replayed."
+                    }
+                    return@withWriterTransaction replayedOperation
                 }
 
                 val original = operationDao.getById(workspaceId, operationId)
