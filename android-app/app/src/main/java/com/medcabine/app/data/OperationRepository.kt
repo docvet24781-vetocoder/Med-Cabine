@@ -325,6 +325,140 @@ class OperationRepository(
      * Replaces an expense or income without destroying its original audit record.
      * The original row is voided and remains visible in operation history.
      */
+    /**
+     * Corrects a payment atomically while retaining the original operation and allocation
+     * as an immutable audit record.
+     */
+    suspend fun updatePayment(
+        workspaceId: String, operationId: String, amountMinor: Long,
+        occurredAt: Long, note: String?
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Payment is required." }
+        require(amountMinor > 0) { "Payment must be greater than zero." }
+        require(occurredAt > 0) { "Payment date is invalid." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Payment note must not exceed 2,000 characters." }
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+                val original = operationDao.getById(workspaceId, operationId)
+                    ?: throw IllegalArgumentException("Payment was not found in this workspace.")
+                require(original.operationType == OperationType.PAYMENT.name && !original.isVoided) {
+                    "Only an active payment can be corrected."
+                }
+                val allocation = operationDao.getPaymentAllocationForOperation(workspaceId, operationId)
+                    ?: throw IllegalStateException("Payment has no purchase allocation; correction is blocked.")
+                require(allocation.amountMinor == original.amountMinor && allocation.amountMinor > 0) {
+                    "Payment allocation does not match the payment amount; correction is blocked."
+                }
+                val purchase = operationDao.getById(workspaceId, allocation.purchaseOperationId)
+                    ?: throw IllegalStateException("The linked purchase is missing; correction is blocked.")
+                require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
+                    "The linked purchase is no longer valid; correction is blocked."
+                }
+                operationDao.setVoided(workspaceId, operationId, true)
+                val alreadyPaid = operationDao.allocatedAmount(purchase.id)
+                require(purchase.amountMinor > 0 && alreadyPaid in 0..purchase.amountMinor) {
+                    "Invalid purchase balance; payment correction is blocked."
+                }
+                val outstanding = Math.subtractExact(purchase.amountMinor, alreadyPaid)
+                require(amountMinor <= outstanding) { "Corrected payment exceeds the outstanding purchase balance." }
+                val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+                val replacement = OperationEntity(
+                    id = UUID.randomUUID().toString(), workspaceId = workspaceId,
+                    operationType = OperationType.PAYMENT.name, amountMinor = amountMinor,
+                    occurredAt = occurredAt, createdAt = now(),
+                    note = buildString {
+                        append("Correction of payment ").append(original.id)
+                        if (cleanNote != null) append(" — ").append(cleanNote)
+                    }
+                )
+                operationDao.insert(replacement)
+                operationDao.insertAllocation(PaymentAllocationEntity(
+                    id = UUID.randomUUID().toString(), workspaceId = workspaceId,
+                    paymentOperationId = replacement.id, purchaseOperationId = purchase.id,
+                    amountMinor = amountMinor
+                ))
+                replacement
+            }
+        }
+    }
+
+    /**
+     * Replaces both sides of a transfer as one atomic operation. The old pair and relation
+     * remain untouched except for their void status, preserving complete audit history.
+     */
+    suspend fun updateTransfer(
+        workspaceId: String, operationId: String, amountMinor: Long,
+        occurredAt: Long, note: String?
+    ): TransferEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Transfer is required." }
+        require(amountMinor > 0) { "Transfer amount must be greater than zero." }
+        require(occurredAt > 0) { "Transfer date is invalid." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Transfer note must not exceed 2,000 characters." }
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+                val original = operationDao.getById(workspaceId, operationId)
+                    ?: throw IllegalArgumentException("Transfer was not found in this workspace.")
+                require(original.operationType == OperationType.TRANSFER.name && !original.isVoided) {
+                    "Only an active transfer can be corrected."
+                }
+                val relation = operationDao.getTransferForOperation(workspaceId, operationId)
+                    ?: throw IllegalStateException("Transfer relation is missing; correction is blocked.")
+                val isSource = relation.sourceWorkspaceId == workspaceId && relation.sourceOperationId == operationId
+                val isDestination = relation.destinationWorkspaceId == workspaceId && relation.destinationOperationId == operationId
+                require(isSource xor isDestination) { "Transfer relation does not match this operation; correction is blocked." }
+                val source = database.workspaceDao().getById(relation.sourceWorkspaceId)
+                    ?: throw IllegalStateException("Source workspace is missing; correction is blocked.")
+                val destination = database.workspaceDao().getById(relation.destinationWorkspaceId)
+                    ?: throw IllegalStateException("Destination workspace is missing; correction is blocked.")
+                require(!source.isArchived && !destination.isArchived && source.currencyCode == destination.currencyCode) {
+                    "Transfer workspaces are no longer eligible; correction is blocked."
+                }
+                val sourceOperation = operationDao.getById(relation.sourceWorkspaceId, relation.sourceOperationId)
+                    ?: throw IllegalStateException("Outgoing transfer entry is missing; correction is blocked.")
+                val destinationOperation = operationDao.getById(relation.destinationWorkspaceId, relation.destinationOperationId)
+                    ?: throw IllegalStateException("Incoming transfer entry is missing; correction is blocked.")
+                require(sourceOperation.operationType == OperationType.TRANSFER.name &&
+                    destinationOperation.operationType == OperationType.TRANSFER.name &&
+                    sourceOperation.amountMinor == relation.amountMinor &&
+                    destinationOperation.amountMinor == relation.amountMinor &&
+                    original.amountMinor == relation.amountMinor &&
+                    !sourceOperation.isVoided && !destinationOperation.isVoided) {
+                    "Transfer entries are inconsistent; correction is blocked."
+                }
+                operationDao.setVoided(relation.sourceWorkspaceId, relation.sourceOperationId, true)
+                operationDao.setVoided(relation.destinationWorkspaceId, relation.destinationOperationId, true)
+                val timestamp = now()
+                val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+                val outgoing = OperationEntity(
+                    id = UUID.randomUUID().toString(), workspaceId = relation.sourceWorkspaceId,
+                    operationType = OperationType.TRANSFER.name, amountMinor = amountMinor,
+                    occurredAt = occurredAt, createdAt = timestamp,
+                    note = cleanNote?.let { "Transfert sortant — $it" } ?: "Transfert sortant vers ${destination.name}"
+                )
+                val incoming = OperationEntity(
+                    id = UUID.randomUUID().toString(), workspaceId = relation.destinationWorkspaceId,
+                    operationType = OperationType.TRANSFER.name, amountMinor = amountMinor,
+                    occurredAt = occurredAt, createdAt = timestamp,
+                    note = cleanNote?.let { "Transfert entrant — $it" } ?: "Transfert reçu de ${source.name}"
+                )
+                operationDao.insert(outgoing)
+                operationDao.insert(incoming)
+                val replacement = TransferEntity(
+                    id = UUID.randomUUID().toString(),
+                    sourceWorkspaceId = relation.sourceWorkspaceId,
+                    destinationWorkspaceId = relation.destinationWorkspaceId,
+                    sourceOperationId = outgoing.id, destinationOperationId = incoming.id,
+                    amountMinor = amountMinor, occurredAt = occurredAt,
+                    createdAt = timestamp, note = cleanNote
+                )
+                operationDao.insertTransfer(replacement)
+                replacement
+            }
+        }
+    }
+
     suspend fun updateSimpleOperation(
         workspaceId: String,
         operationId: String,
