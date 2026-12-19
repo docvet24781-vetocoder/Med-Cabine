@@ -26,6 +26,33 @@ class OperationHistoryViewModel(private val repository: OperationRepository) : V
         }
     }
 
+    fun updatePayment(
+        workspaceId: String, operationId: String, amountMinor: Long, occurredAt: Long, note: String,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.updatePayment(workspaceId, operationId, amountMinor, occurredAt, note); Unit })
+        }
+    }
+
+    fun updateTransfer(
+        workspaceId: String, operationId: String, amountMinor: Long, occurredAt: Long, note: String,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.updateTransfer(workspaceId, operationId, amountMinor, occurredAt, note); Unit })
+        }
+    }
+
+    fun voidPurchase(
+        workspaceId: String, operationId: String,
+        onResult: (Result<com.medcabine.app.data.local.OperationEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.voidPurchase(workspaceId, operationId) })
+        }
+    }
+
     fun voidLinkedOperation(
         workspaceId: String,
         operationId: String,
