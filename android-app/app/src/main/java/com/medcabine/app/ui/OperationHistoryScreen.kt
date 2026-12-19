@@ -198,17 +198,16 @@ fun OperationHistoryScreen(
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!operation.isVoided &&
-                        (operation.operationType == OperationType.EXPENSE.name ||
-                            operation.operationType == OperationType.INCOME.name ||
-                            operation.operationType == OperationType.PAYMENT.name ||
-                            operation.operationType == OperationType.TRANSFER.name)) {
-                        TextButton(onClick = {
-                            editAmount = MoneyAmount.formatMinorUnits(operation.amountMinor)
-                            editNote = operation.note.orEmpty()
-                            editingOperation = operation
-                            selectedOperation = null
-                        }) { Text(stringResource(R.string.operation_edit)) }
+                    if (!operation.isVoided) {
+                        if (operation.operationType == OperationType.EXPENSE.name ||
+                            operation.operationType == OperationType.INCOME.name) {
+                            TextButton(onClick = {
+                                editAmount = MoneyAmount.formatMinorUnits(operation.amountMinor)
+                                editNote = operation.note.orEmpty()
+                                editingOperation = operation
+                                selectedOperation = null
+                            }) { Text(stringResource(R.string.operation_edit)) }
+                        }
                         TextButton(onClick = {
                             pendingVoidOperation = operation
                             selectedOperation = null
