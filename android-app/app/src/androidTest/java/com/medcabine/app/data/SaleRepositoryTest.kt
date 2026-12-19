@@ -376,6 +376,45 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun saleEditRequestCannotBeReplayedAgainstADifferentOriginalSale() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("edit-sale-target-binding")
+        seedStock(product.id, 10_000L)
+        val firstOriginal = repository.recordSale(
+            WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 300L)),
+            SALE_TIME, requestId = "target-first-sale"
+        )
+        val secondOriginal = repository.recordSale(
+            WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 350L)),
+            SALE_TIME + 1, requestId = "target-second-sale"
+        )
+        val requestId = "edit-request-target-bound"
+        val replacementLines = listOf(SaleLineDraft(product.id, 1_500L, 450L))
+        val firstReplacement = repository.updateSale(
+            WORKSPACE, firstOriginal.id, replacementLines,
+            SALE_TIME + 2, "Client", "Targeted edit", requestId
+        )
+
+        val replayAgainstAnotherSale = runCatching {
+            repository.updateSale(
+                WORKSPACE, secondOriginal.id, replacementLines,
+                SALE_TIME + 2, "Client", "Targeted edit", requestId
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(replayAgainstAnotherSale)
+        assertTrue(replayAgainstAnotherSale!!.message.orEmpty().contains("different sale data"))
+        assertEquals(false, database.operationDao().getById(WORKSPACE, secondOriginal.id)?.isVoided)
+        assertEquals(true, database.operationDao().getById(WORKSPACE, firstOriginal.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, firstReplacement.id)?.isVoided)
+        assertEquals(8_500L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(3, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+    }
+
+    @Test
     fun saleEditRequestReplayIsIdempotentAndRejectsPayloadMismatch() = runBlocking {
         seedWorkspace()
         val product = seedProduct("edit-sale-replay")
