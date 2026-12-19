@@ -278,4 +278,13 @@
     <string name="sale_draft_restored">تمت استعادة مسودة البيع غير المكتملة.</string>
     <string name="sale_remove_line_title">هل تريد حذف هذا المنتج؟</string>
     <string name="sale_remove_line_message">سيُحذف هذا المنتج من عملية البيع الحالية، وسيتم تحديث المسودة المحفوظة.</string>
+    <string name="sale_edit_title">تعديل عملية البيع</string>
+    <string name="sale_save_edit">مراجعة وحفظ التعديلات</string>
+    <string name="sale_edit_cancel">إيقاف التعديل</string>
+    <string name="sale_edit_confirm_title">تأكيد تعديلات البيع</string>
+    <string name="sale_edit_confirm_message">استبدال عملية البيع هذه بالإجمالي الجديد %1$s %2$s؟ ستبقى العملية الأصلية في السجل مع توثيق حركات المخزون العكسية.</string>
+    <string name="sale_updated_value">تم تعديل البيع: %1$s %2$s. النسخة السابقة ما زالت محفوظة في السجل.</string>
+    <string name="sale_edit_loaded">تم تحميل البيع للتعديل. لن تتغير العملية الأصلية إلا بعد التأكيد.</string>
+    <string name="sale_edit_abandoned">تم إيقاف التعديل. لم تتغير عملية البيع الأصلية.</string>
+    <string name="sale_edit_load_error">تعذر تحميل جميع منتجات عملية البيع للتعديل.</string>
 </resources>
