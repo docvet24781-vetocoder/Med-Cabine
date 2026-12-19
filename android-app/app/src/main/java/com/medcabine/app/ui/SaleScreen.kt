@@ -160,7 +160,7 @@ fun SaleScreen(
         if (draftLoaded && !isSaving && editingSaleId == null) {
             delay(450)
             viewModel.saveDraft(workspace.id, requestId, customerName, note, currentDraftInputs()) { result ->
-                result.onFailure { feedback = it.message ?: context.getString(R.string.sale_save_error) }
+                result.onFailure { feedback = context.getString(R.string.sale_save_error); feedbackIsError = true }
             }
         }
     }
