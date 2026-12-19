@@ -68,6 +68,46 @@ class SaleViewModel(
         }
     }
 
+    fun loadProducts(
+        workspaceId: String,
+        productIds: List<String>,
+        onResult: (Result<List<ProductEntity>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching {
+                productIds.map { productId ->
+                    catalogueRepository.getProduct(workspaceId, productId)
+                        ?: throw IllegalArgumentException("A product in this sale no longer belongs to this workspace.")
+                }
+            })
+        }
+    }
+
+    fun updateSale(
+        workspaceId: String,
+        operationId: String,
+        lines: List<SaleLineDraft>,
+        occurredAt: Long,
+        customerName: String,
+        note: String,
+        requestId: String,
+        onResult: (Result<OperationEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching {
+                saleRepository.updateSale(
+                    workspaceId = workspaceId,
+                    operationId = operationId,
+                    lines = lines,
+                    occurredAt = occurredAt,
+                    customerName = customerName,
+                    note = note,
+                    requestId = requestId
+                )
+            })
+        }
+    }
+
     fun recordSale(
         workspaceId: String,
         lines: List<SaleLineDraft>,
