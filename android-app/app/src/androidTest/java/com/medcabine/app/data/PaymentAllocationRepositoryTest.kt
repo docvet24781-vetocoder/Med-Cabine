@@ -67,6 +67,10 @@ class PaymentAllocationRepositoryTest {
 
         repository.recordPayment(WORKSPACE, purchase.id, 6_500L, PAYMENT_AT + 1L)
         assertTrue(repository.observeOpenPurchaseBalances(WORKSPACE).first().isEmpty())
+        val retainedPaidPurchase = repository.observePurchaseBalances(WORKSPACE).first().single()
+        assertEquals(purchase.id, retainedPaidPurchase.purchaseOperationId)
+        assertEquals(10_000L, retainedPaidPurchase.paidAmountMinor)
+        assertEquals(0L, retainedPaidPurchase.outstandingAmountMinor)
         assertEquals(10_000L, database.operationDao().allocatedAmount(purchase.id))
     }
 
