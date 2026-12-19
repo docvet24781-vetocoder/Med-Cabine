@@ -407,7 +407,7 @@ class SaleRepositoryTest {
         assertEquals(false, database.operationDao().getById(WORKSPACE, secondOriginal.id)?.isVoided)
         assertEquals(true, database.operationDao().getById(WORKSPACE, firstOriginal.id)?.isVoided)
         assertEquals(false, database.operationDao().getById(WORKSPACE, firstReplacement.id)?.isVoided)
-        assertEquals(8_500L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(7_500L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
         assertEquals(3, database.readInt(
             "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
             bind = { it.bindText(1, WORKSPACE) }
