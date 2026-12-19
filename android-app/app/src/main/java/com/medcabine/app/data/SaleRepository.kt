@@ -289,6 +289,178 @@ class SaleRepository(
         }
     }
 
+
+    /**
+     * Replaces a recorded sale without deleting its history. The original operation is
+     * voided, its stock movements are reversed, and the replacement sale is posted in
+     * the same Room transaction. A failed validation leaves both history and stock intact.
+     */
+    suspend fun updateSale(
+        workspaceId: String,
+        operationId: String,
+        lines: List<SaleLineDraft>,
+        occurredAt: Long = now(),
+        customerName: String? = null,
+        note: String? = null,
+        requestId: String = UUID.randomUUID().toString()
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Sale is required." }
+        require(requestId.isNotBlank() && requestId.length <= 120) { "Sale edit request ID is invalid." }
+        require(lines.isNotEmpty()) { "A sale must contain at least one product." }
+        require(customerName.isNullOrBlank() || customerName.trim().length <= 120) {
+            "Customer name must not exceed 120 characters."
+        }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) {
+            "Sale note must not exceed 2,000 characters."
+        }
+        require(lines.map { it.productId }.distinct().size == lines.size) {
+            "A product can appear only once in a sale. Combine its quantity instead."
+        }
+        lines.forEach {
+            require(it.productId.isNotBlank()) { "Product is required." }
+            require(it.quantityMilli > 0) { "Quantity must be greater than zero." }
+            require(it.unitPriceMinor >= 0) { "Sale price cannot be negative." }
+        }
+
+        val cleanCustomer = customerName?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val fingerprint = payloadFingerprint(workspaceId, lines, occurredAt, cleanCustomer, cleanNote)
+
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+                val replay = operationDao.getSaleRequest(workspaceId, requestId)
+                if (replay != null) {
+                    require(replay.payloadFingerprint == fingerprint) {
+                        "This sale edit request ID was already used with different sale data."
+                    }
+                    return@withWriterTransaction operationDao.getById(workspaceId, replay.operationId)
+                        ?: error("The saved sale edit request has no matching operation.")
+                }
+
+                val original = operationDao.getById(workspaceId, operationId)
+                    ?: throw IllegalArgumentException("Sale was not found in this workspace.")
+                require(original.operationType == OperationType.SALE.name && !original.isVoided) {
+                    "Only an active sale can be edited."
+                }
+                require(operationDao.getSaleRequestByOperation(workspaceId, operationId) != null) {
+                    "Sale audit metadata is missing; editing is blocked."
+                }
+
+                val originalMovements = stockMovementDao.getBySourceOperation(workspaceId, operationId)
+                require(originalMovements.isNotEmpty() && originalMovements.all {
+                    it.movementType == "SALE" && it.quantityDeltaMilli < 0L &&
+                        stockMovementDao.getByReversalOfMovement(workspaceId, it.id) == null
+                }) { "Sale stock ledger is incomplete or already reversed; editing is blocked." }
+
+                val prepared = lines.map { draft ->
+                    val product = productDao.getProduct(workspaceId, draft.productId)
+                        ?: throw IllegalArgumentException("A selected product does not belong to this workspace.")
+                    require(!product.isArchived) { "Archived products cannot be sold." }
+                    val lineTotal = PurchaseMath.calculateLineTotal(draft.quantityMilli, draft.unitPriceMinor)
+                    SaleLineEntity(
+                        id = UUID.randomUUID().toString(),
+                        workspaceId = workspaceId,
+                        operationId = "",
+                        productId = product.id,
+                        quantityMilli = draft.quantityMilli,
+                        unitPriceMinor = draft.unitPriceMinor,
+                        lineTotalMinor = lineTotal
+                    )
+                }
+                val total = prepared.fold(0L) { sum, line -> Math.addExact(sum, line.lineTotalMinor) }
+                val restoredByProduct = originalMovements.associate { movement ->
+                    movement.productId to Math.negateExact(movement.quantityDeltaMilli)
+                }
+                val currentBalances = (originalMovements.map { it.productId } + prepared.map { it.productId })
+                    .distinct()
+                    .associateWith { productId -> stockMovementDao.getBalance(workspaceId, productId) }
+                prepared.forEach { line ->
+                    val availableAfterReversal = Math.addExact(
+                        currentBalances.getValue(line.productId),
+                        restoredByProduct[line.productId] ?: 0L
+                    )
+                    require(availableAfterReversal >= line.quantityMilli) {
+                        "Insufficient stock for product " + line.productId +
+                            ". Available after replacing the old sale: " + availableAfterReversal +
+                            "; requested: " + line.quantityMilli + "."
+                    }
+                }
+
+                val timestamp = now()
+                val reversals = originalMovements.map { movement ->
+                    val before = currentBalances.getValue(movement.productId)
+                    val delta = Math.negateExact(movement.quantityDeltaMilli)
+                    StockMovementEntity(
+                        id = UUID.randomUUID().toString(),
+                        workspaceId = workspaceId,
+                        productId = movement.productId,
+                        quantityDeltaMilli = delta,
+                        quantityBeforeMilli = before,
+                        quantityAfterMilli = Math.addExact(before, delta),
+                        movementType = "SALE_EDIT_REVERSAL",
+                        sourceOperationId = operationId,
+                        sourceLineId = movement.sourceLineId,
+                        reversalOfMovementId = movement.id,
+                        idempotencyKey = "sale-edit-reversal:" + requestId + ":" + movement.id,
+                        occurredAt = timestamp,
+                        createdAt = timestamp,
+                        note = "Audited reversal while replacing sale " + operationId
+                    )
+                }
+                stockMovementDao.insertAll(reversals)
+                operationDao.setVoided(workspaceId, operationId, true)
+
+                val replacementId = UUID.randomUUID().toString()
+                val auditNote = buildString {
+                    append("Modification de vente ").append(operationId)
+                    if (!cleanNote.isNullOrBlank()) append(" — ").append(cleanNote)
+                }
+                val replacement = OperationEntity(
+                    id = replacementId,
+                    workspaceId = workspaceId,
+                    operationType = OperationType.SALE.name,
+                    amountMinor = total,
+                    occurredAt = occurredAt,
+                    createdAt = timestamp,
+                    note = auditNote
+                )
+                operationDao.insert(replacement)
+                val replacementLines = prepared.map { it.copy(operationId = replacementId) }
+                operationDao.insertSaleLines(replacementLines)
+
+                val replacementMovements = replacementLines.map { line ->
+                    val before = Math.addExact(
+                        currentBalances.getValue(line.productId),
+                        restoredByProduct[line.productId] ?: 0L
+                    )
+                    val after = Math.subtractExact(before, line.quantityMilli)
+                    StockMovementEntity(
+                        id = UUID.randomUUID().toString(),
+                        workspaceId = workspaceId,
+                        productId = line.productId,
+                        quantityDeltaMilli = Math.negateExact(line.quantityMilli),
+                        quantityBeforeMilli = before,
+                        quantityAfterMilli = after,
+                        movementType = "SALE",
+                        sourceOperationId = replacementId,
+                        sourceLineId = line.id,
+                        reversalOfMovementId = null,
+                        idempotencyKey = "sale-edit:" + requestId + ":" + line.productId,
+                        occurredAt = occurredAt,
+                        createdAt = timestamp,
+                        note = "Replacement sale stock issue"
+                    )
+                }
+                stockMovementDao.insertAll(replacementMovements)
+                operationDao.insertSaleRequest(
+                    SaleRequestEntity(workspaceId, requestId, replacementId, fingerprint, cleanCustomer)
+                )
+                replacement
+            }
+        }
+    }
+
     private fun payloadFingerprint(
         workspaceId: String,
         lines: List<SaleLineDraft>,
