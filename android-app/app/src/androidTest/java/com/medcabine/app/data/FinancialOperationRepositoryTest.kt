@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.WorkspaceEntity
 import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.PaymentAllocationEntity
+import com.medcabine.app.data.local.TransferEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -97,6 +100,64 @@ class FinancialOperationRepositoryTest {
             "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
             bind = { it.bindText(1, payment.id) }
         ))
+    }
+
+    @Test fun voidingPaymentRejectsAllocationToAnExpenseAndPreservesBothRows() = runBlocking {
+        seedWorkspace(SOURCE)
+        val expense = repository.recordExpense(SOURCE, 500L, OCCURRED_AT, "Not a purchase")
+        val payment = OperationEntity(
+            id = "invalid-payment-link", workspaceId = SOURCE,
+            operationType = OperationType.PAYMENT.name, amountMinor = 500L,
+            occurredAt = OCCURRED_AT + 1, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insert(payment)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity("invalid-payment-allocation", SOURCE, payment.id, expense.id, 500L)
+        )
+
+        val failure = runCatching {
+            repository.voidLinkedOperation(SOURCE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, payment.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(SOURCE, expense.id)?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, payment.id) }
+        ))
+    }
+
+    @Test fun voidingTransferRejectsMismatchedRelationAmountWithoutVoidingEitherSide() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val outgoing = OperationEntity(
+            id = "mismatched-transfer-out", workspaceId = SOURCE,
+            operationType = OperationType.TRANSFER.name, amountMinor = 900L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        val incoming = OperationEntity(
+            id = "mismatched-transfer-in", workspaceId = DESTINATION,
+            operationType = OperationType.TRANSFER.name, amountMinor = 900L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insert(outgoing)
+        database.operationDao().insert(incoming)
+        database.operationDao().insertTransfer(
+            TransferEntity(
+                id = "mismatched-transfer-relation",
+                sourceWorkspaceId = SOURCE, destinationWorkspaceId = DESTINATION,
+                sourceOperationId = outgoing.id, destinationOperationId = incoming.id,
+                amountMinor = 901L, occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+            )
+        )
+
+        val failure = runCatching {
+            repository.voidLinkedOperation(SOURCE, outgoing.id)
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, outgoing.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(DESTINATION, incoming.id)?.isVoided)
     }
 
     @Test fun linkedTransferCannotBeVoidedThroughTheWrongWorkspace() = runBlocking {
