@@ -295,6 +295,9 @@
     <string name="operation_details_title">تفاصيل العملية</string>
     <string name="operation_reference">المرجع: %1$s</string>
     <string name="operation_note_value">الملاحظة: %1$s</string>
+    <string name="operation_recorded_on">تاريخ التسجيل: %1$s</string>
+    <string name="operation_active_status">نشطة</string>
+    <string name="operation_voided_status">ملغاة (محفوظة في سجل التتبع)</string>
     <string name="restore_backup">استعادة نسخة احتياطية</string>
     <string name="restore_confirm_title">استبدال البيانات الحالية؟</string>
     <string name="restore_confirm_message">ستستبدل النسخة المحددة بيانات هذا التطبيق. ستُحفظ قاعدة البيانات الحالية للرجوع إليها حتى اجتياز قاعدة البيانات المستعادة للتحقق. تابع فقط إذا كانت هذه هي النسخة التي تريد استعادتها.</string>
