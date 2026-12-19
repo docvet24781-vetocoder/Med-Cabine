@@ -81,6 +81,7 @@ fun SaleScreen(
     var draftLoaded by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
+    var feedbackIsError by remember { mutableStateOf(false) }
     var selectedSaleId by remember { mutableStateOf<String?>(null) }
     var editingSaleId by remember { mutableStateOf<String?>(null) }
     var editingSaleOccurredAt by remember { mutableStateOf<Long?>(null) }
@@ -103,9 +104,11 @@ fun SaleScreen(
     fun addProduct(product: ProductEntity) {
         if (lines.any { it.product.id == product.id }) {
             feedback = context.getString(R.string.sale_duplicate_product)
+            feedbackIsError = true
         } else {
             lines.add(SaleLineUi(product, "1", ""))
             feedback = null
+            feedbackIsError = false
         }
         productQuery = ""
         showProductResults = false
@@ -126,7 +129,7 @@ fun SaleScreen(
     fun persistCurrentDraft() {
         if (!draftLoaded || editingSaleId != null) return
         viewModel.saveDraft(workspace.id, requestId, customerName, note, currentDraftInputs()) { result ->
-            result.onFailure { feedback = it.message ?: context.getString(R.string.sale_save_error) }
+            result.onFailure { feedback = context.getString(R.string.sale_save_error); feedbackIsError = true }
         }
     }
 
@@ -140,10 +143,12 @@ fun SaleScreen(
                     lines.clear()
                     lines.addAll(draft.lines.map { SaleLineUi(it.product, it.quantity, it.unitPrice) })
                     feedback = context.getString(R.string.sale_draft_restored)
+                    feedbackIsError = false
                 }
                 draftLoaded = true
             }.onFailure { error ->
-                feedback = error.message ?: context.getString(R.string.sale_save_error)
+                feedback = context.getString(R.string.sale_save_error)
+                feedbackIsError = true
                 draftLoaded = true
             }
         }
@@ -301,6 +306,7 @@ fun SaleScreen(
                                 note = ""
                                 requestId = UUID.randomUUID().toString()
                                 feedback = context.getString(R.string.sale_edit_abandoned)
+                                feedbackIsError = false
                             }, modifier = Modifier.fillMaxWidth(), enabled = !isSaving) {
                                 Text(stringResource(R.string.sale_edit_cancel))
                             }
@@ -308,7 +314,7 @@ fun SaleScreen(
                     }
                 }
             }
-            feedback?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+            feedback?.let { item { Text(it, color = if (feedbackIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
             item {
                 Text(stringResource(R.string.sale_history_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
@@ -349,9 +355,9 @@ fun SaleScreen(
                             showScanner = false
                             viewModel.lookupProductByCode(workspace.id, code.value) { result ->
                                 result.onSuccess { product ->
-                                    if (product == null) feedback = context.getString(R.string.sale_unknown_code)
+                                    if (product == null) { feedback = context.getString(R.string.sale_unknown_code); feedbackIsError = true }
                                     else addProduct(product)
-                                }.onFailure { feedback = it.message ?: context.getString(R.string.sale_lookup_error) }
+                                }.onFailure { feedback = context.getString(R.string.sale_lookup_error); feedbackIsError = true }
                             }
                         },
                         onManualEntryRequested = {
@@ -383,6 +389,7 @@ fun SaleScreen(
                                 if (originalId != null) R.string.sale_updated_value else R.string.sale_saved_value,
                                 MoneyAmount.formatMinorUnits(sale.amountMinor), workspace.currencyCode
                             )
+                            feedbackIsError = false
                             lines.clear()
                             customerName = ""
                             note = ""
@@ -392,7 +399,8 @@ fun SaleScreen(
                             editingSaleOccurredAt = null
                             requestId = UUID.randomUUID().toString()
                         }.onFailure { error ->
-                            feedback = error.message ?: context.getString(R.string.sale_save_error)
+                            feedback = context.getString(R.string.sale_save_error)
+                            feedbackIsError = true
                         }
                     }
                     if (originalId == null) {
@@ -462,10 +470,11 @@ fun SaleScreen(
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!sale.isVoided) TextButton(onClick = {
+                    if (!sale.isVoided) TextButton(enabled = saleLines.isNotEmpty(), onClick = {
                         val details = saleLines
                         if (details.isEmpty()) {
                             feedback = context.getString(R.string.sale_edit_load_error)
+                            feedbackIsError = true
                         } else {
                             viewModel.loadProducts(workspace.id, details.map { it.productId }) { result ->
                                 result.onSuccess { loadedProducts ->
@@ -481,6 +490,7 @@ fun SaleScreen(
                                     }
                                     if (restored.size != details.size) {
                                         feedback = context.getString(R.string.sale_edit_load_error)
+                                        feedbackIsError = true
                                     } else {
                                         lines.clear()
                                         lines.addAll(restored)
@@ -490,12 +500,13 @@ fun SaleScreen(
                                         editingSaleOccurredAt = sale.occurredAt
                                         requestId = UUID.randomUUID().toString()
                                         feedback = context.getString(R.string.sale_edit_loaded)
+                                        feedbackIsError = false
                                     }
-                                }.onFailure { feedback = it.message ?: context.getString(R.string.sale_edit_load_error) }
+                                }.onFailure { feedback = context.getString(R.string.sale_edit_load_error); feedbackIsError = true }
                             }
                         }
                         selectedSaleId = null
-                    }) { Text(stringResource(R.string.edit)) }
+                    }) { Text(stringResource(if (saleLines.isEmpty()) R.string.loading_more else R.string.edit)) }
                     if (!sale.isVoided) TextButton(onClick = {
                         pendingCancelId = sale.id
                         showCancelConfirm = true
@@ -517,8 +528,8 @@ fun SaleScreen(
                     showCancelConfirm = false
                     pendingCancelId = null
                     viewModel.cancelSale(workspace.id, id) { result ->
-                        result.onSuccess { feedback = context.getString(R.string.sale_cancelled_success) }
-                            .onFailure { feedback = it.message ?: context.getString(R.string.sale_cancel_error) }
+                        result.onSuccess { feedback = context.getString(R.string.sale_cancelled_success); feedbackIsError = false }
+                            .onFailure { feedback = context.getString(R.string.sale_cancel_error); feedbackIsError = true }
                     }
                 }) { Text(stringResource(R.string.confirm)) }
             },
