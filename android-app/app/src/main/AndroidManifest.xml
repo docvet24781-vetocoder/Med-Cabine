@@ -6,6 +6,8 @@
         android:required="false" />
 
     <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:name=".MedCabineApplication"
         android:allowBackup="false"
         android:label="Med-Cabine"
