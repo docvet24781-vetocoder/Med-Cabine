@@ -252,10 +252,21 @@ class SaleRepository(
                 require(sale.operationType == OperationType.SALE.name) { "Only sales can be cancelled here." }
                 if (sale.isVoided) return@withWriterTransaction sale
 
+                val saleLines = operationDao.getSaleLines(workspaceId, operationId)
+                require(saleLines.isNotEmpty()) { "Sale lines are missing; cancellation is blocked." }
                 val originals = stockMovementDao.getBySourceOperation(workspaceId, operationId)
-                require(originals.isNotEmpty() && originals.all {
-                    it.movementType == "SALE" && it.quantityDeltaMilli < 0L
-                }) { "Sale stock ledger is incomplete; cancellation is blocked." }
+                require(originals.size == saleLines.size) {
+                    "Sale stock ledger does not match its sale lines; cancellation is blocked."
+                }
+                val movementsByLine = originals.associateBy { it.sourceLineId }
+                require(movementsByLine.size == saleLines.size && saleLines.all { line ->
+                    val movement = movementsByLine[line.id]
+                    movement != null &&
+                        movement.movementType == "SALE" &&
+                        movement.productId == line.productId &&
+                        movement.quantityDeltaMilli == Math.negateExact(line.quantityMilli) &&
+                        movement.quantityDeltaMilli < 0L
+                }) { "Sale stock ledger is inconsistent; cancellation is blocked." }
 
                 val timestamp = now()
                 val reversals = originals.map { original ->
