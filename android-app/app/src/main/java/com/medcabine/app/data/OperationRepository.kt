@@ -418,9 +418,13 @@ class OperationRepository(
                 require(original.operationType == OperationType.PAYMENT.name && !original.isVoided) {
                     "Only an active payment can be corrected."
                 }
+                require(operationDao.countPaymentAllocationsForOperation(workspaceId, operationId) == 1) {
+                    "Payment must have exactly one allocation; correction is blocked."
+                }
                 val allocation = operationDao.getPaymentAllocationForOperation(workspaceId, operationId)
                     ?: throw IllegalStateException("Payment has no purchase allocation; correction is blocked.")
-                require(allocation.amountMinor == original.amountMinor && allocation.amountMinor > 0) {
+                require(allocation.workspaceId == workspaceId &&
+                    allocation.amountMinor == original.amountMinor && allocation.amountMinor > 0) {
                     "Payment allocation does not match the payment amount; correction is blocked."
                 }
                 val purchase = operationDao.getById(workspaceId, allocation.purchaseOperationId)
@@ -617,39 +621,56 @@ class OperationRepository(
                         operationDao.setVoided(workspaceId, operationId, true)
                     }
                     OperationType.PAYMENT.name -> {
+                        require(operationDao.countPaymentAllocationsForOperation(workspaceId, operationId) == 1) {
+                            "Payment must have exactly one allocation; cancellation is blocked."
+                        }
                         val allocation = operationDao.getPaymentAllocationForOperation(workspaceId, operationId)
                             ?: throw IllegalStateException("Payment has no purchase allocation; cancellation is blocked.")
-                        require(allocation.amountMinor == original.amountMinor) {
+                        require(allocation.workspaceId == workspaceId &&
+                            allocation.amountMinor == original.amountMinor && allocation.amountMinor > 0) {
                             "Payment allocation does not match the payment amount; cancellation is blocked."
+                        }
+                        val purchase = operationDao.getById(workspaceId, allocation.purchaseOperationId)
+                            ?: throw IllegalStateException("The linked purchase is missing; cancellation is blocked.")
+                        require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
+                            "The linked purchase is no longer valid; cancellation is blocked."
                         }
                         operationDao.setVoided(workspaceId, operationId, true)
                     }
                     OperationType.TRANSFER.name -> {
                         val transfer = operationDao.getTransferForOperation(workspaceId, operationId)
                             ?: throw IllegalStateException("Transfer relation is missing; cancellation is blocked.")
+                        val isSource = transfer.sourceWorkspaceId == workspaceId &&
+                            transfer.sourceOperationId == operationId
+                        val isDestination = transfer.destinationWorkspaceId == workspaceId &&
+                            transfer.destinationOperationId == operationId
+                        require(isSource xor isDestination) {
+                            "Transfer relation does not match this operation; cancellation is blocked."
+                        }
+                        val sourceOperation = operationDao.getById(
+                            transfer.sourceWorkspaceId, transfer.sourceOperationId
+                        ) ?: throw IllegalStateException("Outgoing transfer entry is missing; cancellation is blocked.")
+                        val destinationOperation = operationDao.getById(
+                            transfer.destinationWorkspaceId, transfer.destinationOperationId
+                        ) ?: throw IllegalStateException("Incoming transfer entry is missing; cancellation is blocked.")
                         require(
-                            (transfer.sourceWorkspaceId == workspaceId && transfer.sourceOperationId == operationId) ||
-                                (transfer.destinationWorkspaceId == workspaceId && transfer.destinationOperationId == operationId)
-                        ) { "Transfer relation does not match this operation." }
-                        val otherWorkspaceId = if (transfer.sourceWorkspaceId == workspaceId) {
-                            transfer.destinationWorkspaceId
-                        } else {
-                            transfer.sourceWorkspaceId
-                        }
-                        val otherOperationId = if (transfer.sourceOperationId == operationId) {
-                            transfer.destinationOperationId
-                        } else {
-                            transfer.sourceOperationId
-                        }
-                        val counterpart = operationDao.getById(otherWorkspaceId, otherOperationId)
-                            ?: throw IllegalStateException("The other side of this transfer is missing; cancellation is blocked.")
-                        require(counterpart.operationType == OperationType.TRANSFER.name &&
-                            counterpart.amountMinor == original.amountMinor &&
-                            !counterpart.isVoided) {
+                            transfer.sourceWorkspaceId != transfer.destinationWorkspaceId &&
+                                transfer.amountMinor > 0 &&
+                                sourceOperation.operationType == OperationType.TRANSFER.name &&
+                                destinationOperation.operationType == OperationType.TRANSFER.name &&
+                                sourceOperation.amountMinor == transfer.amountMinor &&
+                                destinationOperation.amountMinor == transfer.amountMinor &&
+                                original.amountMinor == transfer.amountMinor &&
+                                !sourceOperation.isVoided && !destinationOperation.isVoided
+                        ) {
                             "Transfer entries are inconsistent; cancellation is blocked."
                         }
-                        operationDao.setVoided(workspaceId, operationId, true)
-                        operationDao.setVoided(otherWorkspaceId, otherOperationId, true)
+                        operationDao.setVoided(
+                            transfer.sourceWorkspaceId, transfer.sourceOperationId, true
+                        )
+                        operationDao.setVoided(
+                            transfer.destinationWorkspaceId, transfer.destinationOperationId, true
+                        )
                     }
                     else -> throw IllegalArgumentException("This operation type must be cancelled through its own workflow.")
                 }
