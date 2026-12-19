@@ -174,6 +174,21 @@ interface OperationDao {
     suspend fun allocatedAmount(purchaseOperationId: String): Long
 
     @Query("""
+        SELECT COUNT(*)
+        FROM payment_allocations allocation
+        INNER JOIN operations linkedOperation
+          ON linkedOperation.workspaceId = allocation.workspaceId
+         AND linkedOperation.id = allocation.paymentOperationId
+        WHERE allocation.workspaceId = :workspaceId
+          AND allocation.purchaseOperationId = :purchaseOperationId
+          AND linkedOperation.isVoided = 0
+    """)
+    suspend fun countActiveAllocationsForPurchase(
+        workspaceId: String,
+        purchaseOperationId: String
+    ): Int
+
+    @Query("""
         SELECT purchase.id AS purchaseOperationId,
                purchase.amountMinor AS purchaseAmountMinor,
                COALESCE(SUM(CASE WHEN payment.id IS NOT NULL THEN pa.amountMinor ELSE 0 END), 0) AS paidAmountMinor,
