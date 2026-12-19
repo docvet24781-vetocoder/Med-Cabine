@@ -200,7 +200,9 @@ fun OperationHistoryScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!operation.isVoided &&
                         (operation.operationType == OperationType.EXPENSE.name ||
-                            operation.operationType == OperationType.INCOME.name)) {
+                            operation.operationType == OperationType.INCOME.name ||
+                            operation.operationType == OperationType.PAYMENT.name ||
+                            operation.operationType == OperationType.TRANSFER.name)) {
                         TextButton(onClick = {
                             editAmount = MoneyAmount.formatMinorUnits(operation.amountMinor)
                             editNote = operation.note.orEmpty()
@@ -263,7 +265,7 @@ fun OperationHistoryScreen(
             text = { Text(stringResource(R.string.operation_void_confirm_message)) },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.voidSimpleOperation(workspace.id, operation.id) { result ->
+                    viewModel.voidLinkedOperation(workspace.id, operation.id) { result ->
                         if (result.isSuccess) pendingVoidOperation = null else actionError = true
                     }
                 }) { Text(stringResource(R.string.operation_void)) }
