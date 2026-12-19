@@ -295,6 +295,9 @@
     <string name="operation_details_title">Operation details</string>
     <string name="operation_reference">Reference: %1$s</string>
     <string name="operation_note_value">Note: %1$s</string>
+    <string name="operation_recorded_on">Recorded on: %1$s</string>
+    <string name="operation_active_status">Active</string>
+    <string name="operation_voided_status">Voided (kept in audit history)</string>
     <string name="restore_backup">Restore backup</string>
     <string name="restore_confirm_title">Replace current data?</string>
     <string name="restore_confirm_message">The selected backup will replace the data in this app. The current database will be preserved for rollback until the restored database passes validation. Continue only if this is the backup you intend to restore.</string>
