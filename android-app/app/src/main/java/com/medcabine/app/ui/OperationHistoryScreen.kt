@@ -242,6 +242,7 @@ private fun OperationHistoryCard(operation: OperationHistoryRow, currency: Strin
                 )
             }
             Text(historyDate(operation.occurredAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (operation.isVoided) Text(stringResource(R.string.operation_voided_status), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
             operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it), style = MaterialTheme.typography.bodySmall) }
             operation.counterpartyWorkspaceName?.let { Text(stringResource(R.string.related_workspace_value, it), style = MaterialTheme.typography.bodySmall) }
             operation.note?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
