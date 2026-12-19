@@ -2,12 +2,39 @@ package com.medcabine.app.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import com.medcabine.app.data.OperationHistoryFilter
 import com.medcabine.app.data.OperationRepository
 
 class OperationHistoryViewModel(private val repository: OperationRepository) : ViewModel() {
     fun observeHistory(workspaceId: String, filter: OperationHistoryFilter) =
         repository.observeHistory(workspaceId, filter)
+
+    fun updateSimpleOperation(
+        workspaceId: String,
+        operationId: String,
+        amountMinor: Long,
+        occurredAt: Long,
+        note: String,
+        onResult: (Result<com.medcabine.app.data.local.OperationEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching {
+                repository.updateSimpleOperation(workspaceId, operationId, amountMinor, occurredAt, note)
+            })
+        }
+    }
+
+    fun voidSimpleOperation(
+        workspaceId: String,
+        operationId: String,
+        onResult: (Result<com.medcabine.app.data.local.OperationEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.voidSimpleOperation(workspaceId, operationId) })
+        }
+    }
 }
 
 class OperationHistoryViewModelFactory(private val repository: OperationRepository) : ViewModelProvider.Factory {
