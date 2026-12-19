@@ -287,6 +287,11 @@
     <string name="sale_edit_loaded">تم تحميل البيع للتعديل. لن تتغير العملية الأصلية إلا بعد التأكيد.</string>
     <string name="sale_edit_abandoned">تم إيقاف التعديل. لم تتغير عملية البيع الأصلية.</string>
     <string name="sale_edit_load_error">تعذر تحميل جميع منتجات عملية البيع للتعديل.</string>
+    <string name="payment_filter_all">كل المشتريات</string>
+    <string name="payment_filter_unpaid">غير مسددة</string>
+    <string name="payment_filter_paid">مسددة</string>
+    <string name="purchase_paid_status">مسددة بالكامل</string>
+    <string name="purchase_unpaid_status">في انتظار التسديد</string>
     <string name="restore_backup">استعادة نسخة احتياطية</string>
     <string name="restore_confirm_title">استبدال البيانات الحالية؟</string>
     <string name="restore_confirm_message">ستستبدل النسخة المحددة بيانات هذا التطبيق. ستُحفظ قاعدة البيانات الحالية للرجوع إليها حتى اجتياز قاعدة البيانات المستعادة للتحقق. تابع فقط إذا كانت هذه هي النسخة التي تريد استعادتها.</string>
