@@ -113,3 +113,14 @@
 12. **Safe update path:** verify the installed APK and candidate APK package ID, signing certificate and monotonically increasing versionCode before any update instruction. Debug artifacts from separate CI runs must not be assumed update-compatible.
 
 - Work sequence: inspect the actual current source and existing test evidence; fix the highest-risk functional gaps without weakening tests; add focused repository/UI tests; run API 26/35 CI and inspect XML artifacts; only after the complete implementation/review phase request one consolidated manual phone-acceptance pass. No APK is being requested now.
+
+
+
+## Continuation checkpoint — 2026-12-19 (payments, history, branding)
+
+- CI run [#50540855322](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/50540855322) for commit `52d3db042279c51472fed4a5a9ab5f322be4591e` completed successfully on API 26 and API 35. Both jobs passed unit tests, backup codec verification, Debug APK assembly, instrumentation compilation/execution, report validation and artifact upload. Artifacts were produced for both API levels.
+- Payment screen now queries the full non-voided purchase balance history instead of only open balances. Fully paid purchases remain visible; filters are available for all / unpaid / paid; settled rows show a localized paid status and no payment action. A repository instrumentation assertion now checks a fully settled purchase remains in the full balance history with zero outstanding balance. These changes are in the current branch history before the next CI checkpoint.
+- Operation history now provides a localized Details dialog for each row, showing reference ID, occurrence date, record date, amount, active/voided audit status, supplier, transfer counterparty and note where present. Cards show expenses and payments as negative/red, income and incoming transfers as positive/green, and outgoing transfers as negative/red. The dialog and signed amount presentation are implemented in English, French and Arabic resources.
+- Approved launcher identity is now implemented as native Android adaptive icon resources: deep green background, cream V and paw mark, red ECG trace. Manifest now references both `android:icon` and `android:roundIcon`. This is a simplified vector adaptation of the user's approved concept to remain legible at launcher size; it is not the original generated raster preview.
+- Latest changes after run #50540855322 include history Details dialog, audit status/signed amounts, and launcher icon resources. They still require a fresh CI run at the latest branch head; do not claim these latest changes have passed CI until that run completes.
+- User's explicit release constraint remains: no APK download/request yet. Complete implementation and review first, then one consolidated manual phone-acceptance round. Protect the existing app installation and local data; verify package ID, signing certificate and versionCode before any update guidance.
