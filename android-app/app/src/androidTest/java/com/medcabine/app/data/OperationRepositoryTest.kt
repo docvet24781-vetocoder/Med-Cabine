@@ -5,6 +5,8 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -309,6 +311,41 @@ class OperationRepositoryTest {
         assertEquals(false, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
         assertEquals(false, database.operationDao().getById(WORKSPACE_ID, payment.id)?.isVoided)
         assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+    }
+
+    @Test
+    fun purchaseCancellationIsBlockedByZeroValueActivePaymentAllocation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("zero-allocation-product", "Zero allocation")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 1_000L, 500L))
+        )
+        val payment = OperationEntity(
+            id = "zero-allocation-payment", workspaceId = WORKSPACE_ID,
+            operationType = OperationType.PAYMENT.name, amountMinor = 500L,
+            occurredAt = PURCHASE_DATE + 1, createdAt = FIXED_RECORDED_AT, note = null
+        )
+        database.operationDao().insert(payment)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(
+                id = "zero-allocation-link", workspaceId = WORKSPACE_ID,
+                paymentOperationId = payment.id, purchaseOperationId = purchase.id,
+                amountMinor = 0L
+            )
+        )
+
+        val error = runCatching {
+            repository.voidPurchase(WORKSPACE_ID, purchase.id)
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, payment.id)?.isVoided)
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
         assertEquals(0, database.readInt(
             "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
             bind = { it.bindText(1, purchase.id) }
