@@ -106,6 +106,54 @@ class OperationHistoryRepositoryTest {
     }
 
     @Test
+    fun editingAndVoidingSimpleOperationsPreservesAuditTrailAndActiveBalances() = runBlocking {
+        seedWorkspace(SOURCE)
+        val original = repository.recordExpense(SOURCE, 1_250L, OCCURRED_AT, "Fuel")
+        val replacement = repository.updateSimpleOperation(
+            workspaceId = SOURCE,
+            operationId = original.id,
+            amountMinor = 1_500L,
+            occurredAt = OCCURRED_AT + 10,
+            note = "Fuel corrected"
+        )
+
+        assertTrue(replacement.id != original.id)
+        assertEquals(OperationType.EXPENSE.name, replacement.operationType)
+        assertEquals(1_500L, replacement.amountMinor)
+        assertTrue(replacement.note.orEmpty().contains(original.id))
+        assertTrue(database.operationDao().getById(SOURCE, original.id)?.isVoided == true)
+        assertEquals(listOf(replacement.id), repository.observeOperations(SOURCE).first().map { it.id })
+
+        val voided = repository.voidSimpleOperation(SOURCE, replacement.id)
+        assertTrue(voided.isVoided)
+        assertTrue(repository.observeOperations(SOURCE).first().isEmpty())
+
+        val history = repository.observeHistory(SOURCE, OperationHistoryFilter()).first()
+        assertEquals(2, history.size)
+        assertTrue(history.all { it.isVoided })
+        assertTrue(history.any { it.id == original.id })
+        assertTrue(history.any { it.id == replacement.id })
+    }
+
+    @Test
+    fun simpleOperationCorrectionRejectsForeignWorkspaceAndUnsupportedTypes() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val expense = repository.recordExpense(SOURCE, 500L, OCCURRED_AT, "Local")
+        val foreignError = runCatching {
+            repository.updateSimpleOperation(OTHER, expense.id, 600L, OCCURRED_AT, "Foreign")
+        }.exceptionOrNull()
+        assertTrue(foreignError is IllegalArgumentException)
+
+        val transfer = repository.recordTransfer(SOURCE, OTHER, 100L, OCCURRED_AT, "Internal")
+        val unsupportedError = runCatching {
+            repository.voidSimpleOperation(SOURCE, transfer.sourceOperationId)
+        }.exceptionOrNull()
+        assertTrue(unsupportedError is IllegalArgumentException)
+        assertTrue(database.operationDao().getById(SOURCE, transfer.sourceOperationId)?.isVoided == false)
+    }
+
+    @Test
     fun historyUsesBoundedPagesAndExactAmountOrdering() = runBlocking {
         seedWorkspace(SOURCE)
         repository.recordExpense(SOURCE, 300L, OCCURRED_AT, "Third")
