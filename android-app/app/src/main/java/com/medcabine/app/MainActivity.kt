@@ -177,8 +177,10 @@ class MainActivity : ComponentActivity() {
                 .get("payment-${session.generation}", PaymentViewModel::class.java)
             val operationEntryViewModel = ViewModelProvider(this@MainActivity, OperationEntryViewModelFactory(session.operationRepository))
                 .get("operation-entry-${session.generation}", OperationEntryViewModel::class.java)
-            val operationHistoryViewModel = ViewModelProvider(this@MainActivity, OperationHistoryViewModelFactory(session.operationRepository))
-                .get("operation-history-${session.generation}", OperationHistoryViewModel::class.java)
+            val operationHistoryViewModel = ViewModelProvider(
+                this@MainActivity,
+                OperationHistoryViewModelFactory(session.operationRepository, saleRepository)
+            ).get("operation-history-${session.generation}", OperationHistoryViewModel::class.java)
             val dashboardViewModel = ViewModelProvider(this@MainActivity, DashboardViewModelFactory(session.dashboardRepository))
                 .get("dashboard-${session.generation}", DashboardViewModel::class.java)
             val inventoryRepository = InventoryRepository(
