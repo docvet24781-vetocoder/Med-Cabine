@@ -489,8 +489,11 @@ class OperationRepository(
                     ?: throw IllegalStateException("Source workspace is missing; correction is blocked.")
                 val destination = database.workspaceDao().getById(relation.destinationWorkspaceId)
                     ?: throw IllegalStateException("Destination workspace is missing; correction is blocked.")
-                require(!source.isArchived && !destination.isArchived && source.currencyCode == destination.currencyCode) {
-                    "Transfer workspaces are no longer eligible; correction is blocked."
+                require(relation.sourceWorkspaceId != relation.destinationWorkspaceId &&
+                    relation.amountMinor > 0 &&
+                    !source.isArchived && !destination.isArchived &&
+                    source.currencyCode == destination.currencyCode) {
+                    "Transfer relation or workspaces are no longer valid; correction is blocked."
                 }
                 val sourceOperation = operationDao.getById(relation.sourceWorkspaceId, relation.sourceOperationId)
                     ?: throw IllegalStateException("Outgoing transfer entry is missing; correction is blocked.")
