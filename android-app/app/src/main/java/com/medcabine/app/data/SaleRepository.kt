@@ -336,7 +336,9 @@ class SaleRepository(
 
         val cleanCustomer = customerName?.trim()?.takeIf { it.isNotEmpty() }
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
-        val fingerprint = payloadFingerprint(workspaceId, lines, occurredAt, cleanCustomer, cleanNote)
+        val fingerprint = editPayloadFingerprint(
+            workspaceId, operationId, lines, occurredAt, cleanCustomer, cleanNote
+        )
 
         return operationGate.withOperation {
             database.withWriterTransaction {
@@ -486,6 +488,24 @@ class SaleRepository(
                 replacement
             }
         }
+    }
+
+    private fun editPayloadFingerprint(
+        workspaceId: String,
+        originalOperationId: String,
+        lines: List<SaleLineDraft>,
+        occurredAt: Long,
+        customerName: String?,
+        note: String?
+    ): String {
+        val payload = payloadFingerprint(workspaceId, lines, occurredAt, customerName, note)
+        val canonical = buildString {
+            append("sale-edit-v1|")
+            append(originalOperationId.length).append(':').append(originalOperationId)
+            append('|').append(payload)
+        }
+        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     private fun payloadFingerprint(
