@@ -1,6 +1,7 @@
 package com.medcabine.app
 
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,16 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val backupStatus = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private val pendingRestoreDocument = androidx.compose.runtime.mutableStateOf<Uri?>(null)
+    private val selectRestoreDocument = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { document ->
+        if (document != null) pendingRestoreDocument.value = document
+    }
+
+    private fun requestRestoreDocument() {
+        selectRestoreDocument.launch(arrayOf("application/zip", "application/octet-stream"))
+    }
     private val createBackupDocument = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { destination ->
@@ -205,7 +216,16 @@ class MainActivity : ComponentActivity() {
                             inventoryViewModel = inventoryViewModel,
                             saleViewModel = saleViewModel,
                             onCreateBackup = { requestBackupDocument() },
-                            backupStatus = backupStatus.value
+                            backupStatus = backupStatus.value,
+                            onSelectBackupToRestore = { requestRestoreDocument() },
+                            pendingRestoreDocument = pendingRestoreDocument.value,
+                            onConfirmRestore = { document ->
+                                app.restoreFromDocument(document)
+                                pendingRestoreDocument.value = null
+                            },
+                            onCancelRestore = { pendingRestoreDocument.value = null },
+                            restoreStatus = app.restoreStatus.value,
+                            restoreInProgress = app.restoreInProgress.value
                         )
                     }
                 }
