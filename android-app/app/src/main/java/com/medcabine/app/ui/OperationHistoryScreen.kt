@@ -210,7 +210,12 @@ fun OperationHistoryScreen(
                                 selectedOperation = null
                             }) { Text(stringResource(R.string.operation_edit)) }
                         }
-                        if (operation.operationType != OperationType.SALE.name) {
+                        if (operation.operationType == OperationType.PURCHASE.name ||
+                            operation.operationType == OperationType.SALE.name ||
+                            operation.operationType == OperationType.EXPENSE.name ||
+                            operation.operationType == OperationType.INCOME.name ||
+                            operation.operationType == OperationType.PAYMENT.name ||
+                            operation.operationType == OperationType.TRANSFER.name) {
                             TextButton(onClick = {
                                 pendingVoidOperation = operation
                                 selectedOperation = null
@@ -282,10 +287,12 @@ fun OperationHistoryScreen(
                     val onVoided: (Result<com.medcabine.app.data.local.OperationEntity>) -> Unit = { result ->
                         if (result.isSuccess) pendingVoidOperation = null else actionError = true
                     }
-                    if (operation.operationType == OperationType.PURCHASE.name) {
-                        viewModel.voidPurchase(workspace.id, operation.id, onVoided)
-                    } else {
-                        viewModel.voidLinkedOperation(workspace.id, operation.id, onVoided)
+                    when (operation.operationType) {
+                        OperationType.PURCHASE.name -> viewModel.voidPurchase(workspace.id, operation.id, onVoided)
+                        OperationType.SALE.name -> viewModel.voidSale(workspace.id, operation.id, onVoided)
+                        OperationType.EXPENSE.name, OperationType.INCOME.name ->
+                            viewModel.voidSimpleOperation(workspace.id, operation.id, onVoided)
+                        else -> viewModel.voidLinkedOperation(workspace.id, operation.id, onVoided)
                     }
                 }) { Text(stringResource(R.string.operation_void)) }
             },
