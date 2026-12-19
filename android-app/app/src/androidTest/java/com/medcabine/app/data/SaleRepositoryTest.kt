@@ -187,6 +187,124 @@ class SaleRepositoryTest {
         assertEquals(1, repository.observeSales(WORKSPACE).first().size)
     }
 
+
+    @Test
+    fun editingSaleReversesOriginalAndPostsReplacementAtomically() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("edit-sale")
+        seedStock(product.id, 10_000L)
+        val original = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 2_000L, 500L)),
+            SALE_TIME,
+            "Original client",
+            "Original note",
+            "original-request"
+        )
+
+        val replacement = repository.updateSale(
+            workspaceId = WORKSPACE,
+            operationId = original.id,
+            lines = listOf(SaleLineDraft(product.id, 3_000L, 700L)),
+            occurredAt = SALE_TIME + 1_000L,
+            customerName = "Updated client",
+            note = "Corrected quantity",
+            requestId = "edit-request-1"
+        )
+
+        assertTrue(replacement.id != original.id)
+        assertEquals(OperationType.SALE.name, replacement.operationType)
+        assertEquals(2_100L, replacement.amountMinor)
+        assertTrue(replacement.note.orEmpty().contains(original.id))
+        assertEquals(7_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE id = ? AND isVoided = 1",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE'",
+            bind = { it.bindText(1, replacement.id) }
+        ))
+        assertEquals("Updated client", database.operationDao()
+            .getSaleRequestByOperation(WORKSPACE, replacement.id)?.customerName)
+        assertEquals(1, repository.observeSales(WORKSPACE).first().count { it.isVoided })
+    }
+
+    @Test
+    fun failedSaleEditLeavesOriginalSaleAndStockUntouched() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("edit-sale-insufficient")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 2_000L, 500L)),
+            SALE_TIME,
+            requestId = "original-insufficient"
+        )
+
+        val error = runCatching {
+            repository.updateSale(
+                workspaceId = WORKSPACE,
+                operationId = original.id,
+                lines = listOf(SaleLineDraft(product.id, 6_000L, 500L)),
+                requestId = "edit-insufficient"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE id = ? AND isVoided = 1",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+    }
+
+    @Test
+    fun saleEditRequestReplayIsIdempotentAndRejectsPayloadMismatch() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("edit-sale-replay")
+        seedStock(product.id, 8_000L)
+        val original = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 1_000L, 300L)),
+            SALE_TIME,
+            requestId = "original-edit-replay"
+        )
+        val requestId = "sale-edit-replay"
+        val lines = listOf(SaleLineDraft(product.id, 1_500L, 400L))
+        val first = repository.updateSale(WORKSPACE, original.id, lines, SALE_TIME, "Client", "Edit", requestId)
+        val replay = repository.updateSale(WORKSPACE, original.id, lines, SALE_TIME, "Client", "Edit", requestId)
+
+        assertEquals(first.id, replay.id)
+        assertEquals(6_500L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+        val mismatch = runCatching {
+            repository.updateSale(
+                WORKSPACE, original.id,
+                listOf(SaleLineDraft(product.id, 2_000L, 400L)),
+                SALE_TIME, "Client", "Edit", requestId
+            )
+        }.exceptionOrNull()
+        assertNotNull(mismatch)
+        assertTrue(mismatch!!.message.orEmpty().contains("different sale data"))
+        assertEquals(6_500L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
         database.workspaceDao().insert(
             WorkspaceEntity(id, "Workspace " + id, "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
