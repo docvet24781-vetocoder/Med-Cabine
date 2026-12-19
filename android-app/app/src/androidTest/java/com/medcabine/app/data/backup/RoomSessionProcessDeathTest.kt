@@ -45,7 +45,7 @@ class RoomSessionProcessDeathTest {
             val validatedFile = File(directory, MoveRecoveryProbeService.ROOM_VALIDATED_FILE)
             val errorFile = File(directory, MoveRecoveryProbeService.ERROR_FILE)
             awaitCondition("Room helper did not reach its validation checkpoint: ${errorFile.takeIf { it.exists() }?.readText()}") {
-                pidFile.isFile || errorFile.isFile
+                (pidFile.isFile && pidFile.readText().isNotBlank()) || errorFile.isFile
             }
             assertTrue("Room helper failed before checkpoint: ${errorFile.takeIf { it.exists() }?.readText()}", pidFile.isFile)
             val probePid = pidFile.readText().trim().toInt()
