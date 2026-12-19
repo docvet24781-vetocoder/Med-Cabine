@@ -306,4 +306,10 @@ interface OperationDao {
         LIMIT 1
     """)
     suspend fun getPaymentAllocationForOperation(workspaceId: String, operationId: String): PaymentAllocationEntity?
+
+    @Query("""
+        SELECT COUNT(*) FROM payment_allocations
+        WHERE workspaceId = :workspaceId AND paymentOperationId = :operationId
+    """)
+    suspend fun countPaymentAllocationsForOperation(workspaceId: String, operationId: String): Int
 }
