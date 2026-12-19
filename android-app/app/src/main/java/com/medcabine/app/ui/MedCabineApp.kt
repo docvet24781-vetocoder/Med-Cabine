@@ -1,5 +1,6 @@
 package com.medcabine.app.ui
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +62,13 @@ fun MedCabineApp(
     inventoryViewModel: InventoryViewModel,
     saleViewModel: SaleViewModel,
     onCreateBackup: () -> Unit = {},
-    backupStatus: String? = null
+    backupStatus: String? = null,
+    onSelectBackupToRestore: () -> Unit = {},
+    pendingRestoreDocument: Uri? = null,
+    onConfirmRestore: (Uri) -> Unit = {},
+    onCancelRestore: () -> Unit = {},
+    restoreStatus: String? = null,
+    restoreInProgress: Boolean = false
 ) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     var selectedWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -188,7 +195,10 @@ fun MedCabineApp(
                         onOpenDashboard = { showDashboard = true },
                         onOpenInventory = { showInventory = true },
                         onCreateBackup = onCreateBackup,
-                        backupStatus = backupStatus
+                        backupStatus = backupStatus,
+                        onSelectBackupToRestore = onSelectBackupToRestore,
+                        restoreStatus = restoreStatus,
+                        restoreInProgress = restoreInProgress
                     )
                 }
                 item {
@@ -218,6 +228,25 @@ fun MedCabineApp(
                 viewModel.createWorkspace(name) { id ->
                     selectedWorkspaceId = id
                     showCreateDialog = false
+                }
+            }
+        )
+    }
+
+    pendingRestoreDocument?.let { document ->
+        AlertDialog(
+            onDismissRequest = onCancelRestore,
+            title = { Text(stringResource(R.string.restore_confirm_title)) },
+            text = { Text(stringResource(R.string.restore_confirm_message)) },
+            confirmButton = {
+                Button(
+                    onClick = { onConfirmRestore(document) },
+                    enabled = !restoreInProgress
+                ) { Text(stringResource(R.string.restore_backup)) }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancelRestore, enabled = !restoreInProgress) {
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -273,7 +302,10 @@ private fun WorkspaceOverviewCard(
     onOpenDashboard: () -> Unit,
     onOpenInventory: () -> Unit,
     onCreateBackup: () -> Unit,
-    backupStatus: String?
+    backupStatus: String?,
+    onSelectBackupToRestore: () -> Unit,
+    restoreStatus: String?,
+    restoreInProgress: Boolean
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -331,6 +363,22 @@ private fun WorkspaceOverviewCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = if (status.startsWith("Échec")) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+            OutlinedButton(
+                onClick = onSelectBackupToRestore,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !restoreInProgress
+            ) {
+                Text(stringResource(R.string.restore_backup))
+            }
+            restoreStatus?.let { status ->
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (restoreInProgress || status == stringResource(R.string.restore_success))
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.error
                 )
             }
             OutlinedButton(onClick = onAddAnother) {
