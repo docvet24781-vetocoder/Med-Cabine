@@ -85,6 +85,27 @@ class OperationHistoryRepositoryTest {
     }
 
     @Test
+    fun voidedOperationsRemainVisibleInAuditHistory() = runBlocking {
+        seedWorkspace(SOURCE)
+        database.operationDao().insert(
+            com.medcabine.app.data.local.OperationEntity(
+                id = "voided-expense",
+                workspaceId = SOURCE,
+                operationType = OperationType.EXPENSE.name,
+                amountMinor = 900L,
+                occurredAt = OCCURRED_AT,
+                createdAt = RECORDED_AT,
+                note = "Correction requested",
+                isVoided = true
+            )
+        )
+        val rows = repository.observeHistory(SOURCE, OperationHistoryFilter()).first()
+        assertEquals(1, rows.size)
+        assertEquals("voided-expense", rows.single().id)
+        assertTrue(rows.single().isVoided)
+    }
+
+    @Test
     fun historyUsesBoundedPagesAndExactAmountOrdering() = runBlocking {
         seedWorkspace(SOURCE)
         repository.recordExpense(SOURCE, 300L, OCCURRED_AT, "Third")
