@@ -305,4 +305,15 @@
     <string name="restore_success">تمت استعادة النسخة الاحتياطية بنجاح.</string>
     <string name="restore_rolled_back">تعذرت الاستعادة. أُعيدت البيانات الأصلية واجتازت التحقق.</string>
     <string name="restore_failure">فشلت الاستعادة أو تعذر التحقق منها. ستظل حماية بدء التشغيل مفعّلة؛ لا تحذف ملفات التطبيق.</string>
+
+    <string name="operation_edit">تعديل</string>
+    <string name="operation_void">إلغاء العملية</string>
+    <string name="operation_edit_title">تعديل العملية</string>
+    <string name="operation_amount">المبلغ</string>
+    <string name="operation_edit_confirm">حفظ التصحيح</string>
+    <string name="operation_void_confirm_title">إلغاء هذه العملية؟</string>
+    <string name="operation_void_confirm_message">ستُستبعد العملية من الإجماليات النشطة، لكنها ستبقى ظاهرة في سجل التتبع.</string>
+    <string name="operation_edit_success">تم حفظ التصحيح، والعملية السابقة ما زالت محفوظة في السجل.</string>
+    <string name="operation_void_success">تم إلغاء العملية مع الاحتفاظ بها في سجل التتبع.</string>
+    <string name="operation_action_error">تعذر تعديل هذه العملية.</string>
 </resources>
