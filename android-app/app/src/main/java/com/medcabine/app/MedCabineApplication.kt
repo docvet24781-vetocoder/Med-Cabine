@@ -1,6 +1,13 @@
 package com.medcabine.app
 
 import android.app.Application
+import android.net.Uri
+import com.medcabine.app.R
+import com.medcabine.app.data.local.DatabaseReplacementOutcome
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.medcabine.app.data.local.DatabaseSessionController
 import com.medcabine.app.data.backup.RestoreWorkflow
 import com.medcabine.app.data.local.MedCabineDatabaseSession
@@ -11,6 +18,33 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 class MedCabineApplication : Application() {
+    private val restoreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val restoreStatus = androidx.compose.runtime.mutableStateOf<String?>(null)
+    val restoreInProgress = androidx.compose.runtime.mutableStateOf(false)
+
+    /** Runs restore independently of an Activity so session recreation cannot cancel it. */
+    fun restoreFromDocument(source: Uri) {
+        if (restoreInProgress.value) return
+        restoreScope.launch {
+            restoreInProgress.value = true
+            restoreStatus.value = getString(R.string.restore_in_progress)
+            try {
+                when (restoreWorkflow.restore(source)) {
+                    DatabaseReplacementOutcome.Installed ->
+                        restoreStatus.value = getString(R.string.restore_success)
+                    is DatabaseReplacementOutcome.RolledBack ->
+                        restoreStatus.value = getString(R.string.restore_rolled_back)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                restoreStatus.value = getString(R.string.restore_failure)
+            } finally {
+                restoreInProgress.value = false
+            }
+        }
+    }
+
     val databaseSessionController: DatabaseSessionController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DatabaseSessionController(applicationContext)
     }
