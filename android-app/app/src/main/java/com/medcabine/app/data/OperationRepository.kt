@@ -321,6 +321,78 @@ class OperationRepository(
         }
     }
 
+    /**
+     * Replaces an expense or income without destroying its original audit record.
+     * The original row is voided and remains visible in operation history.
+     */
+    suspend fun updateSimpleOperation(
+        workspaceId: String,
+        operationId: String,
+        amountMinor: Long,
+        occurredAt: Long,
+        note: String?
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Operation is required." }
+        require(amountMinor > 0) { "Amount must be greater than zero." }
+        require(occurredAt > 0) { "Operation date is invalid." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) {
+            "Operation note must not exceed 2,000 characters."
+        }
+
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+                val original = operationDao.getById(workspaceId, operationId)
+                    ?: throw IllegalArgumentException("Operation was not found in this workspace.")
+                require(original.operationType == OperationType.EXPENSE.name ||
+                    original.operationType == OperationType.INCOME.name) {
+                    "Only expenses and incomes can be edited here."
+                }
+                require(!original.isVoided) { "A voided operation cannot be edited." }
+
+                val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+                val auditNote = buildString {
+                    append("Correction of operation ").append(original.id)
+                    if (cleanNote != null) append(" — ").append(cleanNote)
+                }
+                operationDao.setVoided(workspaceId, operationId, true)
+                val replacement = OperationEntity(
+                    id = UUID.randomUUID().toString(),
+                    workspaceId = workspaceId,
+                    operationType = original.operationType,
+                    amountMinor = amountMinor,
+                    occurredAt = occurredAt,
+                    createdAt = now(),
+                    note = auditNote,
+                    supplierName = original.supplierName
+                )
+                operationDao.insert(replacement)
+                replacement
+            }
+        }
+    }
+
+    /**
+     * Soft-voids an expense or income. The row remains in history for traceability.
+     */
+    suspend fun voidSimpleOperation(workspaceId: String, operationId: String): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Operation is required." }
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+                val original = operationDao.getById(workspaceId, operationId)
+                    ?: throw IllegalArgumentException("Operation was not found in this workspace.")
+                require(original.operationType == OperationType.EXPENSE.name ||
+                    original.operationType == OperationType.INCOME.name) {
+                    "Only expenses and incomes can be voided here."
+                }
+                require(!original.isVoided) { "Operation is already voided." }
+                operationDao.setVoided(workspaceId, operationId, true)
+                original.copy(isVoided = true)
+            }
+        }
+    }
+
     private suspend fun recordSimple(workspaceId: String, type: OperationType, amountMinor: Long, occurredAt: Long, note: String?): OperationEntity =
         operationGate.withOperation {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
