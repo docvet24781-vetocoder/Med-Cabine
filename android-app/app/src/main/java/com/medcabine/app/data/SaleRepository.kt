@@ -358,11 +358,27 @@ class SaleRepository(
                     "Sale audit metadata is missing; editing is blocked."
                 }
 
+                val originalLines = operationDao.getSaleLines(workspaceId, operationId)
+                require(originalLines.isNotEmpty()) {
+                    "Original sale lines are missing; editing is blocked."
+                }
                 val originalMovements = stockMovementDao.getBySourceOperation(workspaceId, operationId)
-                require(originalMovements.isNotEmpty() && originalMovements.all {
-                    it.movementType == "SALE" && it.quantityDeltaMilli < 0L &&
-                        stockMovementDao.getByReversalOfMovement(workspaceId, it.id) == null
-                }) { "Sale stock ledger is incomplete or already reversed; editing is blocked." }
+                require(originalMovements.size == originalLines.size) {
+                    "Sale stock ledger does not match its original lines; editing is blocked."
+                }
+                val movementsByLine = originalMovements.associateBy { it.sourceLineId }
+                require(movementsByLine.size == originalLines.size && originalLines.all { line ->
+                    val movement = movementsByLine[line.id]
+                    movement != null &&
+                        movement.movementType == "SALE" &&
+                        movement.productId == line.productId &&
+                        movement.quantityDeltaMilli == Math.negateExact(line.quantityMilli) &&
+                        movement.quantityDeltaMilli < 0L &&
+                        movement.reversalOfMovementId == null
+                }) { "Sale stock ledger is inconsistent or already reversed; editing is blocked." }
+                require(originalMovements.all {
+                    stockMovementDao.getByReversalOfMovement(workspaceId, it.id) == null
+                }) { "Sale stock ledger is already reversed; editing is blocked." }
 
                 val prepared = lines.map { draft ->
                     val product = productDao.getProduct(workspaceId, draft.productId)
