@@ -261,6 +261,13 @@ interface OperationDao {
     """)
     fun observeSaleLines(workspaceId: String, operationId: String): Flow<List<SaleLineDetailRow>>
 
+    @Query("""
+        SELECT * FROM sale_lines
+        WHERE workspaceId = :workspaceId AND operationId = :operationId
+        ORDER BY id ASC
+    """)
+    suspend fun getSaleLines(workspaceId: String, operationId: String): List<SaleLineEntity>
+
     @Query("SELECT * FROM sale_requests WHERE workspaceId = :workspaceId AND requestId = :requestId LIMIT 1")
     suspend fun getSaleRequest(workspaceId: String, requestId: String): SaleRequestEntity?
 
