@@ -82,6 +82,8 @@ fun SaleScreen(
     var isSaving by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var selectedSaleId by remember { mutableStateOf<String?>(null) }
+    var editingSaleId by remember { mutableStateOf<String?>(null) }
+    var editingSaleOccurredAt by remember { mutableStateOf<Long?>(null) }
     var pendingCancelId by remember { mutableStateOf<String?>(null) }
     var requestId by rememberSaveable(workspace.id) { mutableStateOf(UUID.randomUUID().toString()) }
     val lines = remember(workspace.id) { mutableStateListOf<SaleLineUi>() }
@@ -122,7 +124,7 @@ fun SaleScreen(
     }
 
     fun persistCurrentDraft() {
-        if (!draftLoaded) return
+        if (!draftLoaded || editingSaleId != null) return
         viewModel.saveDraft(workspace.id, requestId, customerName, note, currentDraftInputs()) { result ->
             result.onFailure { feedback = it.message ?: context.getString(R.string.sale_save_error) }
         }
@@ -150,7 +152,7 @@ fun SaleScreen(
     LaunchedEffect(
         workspace.id, lines.toList(), customerName, note, requestId, draftLoaded, isSaving
     ) {
-        if (draftLoaded && !isSaving) {
+        if (draftLoaded && !isSaving && editingSaleId == null) {
             delay(450)
             viewModel.saveDraft(workspace.id, requestId, customerName, note, currentDraftInputs()) { result ->
                 result.onFailure { feedback = it.message ?: context.getString(R.string.sale_save_error) }
@@ -187,7 +189,7 @@ fun SaleScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(stringResource(R.string.sale_new_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(if (editingSaleId != null) R.string.sale_edit_title else R.string.sale_new_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
                     value = productQuery,
                     onValueChange = { productQuery = it.take(100); showProductResults = true },
@@ -289,7 +291,20 @@ fun SaleScreen(
                             onClick = { showConfirmSave = true },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = draftLoaded && formValid && !isSaving
-                        ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(R.string.sale_confirm)) }
+                        ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(if (editingSaleId != null) R.string.sale_save_edit else R.string.sale_confirm)) }
+                        if (editingSaleId != null) {
+                            OutlinedButton(onClick = {
+                                editingSaleId = null
+                                editingSaleOccurredAt = null
+                                lines.clear()
+                                customerName = ""
+                                note = ""
+                                requestId = UUID.randomUUID().toString()
+                                feedback = context.getString(R.string.sale_edit_abandoned)
+                            }, modifier = Modifier.fillMaxWidth(), enabled = !isSaving) {
+                                Text(stringResource(R.string.sale_edit_cancel))
+                            }
+                        }
                     }
                 }
             }
@@ -354,28 +369,43 @@ fun SaleScreen(
     if (showConfirmSave) {
         AlertDialog(
             onDismissRequest = { showConfirmSave = false },
-            title = { Text(stringResource(R.string.sale_confirm_title)) },
-            text = { Text(stringResource(R.string.sale_confirm_message, MoneyAmount.formatMinorUnits(totalMinor ?: 0L), workspace.currencyCode)) },
+            title = { Text(stringResource(if (editingSaleId != null) R.string.sale_edit_confirm_title else R.string.sale_confirm_title)) },
+            text = { Text(stringResource(if (editingSaleId != null) R.string.sale_edit_confirm_message else R.string.sale_confirm_message, MoneyAmount.formatMinorUnits(totalMinor ?: 0L), workspace.currencyCode)) },
             confirmButton = {
                 Button(onClick = {
                     showConfirmSave = false
                     isSaving = true
-                    viewModel.recordSale(
-                        workspace.id, validDrafts, System.currentTimeMillis(),
-                        customerName, note, requestId
-                    ) { result ->
+                    val originalId = editingSaleId
+                    val saveResult: ((Result<com.medcabine.app.data.local.OperationEntity>) -> Unit) = { result ->
                         isSaving = false
                         result.onSuccess { sale ->
-                            feedback = context.getString(R.string.sale_saved_value, MoneyAmount.formatMinorUnits(sale.amountMinor), workspace.currencyCode)
+                            feedback = context.getString(
+                                if (originalId != null) R.string.sale_updated_value else R.string.sale_saved_value,
+                                MoneyAmount.formatMinorUnits(sale.amountMinor), workspace.currencyCode
+                            )
                             lines.clear()
                             customerName = ""
                             note = ""
                             productQuery = ""
                             showProductResults = false
+                            editingSaleId = null
+                            editingSaleOccurredAt = null
                             requestId = UUID.randomUUID().toString()
                         }.onFailure { error ->
                             feedback = error.message ?: context.getString(R.string.sale_save_error)
                         }
+                    }
+                    if (originalId == null) {
+                        viewModel.recordSale(
+                            workspace.id, validDrafts, System.currentTimeMillis(),
+                            customerName, note, requestId, saveResult
+                        )
+                    } else {
+                        viewModel.updateSale(
+                            workspace.id, originalId, validDrafts,
+                            editingSaleOccurredAt ?: System.currentTimeMillis(),
+                            customerName, note, requestId, saveResult
+                        )
                     }
                 }) { Text(stringResource(R.string.confirm)) }
             },
@@ -431,11 +461,47 @@ fun SaleScreen(
                 TextButton(onClick = { selectedSaleId = null }) { Text(stringResource(R.string.close)) }
             },
             dismissButton = {
-                if (!sale.isVoided) TextButton(onClick = {
-                    pendingCancelId = sale.id
-                    showCancelConfirm = true
-                    selectedSaleId = null
-                }) { Text(stringResource(R.string.sale_cancel_action), color = MaterialTheme.colorScheme.error) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!sale.isVoided) TextButton(onClick = {
+                        val details = saleLines
+                        if (details.isEmpty()) {
+                            feedback = context.getString(R.string.sale_edit_load_error)
+                        } else {
+                            viewModel.loadProducts(workspace.id, details.map { it.productId }) { result ->
+                                result.onSuccess { loadedProducts ->
+                                    val byId = loadedProducts.associateBy { it.id }
+                                    val restored = details.mapNotNull { detail ->
+                                        byId[detail.productId]?.let { product ->
+                                            SaleLineUi(
+                                                product,
+                                                QuantityAmount.formatMilliUnits(detail.quantityMilli),
+                                                MoneyAmount.formatMinorUnits(detail.unitPriceMinor)
+                                            )
+                                        }
+                                    }
+                                    if (restored.size != details.size) {
+                                        feedback = context.getString(R.string.sale_edit_load_error)
+                                    } else {
+                                        lines.clear()
+                                        lines.addAll(restored)
+                                        customerName = sale.customerName.orEmpty()
+                                        note = sale.note.orEmpty()
+                                        editingSaleId = sale.id
+                                        editingSaleOccurredAt = sale.occurredAt
+                                        requestId = UUID.randomUUID().toString()
+                                        feedback = context.getString(R.string.sale_edit_loaded)
+                                    }
+                                }.onFailure { feedback = it.message ?: context.getString(R.string.sale_edit_load_error) }
+                            }
+                        }
+                        selectedSaleId = null
+                    }) { Text(stringResource(R.string.edit)) }
+                    if (!sale.isVoided) TextButton(onClick = {
+                        pendingCancelId = sale.id
+                        showCancelConfirm = true
+                        selectedSaleId = null
+                    }) { Text(stringResource(R.string.sale_cancel_action), color = MaterialTheme.colorScheme.error) }
+                }
             }
         )
     }
