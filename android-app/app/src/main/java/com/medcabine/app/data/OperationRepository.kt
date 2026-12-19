@@ -211,8 +211,8 @@ class OperationRepository(
                 require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
                     "Only an active purchase can be cancelled."
                 }
-                require(operationDao.allocatedAmount(operationId) == 0L) {
-                    "This purchase has active payments. Cancel or correct those payments before cancelling the purchase."
+                require(operationDao.countActiveAllocationsForPurchase(workspaceId, operationId) == 0) {
+                    "This purchase has active linked payments or allocations. Cancel or correct them before cancelling the purchase."
                 }
                 val lines = operationDao.getPurchaseLines(workspaceId, operationId)
                 require(lines.isNotEmpty()) { "Purchase lines are missing; cancellation is blocked." }
