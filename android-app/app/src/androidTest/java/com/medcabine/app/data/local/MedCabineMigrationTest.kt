@@ -119,7 +119,7 @@ class MedCabineMigrationTest {
         val name = newDatabaseName()
         val current = openCurrentDatabase(name)
         try {
-            assertEquals(11, current.readInt("PRAGMA user_version"))
+            assertEquals(MedCabineDatabase.SCHEMA_VERSION, current.readInt("PRAGMA user_version"))
         } finally {
             current.close()
         }
