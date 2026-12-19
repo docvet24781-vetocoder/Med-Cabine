@@ -393,6 +393,64 @@ class OperationRepository(
         }
     }
 
+    /**
+     * Voids linked financial operations atomically while preserving their relations for audit.
+     * A transfer is always voided at both ends; a payment is voided without deleting its allocation.
+     */
+    suspend fun voidLinkedOperation(workspaceId: String, operationId: String): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Operation is required." }
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+                val original = operationDao.getById(workspaceId, operationId)
+                    ?: throw IllegalArgumentException("Operation was not found in this workspace.")
+                require(!original.isVoided) { "Operation is already voided." }
+                when (original.operationType) {
+                    OperationType.EXPENSE.name, OperationType.INCOME.name -> {
+                        operationDao.setVoided(workspaceId, operationId, true)
+                    }
+                    OperationType.PAYMENT.name -> {
+                        val allocation = operationDao.getPaymentAllocationForOperation(workspaceId, operationId)
+                            ?: throw IllegalStateException("Payment has no purchase allocation; cancellation is blocked.")
+                        require(allocation.amountMinor == original.amountMinor) {
+                            "Payment allocation does not match the payment amount; cancellation is blocked."
+                        }
+                        operationDao.setVoided(workspaceId, operationId, true)
+                    }
+                    OperationType.TRANSFER.name -> {
+                        val transfer = operationDao.getTransferForOperation(workspaceId, operationId)
+                            ?: throw IllegalStateException("Transfer relation is missing; cancellation is blocked.")
+                        require(
+                            (transfer.sourceWorkspaceId == workspaceId && transfer.sourceOperationId == operationId) ||
+                                (transfer.destinationWorkspaceId == workspaceId && transfer.destinationOperationId == operationId)
+                        ) { "Transfer relation does not match this operation." }
+                        val otherWorkspaceId = if (transfer.sourceWorkspaceId == workspaceId) {
+                            transfer.destinationWorkspaceId
+                        } else {
+                            transfer.sourceWorkspaceId
+                        }
+                        val otherOperationId = if (transfer.sourceOperationId == operationId) {
+                            transfer.destinationOperationId
+                        } else {
+                            transfer.sourceOperationId
+                        }
+                        val counterpart = operationDao.getById(otherWorkspaceId, otherOperationId)
+                            ?: throw IllegalStateException("The other side of this transfer is missing; cancellation is blocked.")
+                        require(counterpart.operationType == OperationType.TRANSFER.name &&
+                            counterpart.amountMinor == original.amountMinor &&
+                            !counterpart.isVoided) {
+                            "Transfer entries are inconsistent; cancellation is blocked."
+                        }
+                        operationDao.setVoided(workspaceId, operationId, true)
+                        operationDao.setVoided(otherWorkspaceId, otherOperationId, true)
+                    }
+                    else -> throw IllegalArgumentException("This operation type must be cancelled through its own workflow.")
+                }
+                original.copy(isVoided = true)
+            }
+        }
+    }
+
     private suspend fun recordSimple(workspaceId: String, type: OperationType, amountMinor: Long, occurredAt: Long, note: String?): OperationEntity =
         operationGate.withOperation {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
