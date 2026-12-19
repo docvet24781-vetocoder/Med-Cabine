@@ -181,7 +181,11 @@ fun OperationHistoryScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.operation_reference, operation.id), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.date) + ": " + historyDate(operation.occurredAt))
+                    Text(stringResource(R.string.operation_recorded_on, historyDate(operation.createdAt)))
                     Text(stringResource(R.string.amount_currency, workspace.currencyCode) + ": " + MoneyAmount.formatMinorUnits(operation.amountMinor))
+                    Text(stringResource(if (operation.isVoided) R.string.operation_voided_status else R.string.operation_active_status),
+                        color = if (operation.isVoided) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold)
                     operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it)) }
                     operation.counterpartyWorkspaceName?.let { Text(stringResource(R.string.related_workspace_value, it)) }
                     operation.note?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.operation_note_value, it)) }
@@ -225,7 +229,17 @@ private fun OperationHistoryCard(operation: OperationHistoryRow, currency: Strin
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(typeLabel, fontWeight = FontWeight.SemiBold)
-                Text(MoneyAmount.formatMinorUnits(operation.amountMinor) + " " + currency, fontWeight = FontWeight.Bold)
+                val isOutflow = operation.operationType == "EXPENSE" || operation.operationType == "PAYMENT" ||
+                    (operation.operationType == "TRANSFER" && operation.transferDirection == "OUTGOING")
+                val isInflow = operation.operationType == "INCOME" ||
+                    (operation.operationType == "TRANSFER" && operation.transferDirection == "INCOMING")
+                Text(
+                    (if (isOutflow) "−" else if (isInflow) "+" else "") +
+                        MoneyAmount.formatMinorUnits(operation.amountMinor) + " " + currency,
+                    color = if (isOutflow) MaterialTheme.colorScheme.error
+                        else if (isInflow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
             }
             Text(historyDate(operation.occurredAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it), style = MaterialTheme.typography.bodySmall) }
