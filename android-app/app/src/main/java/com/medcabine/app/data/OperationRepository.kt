@@ -239,6 +239,13 @@ class OperationRepository(
         return operationGate.observe(operationDao.observeOpenPurchaseBalances(workspaceId, limit, offset))
     }
 
+    fun observePurchaseBalances(workspaceId: String, limit: Int = 100, offset: Int = 0): Flow<List<com.medcabine.app.data.local.PurchaseBalanceRow>> {
+        require(workspaceId.isNotBlank())
+        require(limit in 1..200)
+        require(offset >= 0)
+        return operationGate.observe(operationDao.observePurchaseBalances(workspaceId, limit, offset))
+    }
+
     suspend fun recordPayment(
         workspaceId: String,
         purchaseOperationId: String,
