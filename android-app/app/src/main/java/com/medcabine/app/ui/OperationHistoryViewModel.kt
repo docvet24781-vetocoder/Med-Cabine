@@ -26,6 +26,16 @@ class OperationHistoryViewModel(private val repository: OperationRepository) : V
         }
     }
 
+    fun voidLinkedOperation(
+        workspaceId: String,
+        operationId: String,
+        onResult: (Result<com.medcabine.app.data.local.OperationEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.voidLinkedOperation(workspaceId, operationId) })
+        }
+    }
+
     fun voidSimpleOperation(
         workspaceId: String,
         operationId: String,
