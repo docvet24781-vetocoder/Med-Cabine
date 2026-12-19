@@ -141,7 +141,7 @@ class MedCabineMigrationTest {
 
         val migrated = openCurrentDatabase(name)
         try {
-            assertEquals(11, migrated.readInt("PRAGMA user_version"))
+            assertEquals(MedCabineDatabase.SCHEMA_VERSION, migrated.readInt("PRAGMA user_version"))
             assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'purchase_requests'"))
             assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sale_lines'"))
             assertTrue(migrated.hasRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sale_requests'"))
@@ -415,7 +415,7 @@ class MedCabineMigrationTest {
 
         val migrated = openCurrentDatabase(name)
         try {
-            assertEquals(11, migrated.readInt("PRAGMA user_version"))
+            assertEquals(MedCabineDatabase.SCHEMA_VERSION, migrated.readInt("PRAGMA user_version"))
             assertEquals(2_500L, migrated.stockMovementDao().getBalance("stock-workspace", "stock-product"))
             assertEquals(1, migrated.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceLineId = 'legacy-stock-line' AND idempotencyKey = 'purchase:legacy-stock-line'"))
             val values = migrated.readRows(
