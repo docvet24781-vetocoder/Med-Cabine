@@ -67,6 +67,11 @@ fun OperationHistoryScreen(
     var offset by rememberSaveable(workspace.id) { mutableStateOf(0) }
     var datePickerFor by remember { mutableStateOf<String?>(null) }
     var selectedOperation by remember { mutableStateOf<OperationHistoryRow?>(null) }
+    var editingOperation by remember { mutableStateOf<OperationHistoryRow?>(null) }
+    var pendingVoidOperation by remember { mutableStateOf<OperationHistoryRow?>(null) }
+    var editAmount by rememberSaveable { mutableStateOf("") }
+    var editNote by rememberSaveable { mutableStateOf("") }
+    var actionError by remember { mutableStateOf(false) }
 
     val invalidDateRange = fromDate != null && toDate != null && toDate!! < fromDate!!
     val filter = remember(selectedType, search, sort, fromDate, toDate, offset) {
@@ -192,7 +197,90 @@ fun OperationHistoryScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedOperation = null }) { Text(stringResource(R.string.close)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!operation.isVoided &&
+                        (operation.operationType == OperationType.EXPENSE.name ||
+                            operation.operationType == OperationType.INCOME.name)) {
+                        TextButton(onClick = {
+                            editAmount = MoneyAmount.formatMinorUnits(operation.amountMinor)
+                            editNote = operation.note.orEmpty()
+                            editingOperation = operation
+                            selectedOperation = null
+                        }) { Text(stringResource(R.string.operation_edit)) }
+                        TextButton(onClick = {
+                            pendingVoidOperation = operation
+                            selectedOperation = null
+                        }) { Text(stringResource(R.string.operation_void)) }
+                    }
+                    TextButton(onClick = { selectedOperation = null }) { Text(stringResource(R.string.close)) }
+                }
+            }
+        )
+    }
+
+    editingOperation?.let { operation ->
+        AlertDialog(
+            onDismissRequest = { editingOperation = null },
+            title = { Text(stringResource(R.string.operation_edit_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editAmount,
+                        onValueChange = { editAmount = it.take(24) },
+                        label = { Text(stringResource(R.string.operation_amount) + " (" + workspace.currencyCode + ")") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editNote,
+                        onValueChange = { editNote = it.take(2_000) },
+                        label = { Text(stringResource(R.string.note_optional)) },
+                        minLines = 2
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val amountMinor = runCatching { MoneyAmount.parseMinorUnits(editAmount) }.getOrNull()
+                    if (amountMinor != null && amountMinor > 0) {
+                        viewModel.updateSimpleOperation(
+                            workspace.id, operation.id, amountMinor, operation.occurredAt, editNote
+                        ) { result ->
+                            if (result.isSuccess) editingOperation = null else actionError = true
+                        }
+                    }
+                }) { Text(stringResource(R.string.operation_edit_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingOperation = null }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    pendingVoidOperation?.let { operation ->
+        AlertDialog(
+            onDismissRequest = { pendingVoidOperation = null },
+            title = { Text(stringResource(R.string.operation_void_confirm_title)) },
+            text = { Text(stringResource(R.string.operation_void_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.voidSimpleOperation(workspace.id, operation.id) { result ->
+                        if (result.isSuccess) pendingVoidOperation = null else actionError = true
+                    }
+                }) { Text(stringResource(R.string.operation_void)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingVoidOperation = null }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    if (actionError) {
+        AlertDialog(
+            onDismissRequest = { actionError = false },
+            title = { Text(stringResource(R.string.operation_details_title)) },
+            text = { Text(stringResource(R.string.operation_action_error)) },
+            confirmButton = {
+                TextButton(onClick = { actionError = false }) { Text(stringResource(R.string.close)) }
             }
         )
     }
