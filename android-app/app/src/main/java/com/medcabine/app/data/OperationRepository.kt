@@ -114,8 +114,12 @@ class OperationRepository(
                 require(existingRequest.payloadFingerprint == fingerprint) {
                     "This purchase request ID was already used with different purchase data."
                 }
-                return@withWriterTransaction operationDao.getById(workspaceId, existingRequest.operationId)
+                val existingOperation = operationDao.getById(workspaceId, existingRequest.operationId)
                     ?: error("The saved purchase request has no matching operation.")
+                require(!existingOperation.isVoided) {
+                    "This purchase request was already cancelled and cannot be replayed."
+                }
+                return@withWriterTransaction existingOperation
             }
 
             val timestamp = now()
@@ -189,6 +193,75 @@ class OperationRepository(
                 PurchaseRequestEntity(workspaceId, requestId, operationId, fingerprint)
             )
             operation
+            }
+        }
+    }
+
+    /**
+     * Cancels a purchase only when its financial and stock effects can be reversed safely.
+     * Original purchase, lines, price history and receipt movements remain for audit.
+     */
+    suspend fun voidPurchase(workspaceId: String, operationId: String): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Purchase is required." }
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+                val purchase = operationDao.getById(workspaceId, operationId)
+                    ?: throw IllegalArgumentException("Purchase was not found in this workspace.")
+                require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
+                    "Only an active purchase can be cancelled."
+                }
+                require(operationDao.allocatedAmount(operationId) == 0L) {
+                    "This purchase has active payments. Cancel or correct those payments before cancelling the purchase."
+                }
+                val lines = operationDao.getPurchaseLines(workspaceId, operationId)
+                require(lines.isNotEmpty()) { "Purchase lines are missing; cancellation is blocked." }
+                val stockDao = database.stockMovementDao()
+                val receipts = stockDao.getBySourceOperation(workspaceId, operationId)
+                require(receipts.size == lines.size) {
+                    "Purchase stock ledger does not match its lines; cancellation is blocked."
+                }
+                val receiptsByLine = receipts.associateBy { it.sourceLineId }
+                require(receipts.all { it.movementType == "PURCHASE" &&
+                    it.quantityDeltaMilli > 0 && it.reversalOfMovementId == null }) {
+                    "Purchase stock ledger contains an invalid receipt; cancellation is blocked."
+                }
+                val timestamp = now()
+                val reversals = lines.map { line ->
+                    val receipt = receiptsByLine[line.id]
+                        ?: throw IllegalStateException("A purchase stock receipt is missing; cancellation is blocked.")
+                    require(receipt.productId == line.productId &&
+                        receipt.quantityDeltaMilli == line.quantityMilli) {
+                        "Purchase receipt quantity does not match its line; cancellation is blocked."
+                    }
+                    require(stockDao.getByReversalOfMovement(workspaceId, receipt.id) == null) {
+                        "A purchase stock receipt has already been reversed."
+                    }
+                    val before = stockDao.getBalance(workspaceId, line.productId)
+                    require(before >= line.quantityMilli) {
+                        "Insufficient current stock to reverse this purchase. Adjust or restore stock first."
+                    }
+                    val after = Math.subtractExact(before, line.quantityMilli)
+                    StockMovementEntity(
+                        id = UUID.randomUUID().toString(),
+                        workspaceId = workspaceId,
+                        productId = line.productId,
+                        quantityDeltaMilli = -line.quantityMilli,
+                        quantityBeforeMilli = before,
+                        quantityAfterMilli = after,
+                        movementType = "PURCHASE_REVERSAL",
+                        sourceOperationId = operationId,
+                        sourceLineId = line.id,
+                        reversalOfMovementId = receipt.id,
+                        idempotencyKey = "purchase-cancel:$operationId:${receipt.id}",
+                        occurredAt = timestamp,
+                        createdAt = timestamp,
+                        note = "Purchase cancellation reversal"
+                    )
+                }
+                stockDao.insertAll(reversals)
+                operationDao.setVoided(workspaceId, operationId, true)
+                purchase.copy(isVoided = true)
             }
         }
     }
