@@ -278,4 +278,18 @@ interface OperationDao {
     @Query("UPDATE operations SET isVoided = :isVoided WHERE workspaceId = :workspaceId AND id = :operationId")
     suspend fun setVoided(workspaceId: String, operationId: String, isVoided: Boolean)
 
+    @Query("""
+        SELECT * FROM workspace_transfers
+        WHERE (sourceWorkspaceId = :workspaceId AND sourceOperationId = :operationId)
+           OR (destinationWorkspaceId = :workspaceId AND destinationOperationId = :operationId)
+        LIMIT 1
+    """)
+    suspend fun getTransferForOperation(workspaceId: String, operationId: String): TransferEntity?
+
+    @Query("""
+        SELECT * FROM payment_allocations
+        WHERE workspaceId = :workspaceId AND paymentOperationId = :operationId
+        LIMIT 1
+    """)
+    suspend fun getPaymentAllocationForOperation(workspaceId: String, operationId: String): PaymentAllocationEntity?
 }
