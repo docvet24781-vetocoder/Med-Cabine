@@ -55,7 +55,6 @@ interface OperationDao {
               WHEN wt.sourceWorkspaceId = op.workspaceId THEN wt.destinationWorkspaceId
               ELSE wt.sourceWorkspaceId END
         WHERE op.workspaceId = :workspaceId
-          AND op.isVoided = 0
           AND (:operationType IS NULL OR op.operationType = :operationType)
           AND (:fromInclusive IS NULL OR op.occurredAt >= :fromInclusive)
           AND (:toExclusive IS NULL OR op.occurredAt < :toExclusive)
