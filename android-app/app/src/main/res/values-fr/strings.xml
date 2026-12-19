@@ -287,4 +287,11 @@
     <string name="sale_edit_loaded">Vente chargée pour modification. L\'original reste intact jusqu\'à confirmation.</string>
     <string name="sale_edit_abandoned">Modification annulée. La vente d\'origine n\'a pas été modifiée.</string>
     <string name="sale_edit_load_error">Impossible de charger tous les produits de cette vente.</string>
+    <string name="restore_backup">Restaurer une sauvegarde</string>
+    <string name="restore_confirm_title">Remplacer les données actuelles ?</string>
+    <string name="restore_confirm_message">La sauvegarde sélectionnée remplacera les données de cette application. La base actuelle sera conservée pour permettre un retour arrière jusqu’à la validation de la base restaurée. Continuez uniquement si cette sauvegarde est bien celle que vous souhaitez restaurer.</string>
+    <string name="restore_in_progress">Restauration en cours. Gardez l’application ouverte…</string>
+    <string name="restore_success">Sauvegarde restaurée avec succès.</string>
+    <string name="restore_rolled_back">La restauration a échoué. Les données d’origine ont été restaurées et validées.</string>
+    <string name="restore_failure">La restauration a échoué ou n’a pas pu être vérifiée. La protection au démarrage reste active ; ne supprimez aucun fichier de l’application.</string>
 </resources>
