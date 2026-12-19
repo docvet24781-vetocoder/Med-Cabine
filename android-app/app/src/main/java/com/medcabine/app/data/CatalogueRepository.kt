@@ -56,6 +56,13 @@ class CatalogueRepository(
         ).flow
     }
 
+    suspend fun getProduct(workspaceId: String, productId: String): ProductEntity? =
+        operationGate.withOperation {
+            require(workspaceId.isNotBlank()) { "Workspace is required." }
+            require(productId.isNotBlank()) { "Product is required." }
+            productDao.getProduct(workspaceId, productId)
+        }
+
     suspend fun findByCode(workspaceId: String, rawCode: String): ProductCodeLookup? =
         operationGate.withOperation {
             require(workspaceId.isNotBlank()) { "Workspace is required." }
