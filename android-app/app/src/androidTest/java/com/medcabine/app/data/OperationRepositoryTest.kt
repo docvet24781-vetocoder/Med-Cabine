@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -251,6 +252,95 @@ class OperationRepositoryTest {
         assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, local.id))
         assertEquals(3_000L, database.stockMovementDao().getBalance("other-workspace", foreign.id))
         assertEquals(2, database.readInt("SELECT COUNT(*) FROM purchase_requests WHERE requestId = ?", bind = { it.bindText(1, requestId) }))
+    }
+
+    @Test
+    fun purchaseCancellationPostsExactStockReversalAndKeepsAuditRows() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("cancel-purchase-product", "Cancel product")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 2_500L, 400L)),
+            occurredAt = PURCHASE_DATE, requestId = "cancel-purchase-request"
+        )
+
+        val cancelled = repository.voidPurchase(WORKSPACE_ID, purchase.id)
+
+        assertTrue(cancelled.isVoided)
+        assertEquals(true, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE id = ? AND isVoided = 1",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+        assertEquals(0L, repository.observeTotal(
+            WORKSPACE_ID, OperationType.PURCHASE, 0L, Long.MAX_VALUE
+        ).first())
+        assertNotNull(runCatching { repository.voidPurchase(WORKSPACE_ID, purchase.id) }.exceptionOrNull())
+        val replayError = runCatching {
+            repository.recordPurchase(
+                WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 2_500L, 400L)),
+                occurredAt = PURCHASE_DATE, requestId = "cancel-purchase-request"
+            )
+        }.exceptionOrNull()
+        assertNotNull(replayError)
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+    }
+
+    @Test
+    fun purchaseCancellationIsBlockedWhenActivePaymentExists() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("paid-cancel-product", "Paid product")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 2_000L, 500L))
+        )
+        val payment = repository.recordPayment(WORKSPACE_ID, purchase.id, 500L)
+
+        val error = runCatching { repository.voidPurchase(WORKSPACE_ID, purchase.id) }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, payment.id)?.isVoided)
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+    }
+
+    @Test
+    fun purchaseCancellationRollsBackWhenStockHasAlreadyBeenConsumed() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("consumed-cancel-product", "Consumed product")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 2_000L, 300L))
+        )
+        database.stockMovementDao().insertAll(listOf(
+            StockMovementEntity(
+                id = "consumed-before-cancel", workspaceId = WORKSPACE_ID, productId = product.id,
+                quantityDeltaMilli = -1_500L, quantityBeforeMilli = 2_000L, quantityAfterMilli = 500L,
+                movementType = "SALE", sourceOperationId = null, sourceLineId = null,
+                reversalOfMovementId = null, idempotencyKey = "consumed-before-cancel",
+                occurredAt = PURCHASE_DATE + 1, createdAt = FIXED_RECORDED_AT, note = "Previously consumed"
+            )
+        ))
+
+        val error = runCatching { repository.voidPurchase(WORKSPACE_ID, purchase.id) }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(500L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
     }
 
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
