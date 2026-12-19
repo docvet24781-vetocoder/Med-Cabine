@@ -185,6 +185,53 @@ class SaleRepositoryTest {
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'", bind = { it.bindText(1, sale.id) }))
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE id = ? AND isVoided = 1", bind = { it.bindText(1, sale.id) }))
         assertEquals(1, repository.observeSales(WORKSPACE).first().size)
+
+        val replayedCancellation = repository.cancelSale(WORKSPACE, sale.id)
+        assertTrue(replayedCancellation.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'",
+            bind = { it.bindText(1, sale.id) }
+        ))
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
+    fun cancellationRejectsMismatchedStockLedgerWithoutVoidingSale() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("cancel-corrupt")
+        seedStock(product.id, 4_000L)
+        val sale = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_500L, 700L)))
+        database.stockMovementDao().insertAll(
+            listOf(
+                StockMovementEntity(
+                    id = "corrupt-sale-movement",
+                    workspaceId = WORKSPACE,
+                    productId = product.id,
+                    quantityDeltaMilli = -100L,
+                    quantityBeforeMilli = 2_500L,
+                    quantityAfterMilli = 2_400L,
+                    movementType = "SALE",
+                    sourceOperationId = sale.id,
+                    sourceLineId = "missing-sale-line",
+                    reversalOfMovementId = null,
+                    idempotencyKey = "corrupt-sale-movement-key",
+                    occurredAt = SALE_TIME,
+                    createdAt = FIXED_TIME,
+                    note = "Corrupt test movement"
+                )
+            )
+        )
+
+        val error = runCatching { repository.cancelSale(WORKSPACE, sale.id) }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'",
+            bind = { it.bindText(1, sale.id) }
+        ))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE id = ? AND isVoided = 1",
+            bind = { it.bindText(1, sale.id) }
+        ))
     }
 
 
