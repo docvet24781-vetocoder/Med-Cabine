@@ -7,7 +7,10 @@ import kotlinx.coroutines.launch
 import com.medcabine.app.data.OperationHistoryFilter
 import com.medcabine.app.data.OperationRepository
 
-class OperationHistoryViewModel(private val repository: OperationRepository) : ViewModel() {
+class OperationHistoryViewModel(
+    private val repository: OperationRepository,
+    private val saleRepository: com.medcabine.app.data.SaleRepository
+) : ViewModel() {
     fun observeHistory(workspaceId: String, filter: OperationHistoryFilter) =
         repository.observeHistory(workspaceId, filter)
 
@@ -53,6 +56,15 @@ class OperationHistoryViewModel(private val repository: OperationRepository) : V
         }
     }
 
+    fun voidSale(
+        workspaceId: String, operationId: String,
+        onResult: (Result<com.medcabine.app.data.local.OperationEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { saleRepository.cancelSale(workspaceId, operationId) })
+        }
+    }
+
     fun voidLinkedOperation(
         workspaceId: String,
         operationId: String,
@@ -74,10 +86,13 @@ class OperationHistoryViewModel(private val repository: OperationRepository) : V
     }
 }
 
-class OperationHistoryViewModelFactory(private val repository: OperationRepository) : ViewModelProvider.Factory {
+class OperationHistoryViewModelFactory(
+    private val repository: OperationRepository,
+    private val saleRepository: com.medcabine.app.data.SaleRepository
+) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(OperationHistoryViewModel::class.java))
-        return OperationHistoryViewModel(repository) as T
+        return OperationHistoryViewModel(repository, saleRepository) as T
     }
 }
