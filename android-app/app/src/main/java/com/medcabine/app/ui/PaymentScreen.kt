@@ -28,7 +28,15 @@ import java.util.Locale
 @Composable
 fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    val purchases by viewModel.observeOpenPurchases(workspace.id).collectAsStateWithLifecycle(initialValue = emptyList())
+    val purchases by viewModel.observePurchases(workspace.id).collectAsStateWithLifecycle(initialValue = emptyList())
+    var purchaseFilter by rememberSaveable(workspace.id) { mutableStateOf("all") }
+    val visiblePurchases = purchases.filter { purchase ->
+        when (purchaseFilter) {
+            "unpaid" -> purchase.outstandingAmountMinor > 0
+            "paid" -> purchase.outstandingAmountMinor == 0L
+            else -> true
+        }
+    }
     var selected by remember { mutableStateOf<PurchaseBalanceRow?>(null) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
@@ -42,13 +50,20 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text(stringResource(R.string.payment_balance_note), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (purchases.isEmpty()) item {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = purchaseFilter == "all", onClick = { purchaseFilter = "all" }, label = { Text(stringResource(R.string.payment_filter_all)) })
+                    FilterChip(selected = purchaseFilter == "unpaid", onClick = { purchaseFilter = "unpaid" }, label = { Text(stringResource(R.string.payment_filter_unpaid)) })
+                    FilterChip(selected = purchaseFilter == "paid", onClick = { purchaseFilter = "paid" }, label = { Text(stringResource(R.string.payment_filter_paid)) })
+                }
+            }
+            if (visiblePurchases.isEmpty()) item {
                 Card { Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Text(stringResource(R.string.no_unpaid_purchases), fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.all_purchases_paid))
                 } }
             }
-            items(purchases, key = { it.purchaseOperationId }) { p ->
+            items(visiblePurchases, key = { it.purchaseOperationId }) { p ->
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(p.supplierName?.takeIf(String::isNotBlank) ?: stringResource(R.string.purchase_without_supplier), fontWeight = FontWeight.SemiBold)
@@ -57,12 +72,19 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                         BalanceLine(stringResource(R.string.purchase_total_label), p.purchaseAmountMinor, workspace.currencyCode)
                         BalanceLine(stringResource(R.string.already_paid), p.paidAmountMinor, workspace.currencyCode)
                         BalanceLine(stringResource(R.string.remaining_to_pay), p.outstandingAmountMinor, workspace.currencyCode, true)
-                        Button(onClick = {
-                            selected = p
-                            amount = MoneyAmount.formatMinorUnits(p.outstandingAmountMinor)
-                            note = ""
-                            feedback = null
-                        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_payment)) }
+                        Text(
+                            stringResource(if (p.outstandingAmountMinor == 0L) R.string.purchase_paid_status else R.string.purchase_unpaid_status),
+                            color = if (p.outstandingAmountMinor == 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (p.outstandingAmountMinor > 0L) {
+                            Button(onClick = {
+                                selected = p
+                                amount = MoneyAmount.formatMinorUnits(p.outstandingAmountMinor)
+                                note = ""
+                                feedback = null
+                            }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_payment)) }
+                        }
                     }
                 }
             }
