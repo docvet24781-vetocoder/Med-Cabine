@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -193,6 +194,71 @@ class SaleScreenComposeTest {
             1,
             runBlocking { database.stockMovementDao().getBySourceOperation(workspace.id, recorded.id) }
                 .count { it.movementType == "SALE_REVERSAL" }
+        )
+    }
+
+
+    @Test
+    fun userCanEditSaleAndKeepOriginalAuditAndCorrectStock() {
+        val catalogueRepository = CatalogueRepository(
+            database = database,
+            productDao = database.productDao(),
+            productCodeDao = database.productCodeDao()
+        ) { FIXED_TIME }
+        val viewModel = SaleViewModel(catalogueRepository, saleRepository)
+
+        composeRule.setContent {
+            SaleScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.sale_product_search))
+            .performTextInput("Sale UI product")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Sale UI product").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("sale-product-result-${product.id}").performClick()
+        composeRule.onNodeWithTag("sale-unit-price-${product.id}").performTextInput("2.50")
+        composeRule.onNodeWithTag("sale-customer-name").performTextInput("Edit UI Customer")
+        composeRule.onNodeWithTag("sale-customer-name").performImeAction()
+        composeRule.onNodeWithTag("sale-confirm-button").performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking { saleRepository.observeSales(workspace.id).first().size == 1 }
+        }
+        val original = runBlocking { saleRepository.observeSales(workspace.id).first().single() }
+        assertEquals(4_000L, runBlocking { database.stockMovementDao().getBalance(workspace.id, product.id) })
+
+        composeRule.onNodeWithText("Edit UI Customer").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.edit)).performClick()
+        composeRule.onNodeWithTag("sale-quantity-${product.id}").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("sale-quantity-${product.id}").performTextInput("2")
+        composeRule.onNodeWithTag("sale-unit-price-${product.id}").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("sale-unit-price-${product.id}").performTextInput("3.00")
+        composeRule.onNodeWithTag("sale-confirm-button").performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                saleRepository.observeSales(workspace.id).first().size == 2 &&
+                    saleRepository.observeSales(workspace.id).first().any { it.id != original.id && !it.isVoided }
+            }
+        }
+        val history = runBlocking { saleRepository.observeSales(workspace.id).first() }
+        val replacement = history.single { it.id != original.id }
+        assertTrue(history.single { it.id == original.id }.isVoided)
+        assertTrue(!replacement.isVoided)
+        assertEquals(600L, replacement.amountMinor)
+        assertEquals(3_000L, runBlocking { database.stockMovementDao().getBalance(workspace.id, product.id) })
+        assertEquals(
+            1,
+            runBlocking { database.stockMovementDao().getBySourceOperation(workspace.id, original.id) }
+                .count { it.movementType == "SALE_REVERSAL" }
+        )
+        assertEquals(
+            1,
+            runBlocking { database.stockMovementDao().getBySourceOperation(workspace.id, replacement.id) }
+                .count { it.movementType == "SALE" }
         )
     }
 
