@@ -135,3 +135,12 @@
 - Workbook PR run [#50646854495](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/50646854495) and push run [#50646850547](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/50646850547) also completed successfully.
 - This closes the CI gate for cancellation replay after repository recreation. It does not replace real-device sale-screen acceptance, scanner hardware testing, or full purchase/sale UI parity verification. No APK download or installation was requested.
 - Next engineering focus: continue the highest-risk sale/stock audit and verify operation-history details and edit/cancel behavior at screen level; preserve durable drafts and request idempotency. Keep the consolidated manual phone-acceptance pass until implementation and review are complete.
+
+## Sale screen end-to-end UI test — validation pending (2026-12-20)
+
+- Added `SaleScreenComposeTest.userCanCreateInspectAndCancelSaleWithoutLosingStockAudit` in `android-app/app/src/androidTest/java/com/medcabine/app/ui/SaleScreenComposeTest.kt`.
+- The test drives the actual Compose sale screen with an in-memory Room database and real CatalogueRepository/SaleRepository. It searches and adds a product, enters unit price and customer, confirms a sale, checks the recorded amount and stock decrease, opens sale details, confirms cancellation, then checks the voided audit record, restored stock and exactly one SALE_REVERSAL movement.
+- Test commit: `f178c2ca10c84f16c407be18fecc383f239a793f`; minor-unit expected amount was corrected in follow-up commit `ac3a352c074853bde82bbd656a6114755e4ffaab` before accepting test results.
+- API 26/API 35 Android quality run [#50649663972](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/50649663972) is still running the JVM unit-test step at the time of this update. Do not claim the new UI test passed until instrumentation runs and its XML reports are inspected on both APIs.
+- The intermediate run for the earlier test commit was cancelled during SDK-license setup when the newer commit superseded it; its missing test reports are not evidence of a source/test assertion failure.
+- Previous checkpoint remains valid for the earlier commit: Android run #50646854464 had 221 instrumentation + 199 JVM tests per API, all green. The new Compose UI test is additional coverage and is not yet counted in that verified total.
