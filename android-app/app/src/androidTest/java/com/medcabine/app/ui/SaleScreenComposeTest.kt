@@ -159,6 +159,11 @@ class SaleScreenComposeTest {
 
         composeRule.onNodeWithText("UI Customer").performClick()
         composeRule.onNodeWithText(context.getString(R.string.sale_details_title)).assertIsDisplayed()
+        // The detail dialog subscribes to sale lines through a lifecycle-aware Flow.
+        // Wait for the database emission instead of asserting during the initial empty state.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Sale UI product").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Sale UI product").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.sale_cancel_action)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.sale_cancel_title)).assertIsDisplayed()
