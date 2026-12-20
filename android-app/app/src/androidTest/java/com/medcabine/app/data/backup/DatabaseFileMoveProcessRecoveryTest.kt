@@ -242,7 +242,7 @@ class DatabaseFileMoveProcessRecoveryTest {
         try {
             targetContext.startService(Intent(intent).setAction(action))
             val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
-            awaitCondition("rollback probe did not publish its PID at $boundary") { pidFile.isFile }
+            awaitCondition("rollback probe did not publish its PID at $boundary") { pidFile.isFile && pidFile.readText().trim().toIntOrNull() != null }
             val probePid = pidFile.readText().trim().toInt()
             assertTrue(probePid > 0)
             assertTrue(probePid != Process.myPid())
@@ -344,7 +344,7 @@ class DatabaseFileMoveProcessRecoveryTest {
                 Intent(intent).setAction(action)
             )
             val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
-            awaitCondition("restore transaction probe did not publish its PID at $boundary") { pidFile.isFile }
+            awaitCondition("restore transaction probe did not publish its PID at $boundary") { pidFile.isFile && pidFile.readText().trim().toIntOrNull() != null }
             val probePid = pidFile.readText().trim().toInt()
             assertTrue(probePid > 0)
             assertTrue(probePid != Process.myPid())
