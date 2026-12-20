@@ -8,6 +8,9 @@ import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -571,6 +574,44 @@ class SaleRepositoryTest {
         assertNotNull(mismatch)
         assertTrue(mismatch!!.message.orEmpty().contains("different sale data"))
         assertEquals(6_500L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
+    fun concurrentSalesCannotOversellTheSameStock() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("concurrent-sale-stock")
+        seedStock(product.id, 5_000L)
+        val lines = listOf(SaleLineDraft(product.id, 3_000L, 250L))
+        val start = CompletableDeferred<Unit>()
+
+        val attempts = listOf("concurrent-sale-a", "concurrent-sale-b").map { requestId ->
+            async(Dispatchers.Default) {
+                start.await()
+                runCatching {
+                    repository.recordSale(
+                        WORKSPACE, lines, SALE_TIME, "Concurrent client", null, requestId
+                    )
+                }
+            }
+        }
+        start.complete(Unit)
+        val results = attempts.map { it.await() }
+
+        assertEquals("Exactly one sale may consume the available stock", 1, results.count { it.isSuccess })
+        assertEquals("The losing sale must fail for insufficient stock", 1, results.count { it.isFailure })
+        assertTrue(
+            results.single { it.isFailure }.exceptionOrNull()?.message.orEmpty()
+                .contains("Insufficient stock")
+        )
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE' AND isVoided = 0",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ? AND movementType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
     }
 
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
