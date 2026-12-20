@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -209,7 +210,11 @@ fun SaleScreen(
             }
             if (showProductResults && products.isNotEmpty()) {
                 items(products, key = { "sale-product-" + it.id }) { product ->
-                    Card(onClick = { addProduct(product) }, shape = RoundedCornerShape(14.dp)) {
+                    Card(
+                        onClick = { addProduct(product) },
+                        modifier = Modifier.testTag("sale-product-result-${product.id}"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Text(product.name, fontWeight = FontWeight.SemiBold)
                             Text(
