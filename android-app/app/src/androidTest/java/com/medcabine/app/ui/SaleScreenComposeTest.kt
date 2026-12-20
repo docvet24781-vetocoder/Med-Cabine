@@ -237,10 +237,9 @@ class SaleScreenComposeTest {
         // Repository persistence can complete before the screen's sales Flow has recomposed.
         // Wait for the actual history row, scroll it into the LazyColumn viewport, then open it.
         composeRule.waitForIdle()
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag("sale-history-${original.id}")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        // LazyColumn does not compose off-screen history rows. Waiting for a row
+        // node before scrolling can therefore never succeed; scroll the lazy list
+        // directly and let its semantics action materialize the keyed item.
         composeRule.onNodeWithTag("sale-screen-list")
             .performScrollToNode(hasTestTag("sale-history-${original.id}"))
         composeRule.onNodeWithTag("sale-history-${original.id}").performClick()
