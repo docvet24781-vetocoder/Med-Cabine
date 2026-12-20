@@ -252,7 +252,7 @@ fun SaleScreen(
                                 OutlinedTextField(
                                     value = line.unitPrice,
                                     onValueChange = { lines[index] = line.copy(unitPrice = it.take(24)) },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).testTag("sale-unit-price-${line.product.id}"),
                                     label = { Text(stringResource(R.string.sale_unit_price)) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
@@ -299,7 +299,7 @@ fun SaleScreen(
                         )
                         Button(
                             onClick = { showConfirmSave = true },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag("sale-confirm-button"),
                             enabled = draftLoaded && formValid && !isSaving
                         ) { Text(if (isSaving) stringResource(R.string.saving) else stringResource(if (editingSaleId != null) R.string.sale_save_edit else R.string.sale_confirm)) }
                         if (editingSaleId != null) {
