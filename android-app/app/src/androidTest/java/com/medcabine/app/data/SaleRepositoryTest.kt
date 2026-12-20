@@ -614,6 +614,82 @@ class SaleRepositoryTest {
         ))
     }
 
+    @Test
+    fun concurrentSaleCancellationAndManualRemovalPreserveSerializedStockLedger() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("sale-cancel-adjust-race")
+        seedStock(product.id, 5_000L)
+        val sale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 3_000L, 250L)),
+            requestId = "sale-cancel-adjust-race-sale"
+        )
+        val inventoryRepository = InventoryRepository(
+            database = database,
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao()
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val cancellation = async(Dispatchers.Default) {
+            start.await()
+            runCatching { repository.cancelSale(WORKSPACE, sale.id) }
+        }
+        val manualRemoval = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                inventoryRepository.adjustStock(
+                    WORKSPACE,
+                    product.id,
+                    -3_000L,
+                    "Concurrent physical stock removal",
+                    "sale-cancel-adjust-race-adjustment"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val cancellationResult = cancellation.await()
+        val adjustmentResult = manualRemoval.await()
+
+        assertTrue("Sale cancellation must complete.", cancellationResult.isSuccess)
+        assertTrue(
+            "Manual removal may succeed only after the sale reversal restores enough stock.",
+            adjustmentResult.isSuccess || adjustmentResult.isFailure
+        )
+        assertEquals(true, database.operationDao().getById(WORKSPACE, sale.id)?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'",
+            bind = { it.bindText(1, sale.id) }
+        ))
+        assertEquals(
+            if (adjustmentResult.isSuccess) 1 else 0,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ? AND movementType = 'ADJUSTMENT_OUT'",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+            )
+        )
+        assertEquals(
+            if (adjustmentResult.isSuccess) 2_000L else 5_000L,
+            database.stockMovementDao().getBalance(WORKSPACE, product.id)
+        )
+        assertEquals(0, database.readInt(
+            """
+            SELECT COUNT(*) FROM stock_movements
+            WHERE workspaceId = ? AND productId = ?
+              AND quantityAfterMilli != quantityBeforeMilli + quantityDeltaMilli
+            """.trimIndent(),
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+        assertEquals(
+            if (adjustmentResult.isSuccess) 3 else 2,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+            )
+        )
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
         database.workspaceDao().insert(
             WorkspaceEntity(id, "Workspace " + id, "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
