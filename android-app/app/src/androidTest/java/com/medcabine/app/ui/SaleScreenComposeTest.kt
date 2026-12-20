@@ -135,9 +135,10 @@ class SaleScreenComposeTest {
 
         composeRule.onNodeWithTag("sale-confirm-button").performClick()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(context.getString(R.string.sale_confirm_title))
+            composeRule.onAllNodesWithTag("sale-confirm-dialog")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("sale-confirm-dialog").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.sale_confirm_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
 
