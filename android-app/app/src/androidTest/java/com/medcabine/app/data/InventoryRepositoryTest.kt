@@ -93,6 +93,53 @@ class InventoryRepositoryTest {
     }
 
     @Test
+    fun concurrentIdenticalAdjustmentRequestsCreateOnlyOneAuditedMovement() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("adjust-idempotency-race", "Adjustment race", WORKSPACE)
+        purchases.recordPurchase(
+            WORKSPACE,
+            listOf(PurchaseLineDraft(product.id, 1_000L, 0L))
+        )
+        val secondRepository = InventoryRepository(
+            database = database,
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao()
+        ) { FIXED_TIME }
+
+        val start = CompletableDeferred<Unit>()
+        val first = async(Dispatchers.Default) {
+            start.await()
+            repository.adjustStock(
+                WORKSPACE, product.id, -250L, "Count correction", "shared-adjustment-request"
+            )
+        }
+        val second = async(Dispatchers.Default) {
+            start.await()
+            secondRepository.adjustStock(
+                WORKSPACE, product.id, -250L, "Count correction", "shared-adjustment-request"
+            )
+        }
+        start.complete(Unit)
+
+        val firstMovement = first.await()
+        val secondMovement = second.await()
+
+        assertEquals(firstMovement.id, secondMovement.id)
+        assertEquals(750L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(
+            1,
+            database.readInt(
+                """
+                SELECT COUNT(*) FROM stock_movements
+                WHERE workspaceId = ? AND productId = ?
+                  AND idempotencyKey = 'stock-adjustment:shared-adjustment-request'
+                """.trimIndent(),
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+            )
+        )
+    }
+
+    @Test
     fun negativeBalanceOverflowForeignWorkspaceAndChangedReplayAreRejectedWithoutWrites() = runBlocking {
         seedWorkspace(WORKSPACE)
         seedWorkspace(OTHER_WORKSPACE)
