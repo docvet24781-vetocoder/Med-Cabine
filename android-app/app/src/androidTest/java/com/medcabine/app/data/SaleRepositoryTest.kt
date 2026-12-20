@@ -745,7 +745,7 @@ class SaleRepositoryTest {
             bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
         ))
         assertEquals(
-            if (editResult.isSuccess) 2 else 2,
+            if (editResult.isSuccess) 3 else 2,
             database.readInt(
                 "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
                 bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
