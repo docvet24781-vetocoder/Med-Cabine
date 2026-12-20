@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
@@ -121,7 +122,7 @@ class SaleScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("Sale UI product").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Sale UI product, piece", substring = true).performClick()
+        composeRule.onNodeWithTag("sale-product-result-${product.id}").performClick()
 
         composeRule.onNodeWithText(context.getString(R.string.sale_unit_price))
             .performTextInput("2.50")
