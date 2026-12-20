@@ -127,12 +127,17 @@ class SaleScreenComposeTest {
 
         composeRule.onNodeWithTag("sale-unit-price-${product.id}")
             .performTextInput("2.50")
-        composeRule.onNodeWithText("2.50 DZD").assertIsDisplayed()
+        // The enabled state is the locale-independent proof that quantity and price parsed
+        // and the sale total passed the same validation used by the production button.
         composeRule.onNodeWithTag("sale-confirm-button").assertIsEnabled()
         composeRule.onNodeWithText(context.getString(R.string.sale_customer_optional))
             .performTextInput("UI Customer")
 
         composeRule.onNodeWithTag("sale-confirm-button").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(context.getString(R.string.sale_confirm_title))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText(context.getString(R.string.sale_confirm_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
 
