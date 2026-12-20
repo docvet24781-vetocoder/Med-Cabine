@@ -352,6 +352,72 @@ class OperationRepositoryTest {
     }
 
     @Test
+    fun concurrentPurchaseCancellationAndManualRemovalCannotConsumeTheSameStockTwice() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("purchase-cancel-adjust-race", "Purchase cancel race")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 5_000L, 100L)),
+            requestId = "purchase-cancel-adjust-race-request"
+        )
+        val inventoryRepository = InventoryRepository(
+            database = database,
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao()
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val cancellation = async(Dispatchers.Default) {
+            start.await()
+            runCatching { repository.voidPurchase(WORKSPACE_ID, purchase.id) }
+        }
+        val manualRemoval = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                inventoryRepository.adjustStock(
+                    WORKSPACE_ID,
+                    product.id,
+                    -5_000L,
+                    "Concurrent physical stock removal",
+                    "purchase-cancel-adjust-race-adjustment"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val cancellationResult = cancellation.await()
+        val adjustmentResult = manualRemoval.await()
+
+        assertTrue(
+            "Exactly one competing stock-consuming operation must succeed.",
+            cancellationResult.isSuccess.xor(adjustmentResult.isSuccess)
+        )
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(
+            cancellationResult.isSuccess,
+            database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided
+        )
+        assertEquals(
+            if (cancellationResult.isSuccess) 1 else 0,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ? AND movementType = 'PURCHASE_REVERSAL'",
+                bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+            )
+        )
+        assertEquals(
+            if (adjustmentResult.isSuccess) 1 else 0,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ? AND movementType = 'ADJUSTMENT_OUT'",
+                bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+            )
+        )
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+    }
+
+    @Test
     fun purchaseCancellationIsBlockedWhenActivePaymentExists() = runBlocking {
         seedWorkspace()
         val product = seedProduct("paid-cancel-product", "Paid product")
