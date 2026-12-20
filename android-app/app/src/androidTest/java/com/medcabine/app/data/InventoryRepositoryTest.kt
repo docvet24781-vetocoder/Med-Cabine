@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -123,6 +126,81 @@ class InventoryRepositoryTest {
         assertNotNull(overflow)
         assertEquals(beforeCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
         assertEquals(Long.MAX_VALUE, database.stockMovementDao().getBalance(WORKSPACE, overflowProduct.id))
+    }
+
+    @Test
+    fun concurrentSaleAndManualStockRemovalCannotConsumeTheSameUnitsTwice() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("sale-adjust-race", "Shared stock", WORKSPACE)
+        purchases.recordPurchase(
+            WORKSPACE,
+            listOf(PurchaseLineDraft(product.id, 5_000L, 0L))
+        )
+        val sales = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao()
+        )
+
+        val start = CompletableDeferred<Unit>()
+        val saleAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                sales.recordSale(
+                    workspaceId = WORKSPACE,
+                    lines = listOf(SaleLineDraft(product.id, 3_000L, 100L)),
+                    requestId = "sale-adjust-race-request"
+                )
+            }
+        }
+        val adjustmentAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                repository.adjustStock(
+                    workspaceId = WORKSPACE,
+                    productId = product.id,
+                    quantityDeltaMilli = -3_000L,
+                    reason = "Concurrent stock removal",
+                    requestId = "sale-adjust-race-adjustment"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val saleResult = saleAttempt.await()
+        val adjustmentResult = adjustmentAttempt.await()
+
+        assertTrue(
+            "Exactly one competing stock-consuming operation must succeed.",
+            saleResult.isSuccess != adjustmentResult.isSuccess
+        )
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(
+            1,
+            database.readInt(
+                """
+                SELECT COUNT(*) FROM stock_movements
+                WHERE workspaceId = ? AND productId = ?
+                  AND movementType IN ('SALE', 'ADJUSTMENT_OUT')
+                """.trimIndent(),
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+            )
+        )
+        assertEquals(
+            if (saleResult.isSuccess) 1 else 0,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(
+            if (adjustmentResult.isSuccess) 1 else 0,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND movementType = 'ADJUSTMENT_OUT'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
     }
 
     private suspend fun seedWorkspace(id: String) {
