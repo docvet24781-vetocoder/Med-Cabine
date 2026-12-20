@@ -124,3 +124,14 @@
 - Approved launcher identity is now implemented as native Android adaptive icon resources: deep green background, cream V and paw mark, red ECG trace. Manifest now references both `android:icon` and `android:roundIcon`. This is a simplified vector adaptation of the user's approved concept to remain legible at launcher size; it is not the original generated raster preview.
 - Latest changes after run #50540855322 include history Details dialog, audit status/signed amounts, and launcher icon resources. They still require a fresh CI run at the latest branch head; do not claim these latest changes have passed CI until that run completes.
 - User's explicit release constraint remains: no APK download/request yet. Complete implementation and review first, then one consolidated manual phone-acceptance round. Protect the existing app installation and local data; verify package ID, signing certificate and versionCode before any update guidance.
+
+
+## Sale ledger concurrency and cancellation replay — verified checkpoint (2026-12-20)
+
+- Current branch head: `36f843620d3e29fd8e35c09a0d928aca0c019a5d`. PR #1 remains OPEN/DRAFT/unmerged, based on `main`; `main` was not modified.
+- Android Quality run [#50646854464](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/50646854464) completed successfully on API 26 and API 35. Downloaded and manually parsed both report ZIPs: each contains **221 Android instrumentation tests and 199 JVM tests**, with **0 failures, 0 errors and 0 skipped**.
+- Both API reports include `SaleRepositoryConcurrencyTest` **8/8** and the new `repeatedCancellationAfterRepositoryRecreationDoesNotPostAnotherReversal` case. `SaleRepositoryTest` remains **24/24** on both APIs.
+- The new case cancels a sale, recreates the repository with a fresh operation gate, repeats cancellation, and verifies the original sale remains voided, stock returns to its opening balance, exactly one SALE_REVERSAL exists, and every movement preserves before + delta = after.
+- Workbook PR run [#50646854495](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/50646854495) and push run [#50646850547](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/50646850547) also completed successfully.
+- This closes the CI gate for cancellation replay after repository recreation. It does not replace real-device sale-screen acceptance, scanner hardware testing, or full purchase/sale UI parity verification. No APK download or installation was requested.
+- Next engineering focus: continue the highest-risk sale/stock audit and verify operation-history details and edit/cancel behavior at screen level; preserve durable drafts and request idempotency. Keep the consolidated manual phone-acceptance pass until implementation and review are complete.
