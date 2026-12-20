@@ -340,7 +340,11 @@ fun SaleScreen(
                 item { Text(stringResource(R.string.sale_no_history), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
                 items(sales, key = { it.id }) { sale ->
-                    Card(onClick = { selectedSaleId = sale.id }, shape = RoundedCornerShape(14.dp)) {
+                    Card(
+                        onClick = { selectedSaleId = sale.id },
+                        modifier = Modifier.testTag("sale-history-${sale.id}"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(sale.customerName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.sale_customer_unspecified), fontWeight = FontWeight.SemiBold)
