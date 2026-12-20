@@ -356,6 +356,107 @@ class SaleRepositoryConcurrencyTest {
         ))
     }
 
+    @Test
+    fun concurrentSaleEditRequestsWithDifferentIdsFromSeparateRepositoriesOnlyOneCanReplaceOriginal() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct()
+        seedStock(product.id, 10_000L)
+        val original = firstRepository.recordSale(
+            workspaceId = WORKSPACE,
+            lines = listOf(SaleLineDraft(product.id, 2_000L, 250L)),
+            occurredAt = SALE_TIME,
+            requestId = "different-edit-ids-original"
+        )
+        val secondRepository = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao(),
+            operationGate = DatabaseOperationGate(1L)
+        ) { FIXED_TIME }
+        val start = CompletableDeferred<Unit>()
+
+        val firstEdit = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                firstRepository.updateSale(
+                    workspaceId = WORKSPACE,
+                    operationId = original.id,
+                    lines = listOf(SaleLineDraft(product.id, 3_000L, 300L)),
+                    occurredAt = SALE_TIME + 1_000L,
+                    customerName = "First concurrent edit",
+                    note = "Distinct request identifier",
+                    requestId = "different-edit-request-one"
+                )
+            }
+        }
+        val secondEdit = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                secondRepository.updateSale(
+                    workspaceId = WORKSPACE,
+                    operationId = original.id,
+                    lines = listOf(SaleLineDraft(product.id, 4_000L, 400L)),
+                    occurredAt = SALE_TIME + 2_000L,
+                    customerName = "Second concurrent edit",
+                    note = "Distinct request identifier",
+                    requestId = "different-edit-request-two"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val results = listOf(firstEdit.await(), secondEdit.await())
+        assertEquals("Only one edit may replace the same original sale.", 1, results.count { it.isSuccess })
+        assertEquals(1, results.count { it.isFailure })
+        val winningOperation = results.single { it.isSuccess }.getOrThrow()
+        val failureMessage = results.single { it.isFailure }.exceptionOrNull()?.message.orEmpty()
+        assertTrue(
+            "The losing edit must observe that the original sale is no longer active: $failureMessage",
+            failureMessage.contains("Only an active sale can be edited.")
+        )
+
+        val winningLines = database.operationDao().getSaleLines(WORKSPACE, winningOperation.id)
+        assertEquals(1, winningLines.size)
+        val winningQuantity = winningLines.single().quantityMilli
+        assertTrue(winningQuantity == 3_000L || winningQuantity == 4_000L)
+        assertEquals(true, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, winningOperation.id)?.isVoided)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE' AND isVoided = 0",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM sale_requests WHERE workspaceId = ? AND operationId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, winningOperation.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE'",
+            bind = { it.bindText(1, winningOperation.id) }
+        ))
+        assertEquals(10_000L - winningQuantity, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(4, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+        assertEquals(0, database.readInt(
+            """
+            SELECT COUNT(*) FROM stock_movements
+            WHERE workspaceId = ? AND productId = ?
+              AND quantityAfterMilli != quantityBeforeMilli + quantityDeltaMilli
+            """.trimIndent(),
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+    }
+
     private suspend fun seedWorkspace() {
         database.workspaceDao().insert(
             WorkspaceEntity(WORKSPACE, "Concurrency workspace", "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
