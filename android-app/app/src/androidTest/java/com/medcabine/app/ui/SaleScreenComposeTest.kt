@@ -2,6 +2,7 @@ package com.medcabine.app.ui
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -124,12 +125,14 @@ class SaleScreenComposeTest {
         }
         composeRule.onNodeWithTag("sale-product-result-${product.id}").performClick()
 
-        composeRule.onNodeWithText(context.getString(R.string.sale_unit_price))
+        composeRule.onNodeWithTag("sale-unit-price-${product.id}")
             .performTextInput("2.50")
+        composeRule.onNodeWithText("2.50 DZD").assertIsDisplayed()
+        composeRule.onNodeWithTag("sale-confirm-button").assertIsEnabled()
         composeRule.onNodeWithText(context.getString(R.string.sale_customer_optional))
             .performTextInput("UI Customer")
 
-        composeRule.onNodeWithText(context.getString(R.string.sale_confirm)).performClick()
+        composeRule.onNodeWithTag("sale-confirm-button").performClick()
         composeRule.onNodeWithText(context.getString(R.string.sale_confirm_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
 
