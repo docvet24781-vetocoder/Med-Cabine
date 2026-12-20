@@ -578,6 +578,78 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun concurrentIdenticalSaleRequestsFromSeparateRepositoriesCreateOnlyOneSale() = runBlocking {
+        seedWorkspace()
+        val firstProduct = seedProduct("concurrent-idempotent-sale-a")
+        val secondProduct = seedProduct("concurrent-idempotent-sale-b")
+        seedStock(firstProduct.id, 5_000L)
+        seedStock(secondProduct.id, 2_500L)
+        val secondRepository = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao(),
+            operationGate = DatabaseOperationGate(1L)
+        ) { FIXED_TIME }
+        val lines = listOf(
+            SaleLineDraft(firstProduct.id, 1_500L, 200L),
+            SaleLineDraft(secondProduct.id, 500L, 300L)
+        )
+        val requestId = "shared-concurrent-sale-request"
+        val start = CompletableDeferred<Unit>()
+
+        val firstAttempt = async(Dispatchers.Default) {
+            start.await()
+            repository.recordSale(
+                WORKSPACE, lines, SALE_TIME, "Concurrent Client", "Same request", requestId
+            )
+        }
+        val secondAttempt = async(Dispatchers.Default) {
+            start.await()
+            secondRepository.recordSale(
+                WORKSPACE, lines, SALE_TIME, "Concurrent Client", "Same request", requestId
+            )
+        }
+        start.complete(Unit)
+
+        val results = listOf(firstAttempt.await(), secondAttempt.await())
+        assertEquals(results[0].id, results[1].id)
+        assertEquals(OperationType.SALE.name, results[0].operationType)
+        assertEquals(false, results[0].isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM sale_requests WHERE workspaceId = ? AND requestId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, requestId) }
+        ))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM sale_lines WHERE workspaceId = ? AND operationId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, results[0].id) }
+        ))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, results[0].id) }
+        ))
+        assertEquals(3_500L, database.stockMovementDao().getBalance(WORKSPACE, firstProduct.id))
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, secondProduct.id))
+        assertEquals(2_000L, results[0].amountMinor)
+        assertEquals(0, database.readInt(
+            """
+            SELECT COUNT(*) FROM stock_movements
+            WHERE workspaceId = ? AND productId IN (?, ?)
+              AND quantityAfterMilli != quantityBeforeMilli + quantityDeltaMilli
+            """.trimIndent(),
+            bind = {
+                it.bindText(1, WORKSPACE)
+                it.bindText(2, firstProduct.id)
+                it.bindText(3, secondProduct.id)
+            }
+        ))
+    }
+
+    @Test
     fun concurrentSalesCannotOversellTheSameStock() = runBlocking {
         seedWorkspace()
         val product = seedProduct("concurrent-sale-stock")
