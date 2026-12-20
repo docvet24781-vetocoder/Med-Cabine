@@ -279,10 +279,9 @@ fun SaleScreen(
                     value = customerName,
                     onValueChange = { customerName = it.take(120) },
                     enabled = draftLoaded,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("sale-customer-name"),
                     label = { Text(stringResource(R.string.sale_customer_optional)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("sale-customer-name"),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { keyboardController?.hide() })
                 )
