@@ -305,6 +305,74 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun cancellingEarlierSaleAfterLaterSaleRestoresOnlyItsOwnQuantity() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("cancel-earlier-sale")
+        seedStock(product.id, 5_000L)
+
+        val earlierSale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 3_000L, 100L)),
+            SALE_TIME,
+            requestId = "earlier-sale"
+        )
+        val laterSale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 2_000L, 100L)),
+            SALE_TIME + 1_000L,
+            requestId = "later-sale"
+        )
+
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        repository.cancelSale(WORKSPACE, earlierSale.id)
+
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(false, database.operationDao().getById(WORKSPACE, laterSale.id)?.isVoided)
+        val reversal = database.stockMovementDao().getBySourceOperation(WORKSPACE, earlierSale.id)
+            .single { it.movementType == "SALE_REVERSAL" }
+        assertEquals(3_000L, reversal.quantityDeltaMilli)
+        assertEquals(0L, reversal.quantityBeforeMilli)
+        assertEquals(3_000L, reversal.quantityAfterMilli)
+        assertEquals(earlierSale.id, database.stockMovementDao()
+            .getByReversalOfMovement(WORKSPACE,
+                database.stockMovementDao().getBySourceOperation(WORKSPACE, earlierSale.id)
+                    .single { it.movementType == "SALE" }.id
+            )?.sourceOperationId)
+    }
+
+    @Test
+    fun editingSaleCanReplaceProductWithoutLeakingOrDuplicatingStock() = runBlocking {
+        seedWorkspace()
+        val originalProduct = seedProduct("edit-old-product")
+        val replacementProduct = seedProduct("edit-new-product")
+        seedStock(originalProduct.id, 4_000L)
+        seedStock(replacementProduct.id, 2_500L)
+        val original = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(originalProduct.id, 1_500L, 500L)),
+            SALE_TIME,
+            requestId = "edit-product-original"
+        )
+
+        val replacement = repository.updateSale(
+            workspaceId = WORKSPACE,
+            operationId = original.id,
+            lines = listOf(SaleLineDraft(replacementProduct.id, 2_000L, 700L)),
+            occurredAt = SALE_TIME + 2_000L,
+            requestId = "edit-product-replacement"
+        )
+
+        assertTrue(replacement.id != original.id)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, originalProduct.id))
+        assertEquals(500L, database.stockMovementDao().getBalance(WORKSPACE, replacementProduct.id))
+        assertEquals(true, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(1, database.stockMovementDao().getBySourceOperation(WORKSPACE, original.id)
+            .count { it.movementType == "SALE_EDIT_REVERSAL" })
+        assertEquals(1, database.stockMovementDao().getBySourceOperation(WORKSPACE, replacement.id)
+            .count { it.movementType == "SALE" })
+    }
+
+    @Test
     fun saleEditRejectsMismatchedOriginalStockLedgerWithoutWritingChanges() = runBlocking {
         seedWorkspace()
         val product = seedProduct("edit-sale-corrupt-ledger")
