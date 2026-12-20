@@ -238,12 +238,13 @@ class SaleScreenComposeTest {
         }
         composeRule.onNodeWithTag("sale-screen-list")
             .performScrollToNode(hasText("Edit UI Customer"))
-        composeRule.onNodeWithText("Edit UI Customer", useUnmergedTree = true).performClick()
+        // Click the merged clickable Card semantics, not its non-clickable Text child.
+        composeRule.onNodeWithText("Edit UI Customer").performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(context.getString(R.string.edit), useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(context.getString(R.string.edit), useUnmergedTree = true).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.edit)).performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("sale-quantity-${product.id}")
                 .fetchSemanticsNodes().isNotEmpty()
