@@ -10,6 +10,9 @@ import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -194,6 +197,58 @@ class OperationRepositoryTest {
         )
     }
 
+
+    @Test
+    fun concurrentIdenticalPurchaseRequestsCreateOnlyOnePurchaseAndStockReceipt() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("concurrent-purchase-product", "Concurrent purchase")
+        val secondRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao()
+        ) { FIXED_RECORDED_AT }
+        val lines = listOf(PurchaseLineDraft(product.id, 2_500L, 1_200L))
+        val requestId = "concurrent-purchase-shared-request"
+        val start = CompletableDeferred<Unit>()
+
+        val first = async(Dispatchers.Default) {
+            start.await()
+            repository.recordPurchase(
+                WORKSPACE_ID, lines, PURCHASE_DATE, "Invoice concurrent", "Supplier",
+                requestId
+            )
+        }
+        val second = async(Dispatchers.Default) {
+            start.await()
+            secondRepository.recordPurchase(
+                WORKSPACE_ID, lines, PURCHASE_DATE, "Invoice concurrent", "Supplier",
+                requestId
+            )
+        }
+        start.complete(Unit)
+
+        val firstPurchase = first.await()
+        val secondPurchase = second.await()
+
+        assertEquals(firstPurchase.id, secondPurchase.id)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE'",
+            bind = { it.bindText(1, WORKSPACE_ID) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM purchase_requests WHERE workspaceId = ? AND requestId = ?",
+            bind = { it.bindText(1, requestId); it.bindText(2, requestId) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+        ))
+        assertEquals(2_500L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE purchaseOperationId = ?",
+            bind = { it.bindText(1, firstPurchase.id) }
+        ))
+    }
 
     @Test
     fun replayingSamePurchaseRequestReturnsOriginalOperationAndPostsStockOnlyOnce() = runBlocking {
