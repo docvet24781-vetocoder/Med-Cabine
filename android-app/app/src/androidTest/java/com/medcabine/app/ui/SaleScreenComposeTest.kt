@@ -121,7 +121,7 @@ class SaleScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("Sale UI product").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Sale UI product").performClick()
+        composeRule.onNodeWithText("Sale UI product, piece", substring = true).performClick()
 
         composeRule.onNodeWithText(context.getString(R.string.sale_unit_price))
             .performTextInput("2.50")
