@@ -754,6 +754,115 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun concurrentSaleEditAndManualStockRemovalCannotConsumeTheSameUnitsTwice() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("sale-edit-adjustment-race")
+        seedStock(product.id, 10_000L)
+        val original = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 2_000L, 250L)),
+            requestId = "sale-edit-adjustment-original"
+        )
+        val inventory = InventoryRepository(
+            database = database,
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao(),
+            operationGate = DatabaseOperationGate(1L)
+        ) { FIXED_TIME }
+        val start = CompletableDeferred<Unit>()
+
+        val editAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                repository.updateSale(
+                    WORKSPACE,
+                    original.id,
+                    listOf(SaleLineDraft(product.id, 3_000L, 300L)),
+                    SALE_TIME,
+                    "Concurrent edit client",
+                    "Edit racing stock removal",
+                    "sale-edit-adjustment-edit"
+                )
+            }
+        }
+        val adjustmentAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                inventory.adjustStock(
+                    WORKSPACE,
+                    product.id,
+                    -8_000L,
+                    "Concurrent physical stock removal",
+                    "sale-edit-adjustment-removal"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val editResult = editAttempt.await()
+        val adjustmentResult = adjustmentAttempt.await()
+        assertTrue(
+            "Exactly one operation may consume the same available stock.",
+            editResult.isSuccess != adjustmentResult.isSuccess
+        )
+
+        if (editResult.isSuccess) {
+            val replacement = editResult.getOrThrow()
+            assertTrue(replacement.id != original.id)
+            assertTrue("The manual removal must fail after the edit consumes stock.",
+                adjustmentResult.isFailure)
+            assertEquals(7_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(true, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+            assertEquals(1, database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE' AND isVoided = 0",
+                bind = { it.bindText(1, WORKSPACE) }
+            ))
+            assertEquals(1, database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+                bind = { it.bindText(1, original.id) }
+            ))
+            assertEquals(0, database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE movementType = 'ADJUSTMENT_OUT'",
+            ))
+        } else {
+            assertTrue(
+                "Sale edit may fail only when the manual removal commits first.",
+                editResult.exceptionOrNull()?.message.orEmpty().contains("Insufficient stock")
+            )
+            assertTrue(adjustmentResult.isSuccess)
+            assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+            assertEquals(1, database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE' AND isVoided = 0",
+                bind = { it.bindText(1, WORKSPACE) }
+            ))
+            assertEquals(0, database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+                bind = { it.bindText(1, original.id) }
+            ))
+            assertEquals(1, database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE movementType = 'ADJUSTMENT_OUT'",
+            ))
+        }
+
+        assertEquals(0, database.readInt(
+            """
+            SELECT COUNT(*) FROM stock_movements
+            WHERE workspaceId = ? AND productId = ?
+              AND quantityAfterMilli != quantityBeforeMilli + quantityDeltaMilli
+            """.trimIndent(),
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+        assertEquals(
+            if (editResult.isSuccess) 4 else 3,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+            )
+        )
+    }
+
+    @Test
     fun concurrentSalesCannotOversellTheSameStock() = runBlocking {
         seedWorkspace()
         val product = seedProduct("concurrent-sale-stock")
