@@ -161,10 +161,23 @@ class SaleScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.sale_details_title)).assertIsDisplayed()
         // The detail dialog subscribes to sale lines through a lifecycle-aware Flow.
         // Wait for the database emission instead of asserting during the initial empty state.
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("Sale UI product").fetchSemanticsNodes().isNotEmpty()
+        val recordedLines = runBlocking {
+            saleRepository.observeSaleLines(workspace.id, recorded.id).first()
         }
-        composeRule.onNodeWithText("Sale UI product").assertIsDisplayed()
+        assertEquals(1, recordedLines.size)
+        assertEquals("Sale UI product", recordedLines.single().productName)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(
+                "Sale UI product",
+                substring = true,
+                useUnmergedTree = true
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(
+            "Sale UI product",
+            substring = true,
+            useUnmergedTree = true
+        ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.sale_cancel_action)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.sale_cancel_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
