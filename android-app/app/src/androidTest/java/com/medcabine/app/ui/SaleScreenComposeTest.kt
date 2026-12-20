@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -134,7 +136,8 @@ class SaleScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.sale_customer_optional))
             .performTextInput("UI Customer")
 
-        composeRule.onNodeWithTag("sale-confirm-button").performClick()
+        composeRule.onNodeWithTag("sale-customer-name").performImeAction()
+        composeRule.onNodeWithTag("sale-confirm-button").performScrollTo().performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("sale-confirm-dialog-title", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
