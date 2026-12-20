@@ -1,0 +1,191 @@
+package com.medcabine.app.data
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.DatabaseOperationGate
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.StockMovementEntity
+import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SaleRepositoryConcurrencyTest {
+    private val database = Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext(),
+        MedCabineDatabase::class.java
+    ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
+
+    private val firstRepository = SaleRepository(
+        database = database,
+        operationDao = database.operationDao(),
+        productDao = database.productDao(),
+        stockMovementDao = database.stockMovementDao(),
+        operationGate = DatabaseOperationGate(1L)
+    ) { FIXED_TIME }
+
+    @After
+    fun closeDatabase() = database.close()
+
+    @Test
+    fun concurrentSaleEditAndNewSaleCannotOversubscribeReplacementStock() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct()
+        seedStock(product.id, 10_000L)
+
+        val original = firstRepository.recordSale(
+            workspaceId = WORKSPACE,
+            lines = listOf(SaleLineDraft(product.id, 2_000L, 250L)),
+            occurredAt = SALE_TIME,
+            requestId = "edit-new-sale-original"
+        )
+        val secondRepository = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao(),
+            operationGate = DatabaseOperationGate(1L)
+        ) { FIXED_TIME }
+        val start = CompletableDeferred<Unit>()
+
+        val editAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                firstRepository.updateSale(
+                    workspaceId = WORKSPACE,
+                    operationId = original.id,
+                    lines = listOf(SaleLineDraft(product.id, 3_000L, 300L)),
+                    occurredAt = SALE_TIME + 1_000L,
+                    customerName = "Edited sale",
+                    note = "Concurrent new sale",
+                    requestId = "edit-new-sale-edit"
+                )
+            }
+        }
+        val newSaleAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                secondRepository.recordSale(
+                    workspaceId = WORKSPACE,
+                    lines = listOf(SaleLineDraft(product.id, 7_500L, 200L)),
+                    occurredAt = SALE_TIME + 2_000L,
+                    customerName = "Competing customer",
+                    note = "Competing sale",
+                    requestId = "edit-new-sale-competing"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val editResult = editAttempt.await()
+        val newSaleResult = newSaleAttempt.await()
+
+        assertTrue(
+            "Only one request can reserve the stock required by the replacement sale.",
+            editResult.isSuccess != newSaleResult.isSuccess
+        )
+
+        if (editResult.isSuccess) {
+            val replacement = editResult.getOrThrow()
+            assertTrue(replacement.id != original.id)
+            assertTrue("The competing sale must fail after the edit reserves stock.", newSaleResult.isFailure)
+            assertEquals(7_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(true, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+            assertEquals(1, database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE' AND isVoided = 0",
+                bind = { it.bindText(1, WORKSPACE) }
+            ))
+            assertEquals(1, database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+                bind = { it.bindText(1, original.id) }
+            ))
+            assertTrue(
+                newSaleResult.exceptionOrNull()?.message.orEmpty().contains("Insufficient stock")
+            )
+        } else {
+            assertTrue(
+                "The edit may fail only when the competing sale consumes stock first.",
+                editResult.exceptionOrNull()?.message.orEmpty().contains("Insufficient stock")
+            )
+            val competingSale = newSaleResult.getOrThrow()
+            assertNotNull(database.operationDao().getById(WORKSPACE, competingSale.id))
+            assertEquals(500L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+            assertEquals(2, database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE' AND isVoided = 0",
+                bind = { it.bindText(1, WORKSPACE) }
+            ))
+            assertEquals(0, database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+                bind = { it.bindText(1, original.id) }
+            ))
+        }
+
+        assertEquals(0, database.readInt(
+            """
+            SELECT COUNT(*) FROM stock_movements
+            WHERE workspaceId = ? AND productId = ?
+              AND quantityAfterMilli != quantityBeforeMilli + quantityDeltaMilli
+            """.trimIndent(),
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+        assertEquals(
+            if (editResult.isSuccess) 4 else 3,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+            )
+        )
+    }
+
+    private suspend fun seedWorkspace() {
+        database.workspaceDao().insert(
+            WorkspaceEntity(WORKSPACE, "Concurrency workspace", "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
+        )
+    }
+
+    private suspend fun seedProduct(): ProductEntity =
+        ProductEntity(PRODUCT, WORKSPACE, "Concurrency product", null, "piece", null, null, FIXED_TIME, FIXED_TIME)
+            .also { database.productDao().insertProduct(it) }
+
+    private suspend fun seedStock(productId: String, quantity: Long) {
+        database.stockMovementDao().insertAll(
+            listOf(
+                StockMovementEntity(
+                    id = "opening-$productId",
+                    workspaceId = WORKSPACE,
+                    productId = productId,
+                    quantityDeltaMilli = quantity,
+                    quantityBeforeMilli = 0L,
+                    quantityAfterMilli = quantity,
+                    movementType = "ADJUSTMENT_IN",
+                    sourceOperationId = null,
+                    sourceLineId = null,
+                    reversalOfMovementId = null,
+                    idempotencyKey = "opening-$productId",
+                    occurredAt = FIXED_TIME,
+                    createdAt = FIXED_TIME,
+                    note = "Opening stock"
+                )
+            )
+        )
+    }
+
+    private companion object {
+        const val WORKSPACE = "sale-concurrency-workspace"
+        const val PRODUCT = "sale-concurrency-product"
+        const val FIXED_TIME = 1_800_000_000_000L
+        const val SALE_TIME = 1_799_000_000_000L
+    }
+}
