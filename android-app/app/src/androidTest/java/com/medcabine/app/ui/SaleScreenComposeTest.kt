@@ -222,6 +222,10 @@ class SaleScreenComposeTest {
         composeRule.onNodeWithTag("sale-customer-name").performTextInput("Edit UI Customer")
         composeRule.onNodeWithTag("sale-customer-name").performImeAction()
         composeRule.onNodeWithTag("sale-confirm-button").performScrollTo().performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("sale-confirm-dialog-title", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
 
         composeRule.waitUntil(5_000) {
@@ -254,6 +258,10 @@ class SaleScreenComposeTest {
         composeRule.onNodeWithTag("sale-unit-price-${product.id}").performScrollTo().performTextClearance()
         composeRule.onNodeWithTag("sale-unit-price-${product.id}").performTextInput("3.00")
         composeRule.onNodeWithTag("sale-confirm-button").performScrollTo().performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("sale-confirm-dialog-title", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
 
         composeRule.waitUntil(5_000) {
