@@ -64,8 +64,8 @@ class SaleScreenComposeTest {
             name = "Sale UI product",
             internalCode = null,
             unit = "piece",
-            category = null,
-            description = null,
+            latestPurchasePriceMinor = null,
+            latestPurchaseAt = null,
             createdAt = FIXED_TIME,
             updatedAt = FIXED_TIME
         )
