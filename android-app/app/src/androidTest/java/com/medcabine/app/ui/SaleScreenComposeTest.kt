@@ -3,6 +3,7 @@ package com.medcabine.app.ui
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -133,7 +135,7 @@ class SaleScreenComposeTest {
         // The enabled state is the locale-independent proof that quantity and price parsed
         // and the sale total passed the same validation used by the production button.
         composeRule.onNodeWithTag("sale-confirm-button").assertIsEnabled()
-        composeRule.onNodeWithText(context.getString(R.string.sale_customer_optional))
+        composeRule.onNodeWithTag("sale-customer-name")
             .performTextInput("UI Customer")
 
         composeRule.onNodeWithTag("sale-customer-name").performImeAction()
@@ -149,7 +151,10 @@ class SaleScreenComposeTest {
             runBlocking { saleRepository.observeSales(workspace.id).first().isNotEmpty() }
         }
         val recorded = runBlocking { saleRepository.observeSales(workspace.id).first().single() }
+        assertEquals("UI Customer", recorded.customerName)
         assertEquals(250L, recorded.amountMinor)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sale-screen-list").performScrollToNode(hasText("UI Customer"))
         assertEquals(4_000L, runBlocking { database.stockMovementDao().getBalance(workspace.id, product.id) })
 
         composeRule.onNodeWithText("UI Customer").performClick()
