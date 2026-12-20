@@ -634,7 +634,7 @@ class SaleRepositoryTest {
         ))
         assertEquals(3_500L, database.stockMovementDao().getBalance(WORKSPACE, firstProduct.id))
         assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, secondProduct.id))
-        assertEquals(2_000L, results[0].amountMinor)
+        assertEquals(450L, results[0].amountMinor)
         assertEquals(0, database.readInt(
             """
             SELECT COUNT(*) FROM stock_movements
