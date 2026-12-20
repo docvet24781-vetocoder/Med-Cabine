@@ -75,7 +75,7 @@ fun SaleScreen(
     var customerName by rememberSaveable(workspace.id) { mutableStateOf("") }
     var note by rememberSaveable(workspace.id) { mutableStateOf("") }
     var showScanner by rememberSaveable { mutableStateOf(false) }
-    var showConfirmSave by remember { mutableStateOf(false) }
+    var showConfirmSave by rememberSaveable { mutableStateOf(false) }
     var showCancelConfirm by remember { mutableStateOf(false) }
     var showDeleteLineConfirm by remember { mutableStateOf(false) }
     var pendingDeleteProductId by remember { mutableStateOf<String?>(null) }
@@ -381,7 +381,7 @@ fun SaleScreen(
         AlertDialog(
             modifier = Modifier.testTag("sale-confirm-dialog"),
             onDismissRequest = { showConfirmSave = false },
-            title = { Text(stringResource(if (editingSaleId != null) R.string.sale_edit_confirm_title else R.string.sale_confirm_title)) },
+            title = { Text(\n                stringResource(if (editingSaleId != null) R.string.sale_edit_confirm_title else R.string.sale_confirm_title),\n                modifier = Modifier.testTag("sale-confirm-dialog-title")\n            ) },
             text = { Text(stringResource(if (editingSaleId != null) R.string.sale_edit_confirm_message else R.string.sale_confirm_message, MoneyAmount.formatMinorUnits(totalMinor ?: 0L), workspace.currencyCode)) },
             confirmButton = {
                 Button(onClick = {
