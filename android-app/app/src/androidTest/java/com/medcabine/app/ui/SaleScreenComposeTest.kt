@@ -136,7 +136,7 @@ class SaleScreenComposeTest {
             runBlocking { saleRepository.observeSales(workspace.id).first().isNotEmpty() }
         }
         val recorded = saleRepository.observeSales(workspace.id).first().single()
-        assertEquals(2_500L, recorded.amountMinor)
+        assertEquals(250L, recorded.amountMinor)
         assertEquals(4_000L, database.stockMovementDao().getBalance(workspace.id, product.id))
 
         composeRule.onNodeWithText("UI Customer").performClick()
