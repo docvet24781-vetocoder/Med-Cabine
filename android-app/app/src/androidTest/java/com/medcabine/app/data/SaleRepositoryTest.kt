@@ -704,6 +704,91 @@ class SaleRepositoryTest {
         )
     }
 
+    @Test
+    fun concurrentSaleCancellationAndNewSaleNeverDoubleConsumeStock() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("sale-cancel-new-sale-race")
+        seedStock(product.id, 5_000L)
+        val originalSale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 3_000L, 250L)),
+            requestId = "sale-cancel-new-sale-original"
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val cancellation = async(Dispatchers.Default) {
+            start.await()
+            runCatching { repository.cancelSale(WORKSPACE, originalSale.id) }
+        }
+        val newSale = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                repository.recordSale(
+                    WORKSPACE,
+                    listOf(SaleLineDraft(product.id, 4_000L, 300L)),
+                    requestId = "sale-cancel-new-sale-competing"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val cancellationResult = cancellation.await()
+        val newSaleResult = newSale.await()
+
+        assertTrue("The original sale cancellation must complete.", cancellationResult.isSuccess)
+        val originalMovements = database.stockMovementDao()
+            .getBySourceOperation(WORKSPACE, originalSale.id)
+        val originalIssue = originalMovements.single { it.movementType == "SALE" }
+        val originalReversal = originalMovements.single { it.movementType == "SALE_REVERSAL" }
+        assertEquals(-3_000L, originalIssue.quantityDeltaMilli)
+        assertEquals(2_000L, originalIssue.quantityAfterMilli)
+        assertEquals(2_000L, originalReversal.quantityBeforeMilli)
+        assertEquals(5_000L, originalReversal.quantityAfterMilli)
+        assertEquals(originalIssue.id, originalReversal.reversalOfMovementId)
+        assertEquals(true, database.operationDao().getById(WORKSPACE, originalSale.id)?.isVoided)
+
+        if (newSaleResult.isSuccess) {
+            val replacement = newSaleResult.getOrThrow()
+            val replacementMovement = database.stockMovementDao()
+                .getBySourceOperation(WORKSPACE, replacement.id)
+                .single()
+            assertEquals("SALE", replacementMovement.movementType)
+            assertEquals(-4_000L, replacementMovement.quantityDeltaMilli)
+            assertEquals(5_000L, replacementMovement.quantityBeforeMilli)
+            assertEquals(1_000L, replacementMovement.quantityAfterMilli)
+            assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(1, database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE' AND isVoided = 0",
+                bind = { it.bindText(1, WORKSPACE) }
+            ))
+        } else {
+            assertTrue(
+                "The competing sale may fail only while the original stock is still consumed.",
+                newSaleResult.exceptionOrNull()?.message.orEmpty().contains("Insufficient stock")
+            )
+            assertEquals(5_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(0, database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE' AND isVoided = 0",
+                bind = { it.bindText(1, WORKSPACE) }
+            ))
+        }
+        assertEquals(0, database.readInt(
+            """
+            SELECT COUNT(*) FROM stock_movements
+            WHERE workspaceId = ? AND productId = ?
+              AND quantityAfterMilli != quantityBeforeMilli + quantityDeltaMilli
+            """.trimIndent(),
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+        assertEquals(
+            if (newSaleResult.isSuccess) 4 else 3,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+            )
+        )
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
         database.workspaceDao().insert(
             WorkspaceEntity(id, "Workspace " + id, "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
