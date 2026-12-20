@@ -381,7 +381,10 @@ fun SaleScreen(
         AlertDialog(
             modifier = Modifier.testTag("sale-confirm-dialog"),
             onDismissRequest = { showConfirmSave = false },
-            title = { Text(\n                stringResource(if (editingSaleId != null) R.string.sale_edit_confirm_title else R.string.sale_confirm_title),\n                modifier = Modifier.testTag("sale-confirm-dialog-title")\n            ) },
+            title = { Text(
+                stringResource(if (editingSaleId != null) R.string.sale_edit_confirm_title else R.string.sale_confirm_title),
+                modifier = Modifier.testTag("sale-confirm-dialog-title")
+            ) },
             text = { Text(stringResource(if (editingSaleId != null) R.string.sale_edit_confirm_message else R.string.sale_confirm_message, MoneyAmount.formatMinorUnits(totalMinor ?: 0L), workspace.currencyCode)) },
             confirmButton = {
                 Button(onClick = {
