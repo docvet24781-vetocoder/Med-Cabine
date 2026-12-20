@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -233,13 +234,12 @@ class SaleScreenComposeTest {
         // Wait for the actual history row, scroll it into the LazyColumn viewport, then open it.
         composeRule.waitForIdle()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("Edit UI Customer", useUnmergedTree = true)
+            composeRule.onAllNodesWithTag("sale-history-${original.id}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("sale-screen-list")
-            .performScrollToNode(hasText("Edit UI Customer"))
-        // Click the merged clickable Card semantics, not its non-clickable Text child.
-        composeRule.onNodeWithText("Edit UI Customer").performClick()
+            .performScrollToNode(hasTestTag("sale-history-${original.id}"))
+        composeRule.onNodeWithTag("sale-history-${original.id}").performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(context.getString(R.string.edit), useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
