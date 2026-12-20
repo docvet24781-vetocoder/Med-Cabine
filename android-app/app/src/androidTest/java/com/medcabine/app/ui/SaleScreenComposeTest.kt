@@ -1,0 +1,166 @@
+package com.medcabine.app.ui
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.R
+import com.medcabine.app.data.CatalogueRepository
+import com.medcabine.app.data.SaleRepository
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.StockMovementEntity
+import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SaleScreenComposeTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var database: MedCabineDatabase
+    private lateinit var workspace: WorkspaceEntity
+    private lateinit var product: ProductEntity
+    private lateinit var saleRepository: SaleRepository
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() = runBlocking {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            MedCabineDatabase::class.java
+        ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
+
+        workspace = WorkspaceEntity(
+            id = "sale-ui-workspace",
+            name = "Sale UI workspace",
+            iconKey = "wallet",
+            colorKey = "green",
+            currencyCode = "DZD",
+            createdAt = FIXED_TIME,
+            updatedAt = FIXED_TIME
+        )
+        database.workspaceDao().insert(workspace)
+
+        product = ProductEntity(
+            id = "sale-ui-product",
+            workspaceId = workspace.id,
+            name = "Sale UI product",
+            internalCode = null,
+            unit = "piece",
+            category = null,
+            description = null,
+            createdAt = FIXED_TIME,
+            updatedAt = FIXED_TIME
+        )
+        database.productDao().insertProduct(product)
+        database.stockMovementDao().insertAll(
+            listOf(
+                StockMovementEntity(
+                    id = "sale-ui-opening-stock",
+                    workspaceId = workspace.id,
+                    productId = product.id,
+                    quantityDeltaMilli = 5_000L,
+                    quantityBeforeMilli = 0L,
+                    quantityAfterMilli = 5_000L,
+                    movementType = "ADJUSTMENT_IN",
+                    sourceOperationId = null,
+                    sourceLineId = null,
+                    reversalOfMovementId = null,
+                    idempotencyKey = "sale-ui-opening-stock",
+                    occurredAt = FIXED_TIME,
+                    createdAt = FIXED_TIME,
+                    note = "Opening stock"
+                )
+            )
+        )
+        saleRepository = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao()
+        ) { FIXED_TIME }
+    }
+
+    @After
+    fun tearDown() {
+        if (::database.isInitialized) database.close()
+    }
+
+    @Test
+    fun userCanCreateInspectAndCancelSaleWithoutLosingStockAudit() = runBlocking {
+        val catalogueRepository = CatalogueRepository(
+            database = database,
+            productDao = database.productDao(),
+            productCodeDao = database.productCodeDao()
+        ) { FIXED_TIME }
+        val viewModel = SaleViewModel(catalogueRepository, saleRepository)
+
+        composeRule.setContent {
+            SaleScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.sale_product_search))
+            .performTextInput("Sale UI product")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Sale UI product").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Sale UI product").performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.sale_unit_price))
+            .performTextInput("2.50")
+        composeRule.onNodeWithText(context.getString(R.string.sale_customer_optional))
+            .performTextInput("UI Customer")
+
+        composeRule.onNodeWithText(context.getString(R.string.sale_confirm)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.sale_confirm_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking { saleRepository.observeSales(workspace.id).first().isNotEmpty() }
+        }
+        val recorded = saleRepository.observeSales(workspace.id).first().single()
+        assertEquals(2_500L, recorded.amountMinor)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(workspace.id, product.id))
+
+        composeRule.onNodeWithText("UI Customer").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.sale_details_title)).assertIsDisplayed()
+        composeRule.onNodeWithText("Sale UI product").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.sale_cancel_action)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.sale_cancel_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                saleRepository.observeSales(workspace.id).first().singleOrNull()?.isVoided == true
+            }
+        }
+        assertTrue(database.operationDao().getById(workspace.id, recorded.id)?.isVoided == true)
+        assertEquals(5_000L, database.stockMovementDao().getBalance(workspace.id, product.id))
+        assertEquals(
+            1,
+            database.stockMovementDao().getBySourceOperation(workspace.id, recorded.id)
+                .count { it.movementType == "SALE_REVERSAL" }
+        )
+    }
+
+    private companion object {
+        const val FIXED_TIME = 1_800_000_000_000L
+    }
+}
