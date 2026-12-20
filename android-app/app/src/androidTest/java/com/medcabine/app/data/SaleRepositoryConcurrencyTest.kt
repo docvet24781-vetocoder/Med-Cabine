@@ -743,6 +743,59 @@ class SaleRepositoryConcurrencyTest {
         ))
     }
 
+    @Test
+    fun repeatedCancellationAfterRepositoryRecreationDoesNotPostAnotherReversal() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct()
+        seedStock(product.id, 8_000L)
+        val original = firstRepository.recordSale(
+            workspaceId = WORKSPACE,
+            lines = listOf(SaleLineDraft(product.id, 1_500L, 275L)),
+            occurredAt = SALE_TIME,
+            requestId = "restart-cancel-original"
+        )
+
+        val firstResult = firstRepository.cancelSale(WORKSPACE, original.id)
+        assertTrue(firstResult.isVoided)
+        assertEquals(8_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+
+        val recreatedRepository = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao(),
+            operationGate = DatabaseOperationGate(1L)
+        ) { FIXED_TIME + 10_000L }
+
+        val replayedResult = recreatedRepository.cancelSale(WORKSPACE, original.id)
+
+        assertEquals(original.id, replayedResult.id)
+        assertTrue(replayedResult.isVoided)
+        assertEquals(firstResult, replayedResult)
+        assertEquals(true, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(8_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE'",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(3, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+        assertEquals(0, database.readInt(
+            """
+            SELECT COUNT(*) FROM stock_movements
+            WHERE workspaceId = ? AND productId = ?
+              AND quantityAfterMilli != quantityBeforeMilli + quantityDeltaMilli
+            """.trimIndent(),
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+    }
+
     private suspend fun seedWorkspace() {
         database.workspaceDao().insert(
             WorkspaceEntity(WORKSPACE, "Concurrency workspace", "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
