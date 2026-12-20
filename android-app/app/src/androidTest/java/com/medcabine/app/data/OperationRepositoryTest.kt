@@ -237,7 +237,7 @@ class OperationRepositoryTest {
         ))
         assertEquals(1, database.readInt(
             "SELECT COUNT(*) FROM purchase_requests WHERE workspaceId = ? AND requestId = ?",
-            bind = { it.bindText(1, requestId); it.bindText(2, requestId) }
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, requestId) }
         ))
         assertEquals(1, database.readInt(
             "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ? AND movementType = 'PURCHASE'",
