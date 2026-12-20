@@ -5,6 +5,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -787,6 +788,69 @@ class SaleRepositoryTest {
                 bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
             )
         )
+    }
+
+    @Test
+    fun concurrentCancellationFromSeparateRepositoriesPostsOnlyOneReversal() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("duplicate-sale-cancellation")
+        seedStock(product.id, 5_000L)
+        val sale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 2_000L, 350L)),
+            requestId = "duplicate-sale-cancellation-original"
+        )
+        val secondRepository = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao(),
+            operationGate = DatabaseOperationGate(1L)
+        ) { FIXED_TIME }
+        val start = CompletableDeferred<Unit>()
+
+        val firstCancellation = async(Dispatchers.Default) {
+            start.await()
+            runCatching { repository.cancelSale(WORKSPACE, sale.id) }
+        }
+        val secondCancellation = async(Dispatchers.Default) {
+            start.await()
+            runCatching { secondRepository.cancelSale(WORKSPACE, sale.id) }
+        }
+        start.complete(Unit)
+
+        val results = listOf(firstCancellation.await(), secondCancellation.await())
+
+        assertEquals("Both callers should observe the same successful cancellation.", 2, results.count { it.isSuccess })
+        val cancelledOperations = results.map { it.getOrThrow() }
+        assertTrue(cancelledOperations.all { it.id == sale.id && it.isVoided })
+        assertEquals(true, database.operationDao().getById(WORKSPACE, sale.id)?.isVoided)
+
+        val movements = database.stockMovementDao().getBySourceOperation(WORKSPACE, sale.id)
+        val issue = movements.single { it.movementType == "SALE" }
+        val reversal = movements.single { it.movementType == "SALE_REVERSAL" }
+        assertEquals(-2_000L, issue.quantityDeltaMilli)
+        assertEquals(3_000L, issue.quantityAfterMilli)
+        assertEquals(3_000L, reversal.quantityBeforeMilli)
+        assertEquals(5_000L, reversal.quantityAfterMilli)
+        assertEquals(issue.id, reversal.reversalOfMovementId)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'",
+            bind = { it.bindText(1, sale.id) }
+        ))
+        assertEquals(5_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(3, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
+        assertEquals(0, database.readInt(
+            """
+            SELECT COUNT(*) FROM stock_movements
+            WHERE workspaceId = ? AND productId = ?
+              AND quantityAfterMilli != quantityBeforeMilli + quantityDeltaMilli
+            """.trimIndent(),
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+        ))
     }
 
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
