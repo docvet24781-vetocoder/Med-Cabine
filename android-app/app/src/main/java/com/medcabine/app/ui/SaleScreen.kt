@@ -248,7 +248,7 @@ fun SaleScreen(
                                 OutlinedTextField(
                                     value = line.quantity,
                                     onValueChange = { lines[index] = line.copy(quantity = it.take(24)) },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).testTag("sale-quantity-${line.product.id}"),
                                     label = { Text(stringResource(R.string.quantity)) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
