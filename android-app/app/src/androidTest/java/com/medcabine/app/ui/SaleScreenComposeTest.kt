@@ -107,7 +107,7 @@ class SaleScreenComposeTest {
     }
 
     @Test
-    fun userCanCreateInspectAndCancelSaleWithoutLosingStockAudit() = runBlocking {
+    fun userCanCreateInspectAndCancelSaleWithoutLosingStockAudit() {
         val catalogueRepository = CatalogueRepository(
             database = database,
             productDao = database.productDao(),
@@ -136,19 +136,18 @@ class SaleScreenComposeTest {
 
         composeRule.onNodeWithTag("sale-confirm-button").performClick()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag("sale-confirm-dialog")
+            composeRule.onAllNodesWithTag("sale-confirm-dialog-title", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("sale-confirm-dialog").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.sale_confirm_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("sale-confirm-dialog-title", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
 
         composeRule.waitUntil(5_000) {
             runBlocking { saleRepository.observeSales(workspace.id).first().isNotEmpty() }
         }
-        val recorded = saleRepository.observeSales(workspace.id).first().single()
+        val recorded = runBlocking { saleRepository.observeSales(workspace.id).first().single() }
         assertEquals(250L, recorded.amountMinor)
-        assertEquals(4_000L, database.stockMovementDao().getBalance(workspace.id, product.id))
+        assertEquals(4_000L, runBlocking { database.stockMovementDao().getBalance(workspace.id, product.id) })
 
         composeRule.onNodeWithText("UI Customer").performClick()
         composeRule.onNodeWithText(context.getString(R.string.sale_details_title)).assertIsDisplayed()
@@ -162,11 +161,11 @@ class SaleScreenComposeTest {
                 saleRepository.observeSales(workspace.id).first().singleOrNull()?.isVoided == true
             }
         }
-        assertTrue(database.operationDao().getById(workspace.id, recorded.id)?.isVoided == true)
-        assertEquals(5_000L, database.stockMovementDao().getBalance(workspace.id, product.id))
+        assertTrue(runBlocking { database.operationDao().getById(workspace.id, recorded.id)?.isVoided == true })
+        assertEquals(5_000L, runBlocking { database.stockMovementDao().getBalance(workspace.id, product.id) })
         assertEquals(
             1,
-            database.stockMovementDao().getBySourceOperation(workspace.id, recorded.id)
+            runBlocking { database.stockMovementDao().getBySourceOperation(workspace.id, recorded.id) }
                 .count { it.movementType == "SALE_REVERSAL" }
         )
     }
