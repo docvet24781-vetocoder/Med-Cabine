@@ -653,10 +653,24 @@ class SaleRepositoryTest {
         val adjustmentResult = manualRemoval.await()
 
         assertTrue("Sale cancellation must complete.", cancellationResult.isSuccess)
-        assertTrue(
-            "Manual removal may succeed only after the sale reversal restores enough stock.",
-            adjustmentResult.isSuccess || adjustmentResult.isFailure
-        )
+        val saleReversal = database.stockMovementDao()
+            .getBySourceOperation(WORKSPACE, sale.id)
+            .single { it.movementType == "SALE_REVERSAL" }
+        assertEquals(2_000L, saleReversal.quantityBeforeMilli)
+        assertEquals(5_000L, saleReversal.quantityAfterMilli)
+        if (adjustmentResult.isSuccess) {
+            val adjustment = database.stockMovementDao().getByIdempotencyKey(
+                WORKSPACE, "stock-adjustment:sale-cancel-adjust-race-adjustment"
+            )
+            assertNotNull(adjustment)
+            assertEquals(5_000L, adjustment!!.quantityBeforeMilli)
+            assertEquals(2_000L, adjustment.quantityAfterMilli)
+        } else {
+            assertTrue(
+                adjustmentResult.exceptionOrNull()?.message.orEmpty()
+                    .contains("negative")
+            )
+        }
         assertEquals(true, database.operationDao().getById(WORKSPACE, sale.id)?.isVoided)
         assertEquals(1, database.readInt(
             "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'",
@@ -682,7 +696,7 @@ class SaleRepositoryTest {
             bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
         ))
         assertEquals(
-            if (adjustmentResult.isSuccess) 3 else 2,
+            if (adjustmentResult.isSuccess) 4 else 3,
             database.readInt(
                 "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
                 bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
