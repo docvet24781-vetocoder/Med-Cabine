@@ -229,8 +229,25 @@ class SaleScreenComposeTest {
         val original = runBlocking { saleRepository.observeSales(workspace.id).first().single() }
         assertEquals(4_000L, runBlocking { database.stockMovementDao().getBalance(workspace.id, product.id) })
 
-        composeRule.onNodeWithText("Edit UI Customer").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.edit)).performClick()
+        // Repository persistence can complete before the screen's sales Flow has recomposed.
+        // Wait for the actual history row, scroll it into the LazyColumn viewport, then open it.
+        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Edit UI Customer", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("sale-screen-list")
+            .performScrollToNode(hasText("Edit UI Customer"))
+        composeRule.onNodeWithText("Edit UI Customer", useUnmergedTree = true).performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(context.getString(R.string.edit), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.edit), useUnmergedTree = true).performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("sale-quantity-${product.id}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("sale-quantity-${product.id}").performScrollTo().performTextClearance()
         composeRule.onNodeWithTag("sale-quantity-${product.id}").performTextInput("2")
         composeRule.onNodeWithTag("sale-unit-price-${product.id}").performScrollTo().performTextClearance()
