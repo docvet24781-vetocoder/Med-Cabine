@@ -453,8 +453,11 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(amountLabel).performTextInput("40.00")
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
 
-        composeRule.onNodeWithText(context.getString(R.string.operation_action_error))
-            .assertIsDisplayed()
+        val actionErrorMessage = context.getString(R.string.operation_action_error)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(actionErrorMessage).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(actionErrorMessage).assertIsDisplayed()
 
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, originalPayment.id)?.isVoided ?: true
