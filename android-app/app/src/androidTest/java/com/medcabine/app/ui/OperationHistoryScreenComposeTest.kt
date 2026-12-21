@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -282,6 +284,120 @@ class OperationHistoryScreenComposeTest {
         })
         composeRule.onNodeWithText(context.getString(R.string.operation_voided_status))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun editingPaymentKeepsOriginalAllocationAuditAndUpdatesOutstandingBalance() {
+        val (purchase, originalPayment) = runBlocking {
+            val product = ProductEntity(
+                id = "history-payment-edit-product",
+                workspaceId = workspace.id,
+                name = "History payment edit product",
+                internalCode = null,
+                unit = "unité",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+            database.productDao().insertProduct(product)
+            val purchaseOperation = operationRepository.recordPurchase(
+                workspaceId = workspace.id,
+                lines = listOf(PurchaseLineDraft(product.id, quantityMilli = 1_000L, unitPriceMinor = 5_000L)),
+                occurredAt = FIXED_TIME,
+                note = "Payment edit purchase",
+                supplierName = "Payment edit supplier"
+            )
+            val paymentOperation = operationRepository.recordPayment(
+                workspaceId = workspace.id,
+                purchaseOperationId = purchaseOperation.id,
+                amountMinor = 2_000L,
+                occurredAt = FIXED_TIME,
+                note = "Original payment"
+            )
+            purchaseOperation to paymentOperation
+        }
+
+        assertEquals(3_000L, runBlocking {
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title))
+            .assertIsDisplayed()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel)
+            .performTextClearance()
+            .performTextInput("15.00")
+        composeRule.onNodeWithText(context.getString(R.string.note_optional))
+            .performTextClearance()
+            .performTextInput("Corrected payment")
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm))
+            .performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                val original = database.operationDao().getById(workspace.id, originalPayment.id)
+                val paymentRows = operationRepository.observeHistory(
+                    workspace.id,
+                    OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.PAYMENT)
+                ).first()
+                original?.isVoided == true && paymentRows.size == 2 &&
+                    paymentRows.any { it.id != originalPayment.id && it.amountMinor == 1_500L && !it.isVoided }
+            }
+        }
+
+        val originalAfterEdit = runBlocking {
+            database.operationDao().getById(workspace.id, originalPayment.id)
+        }
+        assertTrue(originalAfterEdit?.isVoided == true)
+        assertEquals(
+            originalPayment.amountMinor,
+            runBlocking {
+                database.operationDao().getPaymentAllocationForOperation(workspace.id, originalPayment.id)?.amountMinor
+                    ?: -1L
+            }
+        )
+
+        val paymentRows = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.PAYMENT)
+            ).first()
+        }
+        assertEquals(2, paymentRows.size)
+        val replacement = paymentRows.single { it.id != originalPayment.id }
+        assertEquals(1_500L, replacement.amountMinor)
+        assertFalse(replacement.isVoided)
+        assertTrue(replacement.note.orEmpty().contains("Corrected payment"))
+        val replacementAllocation = runBlocking {
+            database.operationDao().getPaymentAllocationForOperation(workspace.id, replacement.id)
+        }
+        assertEquals(purchase.id, replacementAllocation?.purchaseOperationId)
+        assertEquals(1_500L, replacementAllocation?.amountMinor ?: -1L)
+
+        assertEquals(3_500L, runBlocking {
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, purchase.id)?.isVoided ?: true
+        })
     }
 
     private companion object {
