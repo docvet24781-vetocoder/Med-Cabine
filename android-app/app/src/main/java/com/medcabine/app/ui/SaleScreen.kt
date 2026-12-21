@@ -489,7 +489,10 @@ fun SaleScreen(
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!sale.isVoided) TextButton(enabled = saleLines.isNotEmpty(), onClick = {
+                    if (!sale.isVoided) TextButton(
+                        modifier = Modifier.testTag("sale-edit-action"),
+                        enabled = saleLines.isNotEmpty(),
+                        onClick = {
                         val details = saleLines
                         if (details.isEmpty()) {
                             feedback = context.getString(R.string.sale_edit_load_error)
