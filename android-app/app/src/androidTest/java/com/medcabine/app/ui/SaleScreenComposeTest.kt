@@ -275,16 +275,16 @@ class SaleScreenComposeTest {
         assertTrue(!replacement.isVoided)
         assertEquals(600L, replacement.amountMinor)
         assertEquals(3_000L, runBlocking { database.stockMovementDao().getBalance(workspace.id, product.id) })
-        assertEquals(
-            1,
-            runBlocking { database.stockMovementDao().getBySourceOperation(workspace.id, original.id) }
-                .count { it.movementType == "SALE_REVERSAL" }
-        )
-        assertEquals(
-            1,
-            runBlocking { database.stockMovementDao().getBySourceOperation(workspace.id, replacement.id) }
+        val originalMovements = runBlocking {
+            database.stockMovementDao().getBySourceOperation(workspace.id, original.id)
+        }
+        val editReversals = originalMovements.filter { it.movementType == "SALE_EDIT_REVERSAL" }
+        assertEquals(1, editReversals.size)
+        assertEquals(originalMovements.single { it.movementType == "SALE" }.id, editReversals.single().reversalOfMovementId)
+        assertEquals(1, runBlocking {
+            database.stockMovementDao().getBySourceOperation(workspace.id, replacement.id)
                 .count { it.movementType == "SALE" }
-        )
+        })
     }
 
     private companion object {
