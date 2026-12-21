@@ -229,7 +229,7 @@ class OperationHistoryScreenComposeTest {
         }
 
         assertEquals(3_000L, runBlocking {
-            operationRepository.observeOutstandingPurchaseBalance(workspace.id).first()
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
         })
 
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
@@ -256,7 +256,7 @@ class OperationHistoryScreenComposeTest {
             database.operationDao().getById(workspace.id, payment.id)?.isVoided ?: true
         })
         assertEquals(3_000L, runBlocking {
-            operationRepository.observeOutstandingPurchaseBalance(workspace.id).first()
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
         })
 
         composeRule.onNodeWithText(context.getString(R.string.operation_void)).performClick()
@@ -275,7 +275,7 @@ class OperationHistoryScreenComposeTest {
             }
         )
         assertEquals(5_000L, runBlocking {
-            operationRepository.observeOutstandingPurchaseBalance(workspace.id).first()
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
         })
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, purchase.id)?.isVoided ?: true
