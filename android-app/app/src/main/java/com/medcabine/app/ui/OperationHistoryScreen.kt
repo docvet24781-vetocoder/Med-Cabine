@@ -253,7 +253,7 @@ fun OperationHistoryScreen(
                     val amountMinor = runCatching { MoneyAmount.parseMinorUnits(editAmount) }.getOrNull()
                     if (amountMinor != null && amountMinor > 0) {
                         val onSaved: (Result<Unit>) -> Unit = { result ->
-                            if (result.isSuccess) editingOperation = null else actionError = true
+                            if (result.isSuccess) editingOperation = null else { editingOperation = null; actionError = true }
                         }
                         when (operation.operationType) {
                             OperationType.PAYMENT.name -> viewModel.updatePayment(
@@ -265,7 +265,7 @@ fun OperationHistoryScreen(
                             else -> viewModel.updateSimpleOperation(
                                 workspace.id, operation.id, amountMinor, operation.occurredAt, editNote
                             ) { result ->
-                                if (result.isSuccess) editingOperation = null else actionError = true
+                                if (result.isSuccess) editingOperation = null else { editingOperation = null; actionError = true }
                             }
                         }
                     }
@@ -285,7 +285,7 @@ fun OperationHistoryScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val onVoided: (Result<com.medcabine.app.data.local.OperationEntity>) -> Unit = { result ->
-                        if (result.isSuccess) pendingVoidOperation = null else actionError = true
+                        if (result.isSuccess) pendingVoidOperation = null else { pendingVoidOperation = null; actionError = true }
                     }
                     when (operation.operationType) {
                         OperationType.PURCHASE.name -> viewModel.voidPurchase(workspace.id, operation.id, onVoided)
