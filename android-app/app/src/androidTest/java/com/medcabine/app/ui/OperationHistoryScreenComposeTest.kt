@@ -399,6 +399,90 @@ class OperationHistoryScreenComposeTest {
         })
     }
 
+    @Test
+    fun rejectingOverpaymentDuringPaymentCorrectionPreservesOriginalPaymentAndBalance() {
+        val (purchase, originalPayment) = runBlocking {
+            val product = ProductEntity(
+                id = "history-payment-overpay-product",
+                workspaceId = workspace.id,
+                name = "History payment overpay product",
+                internalCode = null,
+                unit = "unité",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+            database.productDao().insertProduct(product)
+            val purchaseOperation = operationRepository.recordPurchase(
+                workspaceId = workspace.id,
+                lines = listOf(PurchaseLineDraft(product.id, quantityMilli = 1_000L, unitPriceMinor = 5_000L)),
+                occurredAt = FIXED_TIME,
+                note = "Payment overpay purchase",
+                supplierName = "Payment overpay supplier"
+            )
+            val paymentOperation = operationRepository.recordPayment(
+                workspaceId = workspace.id,
+                purchaseOperationId = purchaseOperation.id,
+                amountMinor = 2_000L,
+                occurredAt = FIXED_TIME,
+                note = "Original protected payment"
+            )
+            purchaseOperation to paymentOperation
+        }
+
+        assertEquals(3_000L, runBlocking {
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("40.00")
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_action_error))
+            .assertIsDisplayed()
+
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, originalPayment.id)?.isVoided ?: true
+        })
+        assertEquals(
+            originalPayment.amountMinor,
+            runBlocking {
+                database.operationDao().getPaymentAllocationForOperation(workspace.id, originalPayment.id)?.amountMinor
+                    ?: -1L
+            }
+        )
+        assertEquals(3_000L, runBlocking {
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+        val paymentRows = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.PAYMENT)
+            ).first()
+        }
+        assertEquals(1, paymentRows.size)
+        assertEquals(originalPayment.id, paymentRows.single().id)
+        assertFalse(paymentRows.single().isVoided)
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, purchase.id)?.isVoided ?: true
+        })
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
