@@ -126,6 +126,73 @@ class OperationHistoryScreenComposeTest {
             .assertIsDisplayed()
     }
 
+    @Test
+    fun voidingTransferFromEitherWorkspaceHistoryVoidsBothSidesAndKeepsRelation() {
+        val destinationWorkspace = workspace.copy(
+            id = "history-ui-destination",
+            name = "History UI destination"
+        )
+        val transfer = runBlocking {
+            database.workspaceDao().insert(destinationWorkspace)
+            operationRepository.recordTransfer(
+                sourceWorkspaceId = workspace.id,
+                destinationWorkspaceId = destinationWorkspace.id,
+                amountMinor = 2_500L,
+                occurredAt = FIXED_TIME,
+                note = "UI transfer audit"
+            )
+        }
+
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.operation_active_status))
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_void)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_void_confirm_title))
+            .assertIsDisplayed()
+
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, transfer.sourceOperationId)?.isVoided ?: true
+        })
+        assertFalse(runBlocking {
+            database.operationDao().getById(destinationWorkspace.id, transfer.destinationOperationId)?.isVoided ?: true
+        })
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_void)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                val source = database.operationDao().getById(workspace.id, transfer.sourceOperationId)
+                val destination = database.operationDao().getById(
+                    destinationWorkspace.id,
+                    transfer.destinationOperationId
+                )
+                source?.isVoided == true && destination?.isVoided == true
+            }
+        }
+
+        assertTrue(runBlocking {
+            database.operationDao().getTransferForOperation(
+                workspace.id,
+                transfer.sourceOperationId
+            )?.id == transfer.id
+        })
+        composeRule.onNodeWithText(context.getString(R.string.operation_voided_status))
+            .assertIsDisplayed()
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
