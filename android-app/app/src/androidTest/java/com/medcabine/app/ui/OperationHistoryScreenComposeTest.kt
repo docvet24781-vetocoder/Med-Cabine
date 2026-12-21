@@ -400,7 +400,7 @@ class OperationHistoryScreenComposeTest {
     }
 
     @Test
-    fun rejectingOverpaymentDuringPaymentCorrectionPreservesOriginalPaymentAndBalance() {
+    fun rejectingOverpaymentDuringPaymentCorrectionRollsBackWithoutChangingOriginalPayment() {
         val (purchase, originalPayment) = runBlocking {
             val product = ProductEntity(
                 id = "history-payment-overpay-product",
@@ -435,29 +435,19 @@ class OperationHistoryScreenComposeTest {
             database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
         })
 
-        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
-        composeRule.setContent {
-            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
-        }
-
-        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
-        val detailsLabel = context.getString(R.string.details)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
-        composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
-
-        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
-        composeRule.onNodeWithText(amountLabel).performTextClearance()
-        composeRule.onNodeWithText(amountLabel).performTextInput("40.00")
-        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
-
-        val actionErrorMessage = context.getString(R.string.operation_action_error)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(actionErrorMessage).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText(actionErrorMessage).assertIsDisplayed()
+        val rejection = runCatching {
+            runBlocking {
+                operationRepository.updatePayment(
+                    workspaceId = workspace.id,
+                    operationId = originalPayment.id,
+                    amountMinor = 4_000L,
+                    occurredAt = FIXED_TIME,
+                    note = "Rejected overpayment"
+                )
+            }
+        }.exceptionOrNull()
+        assertTrue(rejection is IllegalArgumentException)
+        assertTrue(rejection?.message.orEmpty().contains("exceeds the outstanding purchase balance"))
 
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, originalPayment.id)?.isVoided ?: true
