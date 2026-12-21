@@ -400,6 +400,75 @@ class OperationHistoryScreenComposeTest {
     }
 
     @Test
+    fun paymentCorrectionOverpaymentClosesEditorAndShowsFailureAlert() {
+        val originalPayment = runBlocking {
+            val product = ProductEntity(
+                id = "history-payment-overpay-ui-product",
+                workspaceId = workspace.id,
+                name = "History payment overpay UI product",
+                internalCode = null,
+                unit = "unité",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+            database.productDao().insertProduct(product)
+            val purchase = operationRepository.recordPurchase(
+                workspaceId = workspace.id,
+                lines = listOf(PurchaseLineDraft(product.id, quantityMilli = 1_000L, unitPriceMinor = 5_000L)),
+                occurredAt = FIXED_TIME,
+                note = "Payment overpay UI purchase",
+                supplierName = "Payment overpay UI supplier"
+            )
+            operationRepository.recordPayment(
+                workspaceId = workspace.id,
+                purchaseOperationId = purchase.id,
+                amountMinor = 2_000L,
+                occurredAt = FIXED_TIME,
+                note = "Original protected UI payment"
+            )
+        }
+
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("40.00")
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
+
+        val actionErrorMessage = context.getString(R.string.operation_action_error)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(actionErrorMessage).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(actionErrorMessage).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertDoesNotExist()
+
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, originalPayment.id)?.isVoided ?: true
+        })
+        assertEquals(2_000L, runBlocking {
+            database.operationDao().getPaymentAllocationForOperation(workspace.id, originalPayment.id)?.amountMinor
+                ?: -1L
+        })
+        assertEquals(3_000L, runBlocking {
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+    }
+
+    @Test
     fun rejectingOverpaymentDuringPaymentCorrectionRollsBackWithoutChangingOriginalPayment() {
         val (purchase, originalPayment) = runBlocking {
             val product = ProductEntity(
