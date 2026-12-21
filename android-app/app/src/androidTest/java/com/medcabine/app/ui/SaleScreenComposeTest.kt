@@ -243,11 +243,17 @@ class SaleScreenComposeTest {
         composeRule.onNodeWithTag("sale-screen-list")
             .performScrollToNode(hasTestTag("sale-history-${original.id}"))
         composeRule.onNodeWithTag("sale-history-${original.id}").performClick()
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(context.getString(R.string.edit), useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
+        composeRule.onNodeWithText(context.getString(R.string.sale_details_title)).assertIsDisplayed()
+        // The edit action stays disabled until the detail Flow has delivered its sale lines.
+        // Wait for the actual line in the dialog, then target the stable action tag.
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(
+                "Sale UI product",
+                substring = true,
+                useUnmergedTree = true
+            ).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(context.getString(R.string.edit)).performClick()
+        composeRule.onNodeWithTag("sale-edit-action").assertIsEnabled().performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("sale-quantity-${product.id}")
                 .fetchSemanticsNodes().isNotEmpty()
