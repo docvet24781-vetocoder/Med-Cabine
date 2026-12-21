@@ -341,12 +341,11 @@ class OperationHistoryScreenComposeTest {
             .assertIsDisplayed()
 
         val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
-        composeRule.onNodeWithText(amountLabel)
-            .performTextClearance()
-            .performTextInput("15.00")
-        composeRule.onNodeWithText(context.getString(R.string.note_optional))
-            .performTextClearance()
-            .performTextInput("Corrected payment")
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("15.00")
+        val noteLabel = context.getString(R.string.note_optional)
+        composeRule.onNodeWithText(noteLabel).performTextClearance()
+        composeRule.onNodeWithText(noteLabel).performTextInput("Corrected payment")
 
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm))
             .performClick()
