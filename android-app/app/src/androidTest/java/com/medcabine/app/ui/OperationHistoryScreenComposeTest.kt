@@ -1,0 +1,132 @@
+package com.medcabine.app.ui
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.R
+import com.medcabine.app.data.OperationHistoryFilter
+import com.medcabine.app.data.OperationRepository
+import com.medcabine.app.data.SaleRepository
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class OperationHistoryScreenComposeTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var context: Context
+    private lateinit var database: MedCabineDatabase
+    private lateinit var workspace: WorkspaceEntity
+    private lateinit var operationRepository: OperationRepository
+    private lateinit var saleRepository: SaleRepository
+    private lateinit var originalOperationId: String
+
+    @Before
+    fun setUp() = runBlocking {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            MedCabineDatabase::class.java
+        ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
+
+        workspace = WorkspaceEntity(
+            id = "history-ui-workspace",
+            name = "History UI workspace",
+            iconKey = "wallet",
+            colorKey = "green",
+            currencyCode = "DZD",
+            createdAt = FIXED_TIME,
+            updatedAt = FIXED_TIME
+        )
+        database.workspaceDao().insert(workspace)
+
+        operationRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao()
+        ) { FIXED_TIME }
+        saleRepository = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao()
+        ) { FIXED_TIME }
+
+        originalOperationId = operationRepository.recordExpense(
+            workspace.id,
+            1_250L,
+            FIXED_TIME,
+            "UI audit expense"
+        ).id
+    }
+
+    @After
+    fun tearDown() {
+        if (::database.isInitialized) database.close()
+    }
+
+    @Test
+    fun userMustConfirmVoidingAndVoidedOperationRemainsInHistory() {
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.operation_active_status))
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_void))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_void_confirm_title))
+            .assertIsDisplayed()
+
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, originalOperationId)?.isVoided ?: true
+        })
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_void))
+            .performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first()
+                    .any { it.id == originalOperationId && it.isVoided }
+            }
+        }
+
+        assertTrue(runBlocking {
+            database.operationDao().getById(workspace.id, originalOperationId)?.isVoided == true
+        })
+        composeRule.onNodeWithText(context.getString(R.string.operation_voided_status))
+            .assertIsDisplayed()
+    }
+
+    private companion object {
+        const val FIXED_TIME = 1_799_000_000_000L
+    }
+}
