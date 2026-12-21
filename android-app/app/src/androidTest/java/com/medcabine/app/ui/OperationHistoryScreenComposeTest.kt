@@ -14,12 +14,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.R
 import com.medcabine.app.data.OperationHistoryFilter
 import com.medcabine.app.data.OperationRepository
+import com.medcabine.app.data.PurchaseLineDraft
 import com.medcabine.app.data.SaleRepository
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -188,6 +191,94 @@ class OperationHistoryScreenComposeTest {
                 workspace.id,
                 transfer.sourceOperationId
             )?.id == transfer.id
+        })
+        composeRule.onNodeWithText(context.getString(R.string.operation_voided_status))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun voidingPaymentKeepsAllocationAuditAndRestoresPurchaseOutstandingBalance() {
+        val (purchase, payment) = runBlocking {
+            val product = ProductEntity(
+                id = "history-payment-product",
+                workspaceId = workspace.id,
+                name = "History payment product",
+                internalCode = null,
+                unit = "unité",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+            database.productDao().insertProduct(product)
+            val purchaseOperation = operationRepository.recordPurchase(
+                workspaceId = workspace.id,
+                lines = listOf(PurchaseLineDraft(product.id, quantityMilli = 1_000L, unitPriceMinor = 5_000L)),
+                occurredAt = FIXED_TIME,
+                note = "Payment void purchase",
+                supplierName = "Payment supplier"
+            )
+            val paymentOperation = operationRepository.recordPayment(
+                workspaceId = workspace.id,
+                purchaseOperationId = purchaseOperation.id,
+                amountMinor = 2_000L,
+                occurredAt = FIXED_TIME,
+                note = "Payment to void"
+            )
+            purchaseOperation to paymentOperation
+        }
+
+        assertEquals(3_000L, runBlocking {
+            operationRepository.observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.operation_active_status))
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_void)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_void_confirm_title))
+            .assertIsDisplayed()
+
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, payment.id)?.isVoided ?: true
+        })
+        assertEquals(3_000L, runBlocking {
+            operationRepository.observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_void)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                database.operationDao().getById(workspace.id, payment.id)?.isVoided == true
+            }
+        }
+
+        assertEquals(
+            payment.amountMinor,
+            runBlocking {
+                database.operationDao().getPaymentAllocationForOperation(workspace.id, payment.id)?.amountMinor
+                    ?: -1L
+            }
+        )
+        assertEquals(5_000L, runBlocking {
+            operationRepository.observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, purchase.id)?.isVoided ?: true
         })
         composeRule.onNodeWithText(context.getString(R.string.operation_voided_status))
             .assertIsDisplayed()
