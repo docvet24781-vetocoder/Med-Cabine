@@ -255,6 +255,42 @@ class FinancialOperationRepositoryTest {
         assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
     }
 
+    @Test fun correctingTransferRejectsMismatchedPairedOperationAmountsWithoutVoidingOriginals() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val outgoing = OperationEntity(
+            id = "mismatched-transfer-out", workspaceId = SOURCE,
+            operationType = OperationType.TRANSFER.name, amountMinor = 900L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        val incoming = OperationEntity(
+            id = "mismatched-transfer-in", workspaceId = DESTINATION,
+            operationType = OperationType.TRANSFER.name, amountMinor = 800L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insert(outgoing)
+        database.operationDao().insert(incoming)
+        val relation = TransferEntity(
+            id = "mismatched-transfer-relation",
+            sourceWorkspaceId = SOURCE, destinationWorkspaceId = DESTINATION,
+            sourceOperationId = outgoing.id, destinationOperationId = incoming.id,
+            amountMinor = 900L, occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insertTransfer(relation)
+
+        val failure = runCatching {
+            repository.updateTransfer(SOURCE, outgoing.id, 1_200L, OCCURRED_AT + 1, "Must be rejected")
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, outgoing.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(DESTINATION, incoming.id)?.isVoided)
+        assertEquals(900L, database.operationDao().getById(SOURCE, outgoing.id)?.amountMinor)
+        assertEquals(800L, database.operationDao().getById(DESTINATION, incoming.id)?.amountMinor)
+        assertEquals(relation, database.operationDao().getTransferForOperation(SOURCE, outgoing.id))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+    }
+
     @Test fun correctingTransferRejectsSameWorkspaceRelationWithoutVoidingOriginals() = runBlocking {
         seedWorkspace(SOURCE)
         val outgoing = OperationEntity(
