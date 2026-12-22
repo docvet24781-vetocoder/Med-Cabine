@@ -5,7 +5,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.activity.ComponentActivity
+import android.widget.FrameLayout
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -40,7 +42,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SaleScreenComposeTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var database: MedCabineDatabase
     private lateinit var workspace: WorkspaceEntity
@@ -109,8 +111,10 @@ class SaleScreenComposeTest {
 
     @After
     fun tearDown() {
-        // Dispose lifecycle-aware Flow collectors before closing the in-memory Room pool.
-        composeRule.setContent {}
+        // Replacing the host view detaches the Compose composition and its Flow collectors.
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContentView(FrameLayout(composeRule.activity))
+        }
         composeRule.waitForIdle()
         if (::database.isInitialized) database.close()
     }
