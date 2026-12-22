@@ -1000,6 +1000,87 @@ class OperationHistoryScreenComposeTest {
         assertFalse(destinationHistory.single().isVoided)
     }
 
+    @Test
+    fun correctingTransferThroughUnrelatedWorkspaceIsRejectedWithoutMutatingEitherSide() {
+        val destinationWorkspace = workspace.copy(
+            id = "history-transfer-scope-destination",
+            name = "History transfer scope destination"
+        )
+        val unrelatedWorkspace = workspace.copy(
+            id = "history-transfer-scope-unrelated",
+            name = "History transfer scope unrelated"
+        )
+        val originalTransfer = runBlocking {
+            database.workspaceDao().insert(destinationWorkspace)
+            database.workspaceDao().insert(unrelatedWorkspace)
+            operationRepository.recordTransfer(
+                sourceWorkspaceId = workspace.id,
+                destinationWorkspaceId = destinationWorkspace.id,
+                amountMinor = 3_300L,
+                occurredAt = FIXED_TIME,
+                note = "Transfer with strict workspace scope"
+            )
+        }
+
+        val rejection = runCatching {
+            runBlocking {
+                operationRepository.updateTransfer(
+                    workspaceId = unrelatedWorkspace.id,
+                    operationId = originalTransfer.sourceOperationId,
+                    amountMinor = 4_800L,
+                    occurredAt = FIXED_TIME + 60_000L,
+                    note = "Must not cross workspace boundary"
+                )
+            }
+        }.exceptionOrNull()
+
+        assertTrue(rejection is IllegalArgumentException)
+        assertTrue(rejection?.message.orEmpty().contains("Transfer was not found in this workspace"))
+
+        val source = runBlocking {
+            database.operationDao().getById(workspace.id, originalTransfer.sourceOperationId)
+        }
+        val destination = runBlocking {
+            database.operationDao().getById(
+                destinationWorkspace.id,
+                originalTransfer.destinationOperationId
+            )
+        }
+        assertTrue(source != null && !source.isVoided)
+        assertTrue(destination != null && !destination.isVoided)
+        assertEquals(originalTransfer.amountMinor, source?.amountMinor)
+        assertEquals(originalTransfer.amountMinor, destination?.amountMinor)
+        assertEquals(originalTransfer.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                workspace.id,
+                originalTransfer.sourceOperationId
+            )?.id
+        })
+        assertEquals(originalTransfer.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                destinationWorkspace.id,
+                originalTransfer.destinationOperationId
+            )?.id
+        })
+
+        val sourceHistory = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER)
+            ).first()
+        }
+        val destinationHistory = runBlocking {
+            operationRepository.observeHistory(
+                destinationWorkspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER)
+            ).first()
+        }
+        assertEquals(listOf(originalTransfer.sourceOperationId), sourceHistory.map { it.id })
+        assertEquals(listOf(originalTransfer.destinationOperationId), destinationHistory.map { it.id })
+        assertFalse(sourceHistory.single().isVoided)
+        assertFalse(destinationHistory.single().isVoided)
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
