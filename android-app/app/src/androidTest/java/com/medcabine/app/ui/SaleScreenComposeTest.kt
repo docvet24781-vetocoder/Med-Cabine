@@ -109,6 +109,9 @@ class SaleScreenComposeTest {
 
     @After
     fun tearDown() {
+        // Dispose lifecycle-aware Flow collectors before closing the in-memory Room pool.
+        composeRule.setContent {}
+        composeRule.waitForIdle()
         if (::database.isInitialized) database.close()
     }
 
