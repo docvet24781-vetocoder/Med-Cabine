@@ -1289,7 +1289,11 @@ class OperationHistoryScreenComposeTest {
                     OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.INCOME)
                 ).first()
                 original?.isVoided == true && incomeRows.size == 2 &&
-                    incomeRows.any { it.id != originalIncome.id && !it.isVoided && it.note?.length == 2_000 }
+                    incomeRows.any {
+                it.id != originalIncome.id && !it.isVoided &&
+                    it.note?.endsWith("x".repeat(2_000)) == true &&
+                    it.note.startsWith("Correction of operation ")
+            }
             }
         }
 
