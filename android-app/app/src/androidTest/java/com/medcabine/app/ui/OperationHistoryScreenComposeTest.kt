@@ -132,6 +132,63 @@ class OperationHistoryScreenComposeTest {
     }
 
     @Test
+    fun editingExpenseKeepsOriginalAuditAndUpdatesAmountAndNote() {
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title))
+            .assertIsDisplayed()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("18.75")
+        val noteLabel = context.getString(R.string.note_optional)
+        composeRule.onNodeWithText(noteLabel).performTextClearance()
+        composeRule.onNodeWithText(noteLabel).performTextInput("Corrected expense")
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm))
+            .performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                val original = database.operationDao().getById(workspace.id, originalOperationId)
+                val expenseRows = operationRepository.observeHistory(
+                    workspace.id,
+                    OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.EXPENSE)
+                ).first()
+                original?.isVoided == true && expenseRows.size == 2 &&
+                    expenseRows.any { it.id != originalOperationId && it.amountMinor == 1_875L && !it.isVoided }
+            }
+        }
+
+        val originalAfterEdit = runBlocking {
+            database.operationDao().getById(workspace.id, originalOperationId)
+        }
+        assertTrue(originalAfterEdit?.isVoided == true)
+        val expenseRows = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.EXPENSE)
+            ).first()
+        }
+        val replacement = expenseRows.single { it.id != originalOperationId }
+        assertEquals(1_875L, replacement.amountMinor)
+        assertTrue(replacement.note.orEmpty().contains("Corrected expense"))
+        assertFalse(replacement.isVoided)
+    }
+
+    @Test
     fun voidingTransferFromEitherWorkspaceHistoryVoidsBothSidesAndKeepsRelation() {
         val destinationWorkspace = workspace.copy(
             id = "history-ui-destination",
