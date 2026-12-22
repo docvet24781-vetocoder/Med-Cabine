@@ -203,7 +203,7 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.income)).performClick()
+        composeRule.onAllNodesWithText(context.getString(R.string.income)).onFirst().performClick()
         val detailsLabel = context.getString(R.string.details)
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
