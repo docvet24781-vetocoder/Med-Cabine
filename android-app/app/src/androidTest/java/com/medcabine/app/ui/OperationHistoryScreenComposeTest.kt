@@ -1288,8 +1288,7 @@ class OperationHistoryScreenComposeTest {
 
         val originalAfterAttempt = runBlocking {
             database.operationDao().getById(workspace.id, originalIncome.id)
-        }
-        assertNotNull(originalAfterAttempt)
+        } ?: throw AssertionError("Original income must remain persisted after rejected correction")
         assertFalse(originalAfterAttempt.isVoided)
         assertEquals(1_250L, originalAfterAttempt.amountMinor)
         assertEquals("Original income note", originalAfterAttempt.note)
