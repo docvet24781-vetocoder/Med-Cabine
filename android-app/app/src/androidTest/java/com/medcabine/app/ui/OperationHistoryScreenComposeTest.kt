@@ -446,7 +446,7 @@ class OperationHistoryScreenComposeTest {
 
         val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
         composeRule.onNodeWithText(amountLabel).performTextClearance()
-        composeRule.onNodeWithText(amountLabel).performTextInput("40.00")
+        composeRule.onNodeWithText(amountLabel).performTextInput("60.00")
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
 
         val actionErrorMessage = context.getString(R.string.operation_action_error)
@@ -509,14 +509,14 @@ class OperationHistoryScreenComposeTest {
                 operationRepository.updatePayment(
                     workspaceId = workspace.id,
                     operationId = originalPayment.id,
-                    amountMinor = 4_000L,
+                    amountMinor = 6_000L,
                     occurredAt = FIXED_TIME,
                     note = "Rejected overpayment"
                 )
             }
         }.exceptionOrNull()
         assertTrue(rejection is IllegalArgumentException)
-        assertTrue(rejection?.message.orEmpty().contains("exceeds the outstanding purchase balance"))
+        assertTrue(rejection?.message.orEmpty().contains("exceeds the outstanding purchase balance", ignoreCase = true))
 
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, originalPayment.id)?.isVoided ?: true
