@@ -290,6 +290,121 @@ class OperationHistoryScreenComposeTest {
     }
 
     @Test
+    fun editingTransferFromDestinationHistoryUpdatesBothSidesAndKeepsOriginalAudit() {
+        val destinationWorkspace = workspace.copy(
+            id = "history-transfer-ui-edit-destination",
+            name = "History transfer UI edit destination"
+        )
+        val originalTransfer = runBlocking {
+            database.workspaceDao().insert(destinationWorkspace)
+            operationRepository.recordTransfer(
+                sourceWorkspaceId = workspace.id,
+                destinationWorkspaceId = destinationWorkspace.id,
+                amountMinor = 2_500L,
+                occurredAt = FIXED_TIME,
+                note = "Original UI transfer"
+            )
+        }
+
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = destinationWorkspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title))
+            .assertIsDisplayed()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + destinationWorkspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("42.00")
+        val noteLabel = context.getString(R.string.note_optional)
+        composeRule.onNodeWithText(noteLabel).performTextClearance()
+        composeRule.onNodeWithText(noteLabel).performTextInput("UI corrected transfer")
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm))
+            .performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                val oldSource = database.operationDao().getById(
+                    workspace.id,
+                    originalTransfer.sourceOperationId
+                )
+                val oldDestination = database.operationDao().getById(
+                    destinationWorkspace.id,
+                    originalTransfer.destinationOperationId
+                )
+                val destinationRows = operationRepository.observeHistory(
+                    destinationWorkspace.id,
+                    OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER)
+                ).first()
+                oldSource?.isVoided == true && oldDestination?.isVoided == true &&
+                    destinationRows.any { it.id != originalTransfer.destinationOperationId &&
+                        it.amountMinor == 4_200L && !it.isVoided }
+            }
+        }
+
+        val oldSource = runBlocking {
+            database.operationDao().getById(workspace.id, originalTransfer.sourceOperationId)
+        }
+        val oldDestination = runBlocking {
+            database.operationDao().getById(
+                destinationWorkspace.id,
+                originalTransfer.destinationOperationId
+            )
+        }
+        assertTrue(oldSource?.isVoided == true)
+        assertTrue(oldDestination?.isVoided == true)
+        assertEquals(originalTransfer.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                workspace.id,
+                originalTransfer.sourceOperationId
+            )?.id
+        })
+        assertEquals(originalTransfer.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                destinationWorkspace.id,
+                originalTransfer.destinationOperationId
+            )?.id
+        })
+
+        val sourceRows = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER)
+            ).first()
+        }
+        val destinationRows = runBlocking {
+            operationRepository.observeHistory(
+                destinationWorkspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER)
+            ).first()
+        }
+        val replacementSource = sourceRows.single {
+            it.id != originalTransfer.sourceOperationId && !it.isVoided
+        }
+        val replacementDestination = destinationRows.single {
+            it.id != originalTransfer.destinationOperationId && !it.isVoided
+        }
+        assertEquals(4_200L, replacementSource.amountMinor)
+        assertEquals(4_200L, replacementDestination.amountMinor)
+        assertTrue(replacementSource.note.orEmpty().contains("UI corrected transfer"))
+        assertTrue(replacementDestination.note.orEmpty().contains("UI corrected transfer"))
+        assertEquals(replacementSource.transferId, replacementDestination.transferId)
+        assertTrue(sourceRows.any { it.id == originalTransfer.sourceOperationId && it.isVoided })
+        assertTrue(destinationRows.any { it.id == originalTransfer.destinationOperationId && it.isVoided })
+    }
+
+    @Test
     fun voidingPaymentKeepsAllocationAuditAndRestoresPurchaseOutstandingBalance() {
         val (purchase, payment) = runBlocking {
             val product = ProductEntity(
