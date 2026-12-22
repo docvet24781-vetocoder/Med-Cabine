@@ -1249,6 +1249,62 @@ class OperationHistoryScreenComposeTest {
         assertFalse(incomeRows.single().isVoided)
     }
 
+    @Test
+    fun editingIncomeWithOverlongNoteShowsFailureAndPreservesOriginalOperation() {
+        val originalIncome = runBlocking {
+            operationRepository.recordIncome(
+                workspace.id,
+                1_250L,
+                FIXED_TIME,
+                "Original income note"
+            )
+        }
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onAllNodesWithText(context.getString(R.string.income)).get(0).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+
+        val noteLabel = context.getString(R.string.note_optional)
+        composeRule.onNodeWithText(noteLabel).performTextClearance()
+        composeRule.onNodeWithText(noteLabel).performTextInput("x".repeat(2_001))
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
+
+        val actionErrorMessage = context.getString(R.string.operation_action_error)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(actionErrorMessage).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(actionErrorMessage).assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText(context.getString(R.string.operation_edit_title))
+            .fetchSemanticsNodes().isEmpty())
+
+        val originalAfterAttempt = runBlocking {
+            database.operationDao().getById(workspace.id, originalIncome.id)
+        }
+        assertNotNull(originalAfterAttempt)
+        assertFalse(originalAfterAttempt.isVoided)
+        assertEquals(1_250L, originalAfterAttempt.amountMinor)
+        assertEquals("Original income note", originalAfterAttempt.note)
+
+        val incomeRows = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.INCOME)
+            ).first()
+        }
+        assertEquals(1, incomeRows.size)
+        assertEquals(originalIncome.id, incomeRows.single().id)
+        assertFalse(incomeRows.single().isVoided)
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
