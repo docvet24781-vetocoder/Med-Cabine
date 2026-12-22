@@ -199,6 +199,97 @@ class OperationHistoryScreenComposeTest {
     }
 
     @Test
+    fun correctingTransferFromDestinationHistoryReplacesBothSidesAndPreservesAudit() {
+        val destinationWorkspace = workspace.copy(
+            id = "history-transfer-correction-destination",
+            name = "History transfer correction destination"
+        )
+        val (original, replacement) = runBlocking {
+            database.workspaceDao().insert(destinationWorkspace)
+            val originalTransfer = operationRepository.recordTransfer(
+                sourceWorkspaceId = workspace.id,
+                destinationWorkspaceId = destinationWorkspace.id,
+                amountMinor = 2_500L,
+                occurredAt = FIXED_TIME,
+                note = "Original transfer"
+            )
+            val correctedTransfer = operationRepository.updateTransfer(
+                workspaceId = destinationWorkspace.id,
+                operationId = originalTransfer.destinationOperationId,
+                amountMinor = 4_200L,
+                occurredAt = FIXED_TIME + 60_000L,
+                note = "Corrected transfer"
+            )
+            originalTransfer to correctedTransfer
+        }
+
+        val sourceOld = runBlocking {
+            database.operationDao().getById(workspace.id, original.sourceOperationId)
+        }
+        val destinationOld = runBlocking {
+            database.operationDao().getById(destinationWorkspace.id, original.destinationOperationId)
+        }
+        assertTrue(sourceOld?.isVoided == true)
+        assertTrue(destinationOld?.isVoided == true)
+        assertEquals(original.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                workspace.id,
+                original.sourceOperationId
+            )?.id
+        })
+        assertEquals(original.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                destinationWorkspace.id,
+                original.destinationOperationId
+            )?.id
+        })
+
+        val sourceNew = runBlocking {
+            database.operationDao().getById(workspace.id, replacement.sourceOperationId)
+        }
+        val destinationNew = runBlocking {
+            database.operationDao().getById(
+                destinationWorkspace.id,
+                replacement.destinationOperationId
+            )
+        }
+        assertTrue(sourceNew != null && !sourceNew.isVoided)
+        assertTrue(destinationNew != null && !destinationNew.isVoided)
+        assertEquals(4_200L, sourceNew?.amountMinor)
+        assertEquals(4_200L, destinationNew?.amountMinor)
+        assertEquals(FIXED_TIME + 60_000L, sourceNew?.occurredAt)
+        assertEquals(FIXED_TIME + 60_000L, destinationNew?.occurredAt)
+        assertEquals(4_200L, replacement.amountMinor)
+        assertEquals("Corrected transfer", replacement.note)
+        assertEquals(replacement.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                workspace.id,
+                replacement.sourceOperationId
+            )?.id
+        })
+        assertEquals(replacement.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                destinationWorkspace.id,
+                replacement.destinationOperationId
+            )?.id
+        })
+
+        val sourceHistory = runBlocking {
+            operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first()
+        }
+        val destinationHistory = runBlocking {
+            operationRepository.observeHistory(
+                destinationWorkspace.id,
+                OperationHistoryFilter()
+            ).first()
+        }
+        assertTrue(sourceHistory.any { it.id == original.sourceOperationId && it.isVoided })
+        assertTrue(destinationHistory.any { it.id == original.destinationOperationId && it.isVoided })
+        assertTrue(sourceHistory.any { it.id == replacement.sourceOperationId && !it.isVoided })
+        assertTrue(destinationHistory.any { it.id == replacement.destinationOperationId && !it.isVoided })
+    }
+
+    @Test
     fun voidingPaymentKeepsAllocationAuditAndRestoresPurchaseOutstandingBalance() {
         val (purchase, payment) = runBlocking {
             val product = ProductEntity(
