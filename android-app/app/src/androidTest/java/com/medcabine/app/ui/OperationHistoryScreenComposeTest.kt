@@ -85,6 +85,9 @@ class OperationHistoryScreenComposeTest {
 
     @After
     fun tearDown() {
+        // Dispose lifecycle-aware Flow collectors before closing the in-memory Room pool.
+        composeRule.setContent {}
+        composeRule.waitForIdle()
         if (::database.isInitialized) database.close()
     }
 
@@ -1250,14 +1253,9 @@ class OperationHistoryScreenComposeTest {
     }
 
     @Test
-    fun editingIncomeWithOverlongNoteShowsFailureAndPreservesOriginalOperation() {
+    fun editingIncomeWithOverlongNoteIsSafelyLimitedToMaximumAndPreservesAudit() {
         val originalIncome = runBlocking {
-            operationRepository.recordIncome(
-                workspace.id,
-                1_250L,
-                FIXED_TIME,
-                "Original income note"
-            )
+            operationRepository.recordIncome(workspace.id, 1_250L, FIXED_TIME, "Original income note")
         }
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
         composeRule.setContent {
@@ -1275,23 +1273,28 @@ class OperationHistoryScreenComposeTest {
 
         val noteLabel = context.getString(R.string.note_optional)
         composeRule.onNodeWithText(noteLabel).performTextClearance()
+        // The production field enforces the 2,000-character limit at input time.
         composeRule.onNodeWithText(noteLabel).performTextInput("x".repeat(2_001))
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
 
-        val actionErrorMessage = context.getString(R.string.operation_action_error)
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(actionErrorMessage).fetchSemanticsNodes().isNotEmpty()
+            runBlocking {
+                val original = database.operationDao().getById(workspace.id, originalIncome.id)
+                val incomeRows = operationRepository.observeHistory(
+                    workspace.id,
+                    OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.INCOME)
+                ).first()
+                original?.isVoided == true && incomeRows.size == 2 &&
+                    incomeRows.any { it.id != originalIncome.id && !it.isVoided && it.note?.length == 2_000 }
+            }
         }
-        composeRule.onNodeWithText(actionErrorMessage).assertIsDisplayed()
-        assertTrue(composeRule.onAllNodesWithText(context.getString(R.string.operation_edit_title))
-            .fetchSemanticsNodes().isEmpty())
 
-        val originalAfterAttempt = runBlocking {
+        val originalAfterEdit = runBlocking {
             database.operationDao().getById(workspace.id, originalIncome.id)
-        } ?: throw AssertionError("Original income must remain persisted after rejected correction")
-        assertFalse(originalAfterAttempt.isVoided)
-        assertEquals(1_250L, originalAfterAttempt.amountMinor)
-        assertEquals("Original income note", originalAfterAttempt.note)
+        } ?: throw AssertionError("Original income must remain persisted for audit")
+        assertTrue(originalAfterEdit.isVoided)
+        assertEquals(1_250L, originalAfterEdit.amountMinor)
+        assertEquals("Original income note", originalAfterEdit.note)
 
         val incomeRows = runBlocking {
             operationRepository.observeHistory(
@@ -1299,9 +1302,11 @@ class OperationHistoryScreenComposeTest {
                 OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.INCOME)
             ).first()
         }
-        assertEquals(1, incomeRows.size)
-        assertEquals(originalIncome.id, incomeRows.single().id)
-        assertFalse(incomeRows.single().isVoided)
+        assertEquals(2, incomeRows.size)
+        val corrected = incomeRows.single { it.id != originalIncome.id }
+        assertFalse(corrected.isVoided)
+        assertEquals(1_250L, corrected.amountMinor)
+        assertEquals(2_000, corrected.note?.length)
     }
 
     private companion object {
