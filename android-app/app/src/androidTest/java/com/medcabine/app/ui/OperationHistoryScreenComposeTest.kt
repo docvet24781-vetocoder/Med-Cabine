@@ -1204,6 +1204,51 @@ class OperationHistoryScreenComposeTest {
         assertFalse(destinationHistory.single().isVoided)
     }
 
+    @Test
+    fun editingIncomeWithNonPositiveAmountKeepsEditorOpenAndDoesNotMutateOriginal() {
+        val originalIncomeId = runBlocking {
+            operationRepository.recordIncome(
+                workspace.id,
+                1_250L,
+                FIXED_TIME,
+                "Protected income"
+            ).id
+        }
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onAllNodesWithText(context.getString(R.string.income)).get(0).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("0")
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, originalIncomeId)?.isVoided ?: true
+        })
+        val incomeRows = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.INCOME)
+            ).first()
+        }
+        assertEquals(1, incomeRows.size)
+        assertEquals(originalIncomeId, incomeRows.single().id)
+        assertEquals(1_250L, incomeRows.single().amountMinor)
+        assertFalse(incomeRows.single().isVoided)
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
