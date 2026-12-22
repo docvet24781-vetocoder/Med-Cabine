@@ -751,6 +751,91 @@ class OperationHistoryScreenComposeTest {
         })
     }
 
+    @Test
+    fun correctingVoidedTransferIsRejectedWithoutCreatingReplacementOrChangingAudit() {
+        val destinationWorkspace = workspace.copy(
+            id = "history-transfer-voided-correction-destination",
+            name = "History transfer voided correction destination"
+        )
+        val originalTransfer = runBlocking {
+            database.workspaceDao().insert(destinationWorkspace)
+            operationRepository.recordTransfer(
+                sourceWorkspaceId = workspace.id,
+                destinationWorkspaceId = destinationWorkspace.id,
+                amountMinor = 2_500L,
+                occurredAt = FIXED_TIME,
+                note = "Transfer that will be voided"
+            )
+        }
+
+        runBlocking {
+            operationRepository.voidLinkedOperation(
+                workspaceId = destinationWorkspace.id,
+                operationId = originalTransfer.destinationOperationId
+            )
+        }
+
+        val rejection = runCatching {
+            runBlocking {
+                operationRepository.updateTransfer(
+                    workspaceId = destinationWorkspace.id,
+                    operationId = originalTransfer.destinationOperationId,
+                    amountMinor = 4_200L,
+                    occurredAt = FIXED_TIME + 60_000L,
+                    note = "Must not replace a voided transfer"
+                )
+            }
+        }.exceptionOrNull()
+
+        assertTrue(rejection is IllegalArgumentException)
+        assertTrue(rejection?.message.orEmpty().contains("Only an active transfer can be corrected"))
+
+        val sourceOriginal = runBlocking {
+            database.operationDao().getById(workspace.id, originalTransfer.sourceOperationId)
+        }
+        val destinationOriginal = runBlocking {
+            database.operationDao().getById(
+                destinationWorkspace.id,
+                originalTransfer.destinationOperationId
+            )
+        }
+        assertTrue(sourceOriginal?.isVoided == true)
+        assertTrue(destinationOriginal?.isVoided == true)
+        assertEquals(originalTransfer.amountMinor, sourceOriginal?.amountMinor)
+        assertEquals(originalTransfer.amountMinor, destinationOriginal?.amountMinor)
+        assertEquals(originalTransfer.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                workspace.id,
+                originalTransfer.sourceOperationId
+            )?.id
+        })
+        assertEquals(originalTransfer.id, runBlocking {
+            database.operationDao().getTransferForOperation(
+                destinationWorkspace.id,
+                originalTransfer.destinationOperationId
+            )?.id
+        })
+
+        val sourceHistory = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER)
+            ).first()
+        }
+        val destinationHistory = runBlocking {
+            operationRepository.observeHistory(
+                destinationWorkspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER)
+            ).first()
+        }
+        assertEquals(1, sourceHistory.size)
+        assertEquals(1, destinationHistory.size)
+        assertEquals(originalTransfer.sourceOperationId, sourceHistory.single().id)
+        assertEquals(originalTransfer.destinationOperationId, destinationHistory.single().id)
+        assertTrue(sourceHistory.single().isVoided)
+        assertTrue(destinationHistory.single().isVoided)
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
