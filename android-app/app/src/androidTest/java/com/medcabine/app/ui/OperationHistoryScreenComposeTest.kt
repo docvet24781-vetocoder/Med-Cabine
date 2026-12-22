@@ -660,7 +660,7 @@ class OperationHistoryScreenComposeTest {
             composeRule.onAllNodesWithText(actionErrorMessage).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(actionErrorMessage).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertDoesNotExist()
+        assertTrue(composeRule.onAllNodesWithText(context.getString(R.string.operation_edit_title)).fetchSemanticsNodes().isEmpty())
 
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, originalPayment.id)?.isVoided ?: true
