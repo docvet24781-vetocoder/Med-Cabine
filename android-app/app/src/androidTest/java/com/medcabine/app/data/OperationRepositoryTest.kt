@@ -540,6 +540,45 @@ class OperationRepositoryTest {
         ))
     }
 
+    @Test
+    fun cancellingOlderPurchaseKeepsNewestActivePriceAndCorrectStockBalance() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("purchase-cancel-older", "Cancel older purchase")
+        val older = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 1_000L, 120L)),
+            occurredAt = PURCHASE_DATE,
+            requestId = "cancel-older-purchase"
+        )
+        val newer = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 3_000L, 340L)),
+            occurredAt = PURCHASE_DATE + 2_000L,
+            requestId = "keep-newer-purchase"
+        )
+
+        repository.voidPurchase(WORKSPACE_ID, older.id)
+
+        val cached = database.productDao().getProduct(WORKSPACE_ID, product.id)
+        assertEquals(340L, cached?.latestPurchasePriceMinor)
+        assertEquals(PURCHASE_DATE + 2_000L, cached?.latestPurchaseAt)
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND productId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, older.id) }
+        ))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, newer.id) }
+        ))
+        assertTrue(!database.operationDao().getById(WORKSPACE_ID, newer.id)!!.isVoided)
+        assertTrue(database.operationDao().getById(WORKSPACE_ID, older.id)!!.isVoided)
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(

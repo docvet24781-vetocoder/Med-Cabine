@@ -184,12 +184,12 @@ abstract class ProductDao {
         getProduct(history.workspaceId, history.productId)
             ?: throw IllegalArgumentException("Product does not belong to this workspace.")
         insertPriceHistory(history)
-        updateLatestPrice(
+        // Derive the cached value from the same deterministic ordering used by
+        // priceHistory(). This also handles equal purchase timestamps consistently.
+        refreshLatestActivePurchasePrice(
             workspaceId = history.workspaceId,
             productId = history.productId,
-            priceMinor = history.priceMinor,
-            purchaseAt = history.purchaseAt,
-            recordedAt = history.recordedAt
+            updatedAt = history.recordedAt
         )
     }
 

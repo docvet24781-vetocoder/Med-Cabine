@@ -335,6 +335,61 @@ class CatalogueRepositoryTest {
         ))
     }
 
+    @Test
+    fun purchasePriceCacheUsesSameTieBreakOrderAsPriceHistory() = runBlocking {
+        seedWorkspace()
+        val product = repository.createProduct(WORKSPACE_ID, "Produit égalité", "boîte")
+        val purchaseA = "purchase-tie-a"
+        val purchaseZ = "purchase-tie-z"
+        val sameDate = FIXED_TIME - 1_000L
+        val sameRecordedAt = FIXED_TIME - 500L
+        listOf(purchaseA, purchaseZ).forEach { purchaseId ->
+            database.operationDao().insert(
+                OperationEntity(
+                    id = purchaseId,
+                    workspaceId = WORKSPACE_ID,
+                    operationType = "PURCHASE",
+                    amountMinor = 1_000L,
+                    occurredAt = sameDate,
+                    createdAt = sameRecordedAt,
+                    note = null
+                )
+            )
+        }
+
+        // Insert in reverse tie-break order: the cache must still follow the
+        // exact ORDER BY used by priceHistory(), not whichever row was inserted last.
+        database.productDao().recordPurchasePrice(
+            PriceHistoryEntity(
+                id = "history-z",
+                workspaceId = WORKSPACE_ID,
+                productId = product.id,
+                purchaseOperationId = purchaseZ,
+                priceMinor = 900L,
+                purchaseAt = sameDate,
+                recordedAt = sameRecordedAt
+            )
+        )
+        database.productDao().recordPurchasePrice(
+            PriceHistoryEntity(
+                id = "history-a",
+                workspaceId = WORKSPACE_ID,
+                productId = product.id,
+                purchaseOperationId = purchaseA,
+                priceMinor = 100L,
+                purchaseAt = sameDate,
+                recordedAt = sameRecordedAt
+            )
+        )
+
+        val orderedHistory = repository.getPriceHistory(WORKSPACE_ID, product.id)
+        val expectedLatest = orderedHistory.first()
+        val cachedProduct = database.productDao().getProduct(WORKSPACE_ID, product.id)
+        assertEquals("history-z", expectedLatest.id)
+        assertEquals(expectedLatest.priceMinor, cachedProduct?.latestPurchasePriceMinor)
+        assertEquals(expectedLatest.purchaseAt, cachedProduct?.latestPurchaseAt)
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(
