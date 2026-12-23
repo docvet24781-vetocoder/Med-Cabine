@@ -166,6 +166,7 @@
     <string name="identifier_remove_error">تعذر حذف هذا الرمز.</string>
     <string name="price_history_load_error">تعذر تحميل سجل الأسعار.</string>
     <string name="recorded_date">تاريخ التسجيل: %1$s</string>
+    <string name="price_history_purchase_cancelled">شراء ملغى — محفوظ لأغراض التتبع والتدقيق</string>
     <string name="add_identifier">إضافة رمز</string>
     <string name="scan_with_camera">المسح بالكاميرا</string>
     <string name="new_operation">عملية جديدة</string>
