@@ -295,6 +295,46 @@ class CatalogueRepositoryTest {
         assertNotNull(crossWorkspaceError)
     }
 
+    @Test
+    fun priceHistoryClearlyMarksCancelledPurchasesWithoutDeletingAuditRows() = runBlocking {
+        seedWorkspace()
+        val product = repository.createProduct(WORKSPACE_ID, "Produit annulable", "boîte")
+        val purchaseId = "purchase-cancelled-history"
+        database.operationDao().insert(
+            OperationEntity(
+                id = purchaseId,
+                workspaceId = WORKSPACE_ID,
+                operationType = "PURCHASE",
+                amountMinor = 2_500L,
+                occurredAt = FIXED_TIME - 2_000L,
+                createdAt = FIXED_TIME - 1_000L,
+                note = "Purchase to cancel"
+            )
+        )
+        database.productDao().recordPurchasePrice(
+            PriceHistoryEntity(
+                id = "history-cancelled",
+                workspaceId = WORKSPACE_ID,
+                productId = product.id,
+                purchaseOperationId = purchaseId,
+                priceMinor = 2_500L,
+                purchaseAt = FIXED_TIME - 2_000L,
+                recordedAt = FIXED_TIME - 1_000L
+            )
+        )
+
+        database.operationDao().setVoided(WORKSPACE_ID, purchaseId, true)
+
+        val history = repository.getPriceHistory(WORKSPACE_ID, product.id)
+        assertEquals(1, history.size)
+        assertEquals("history-cancelled", history.single().id)
+        assertTrue(history.single().purchaseVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND productId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+        ))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(
