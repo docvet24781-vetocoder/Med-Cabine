@@ -282,12 +282,19 @@ class RestoreWorkflowProductionIntegrationTest {
 
             // Exercise real application repositories against the restored Room session,
             // not only DAO reads: restored relations must remain usable for new operations.
-            val restoredDatabase = application.databaseSessionController.currentSession().database
+            val restoredSession = application.databaseSessionController.currentSession()
+            assertEquals("Two successful restores must publish two new session generations.",
+                session.generation + 2L, restoredSession.generation)
+            val restoredDatabase = restoredSession.database
+            // Repositories must share the active production session gate. A fresh default
+            // gate would bypass restore quiescence and would not prove production continuity.
             val restoredOperations = OperationRepository(
                 database = restoredDatabase,
                 operationDao = restoredDatabase.operationDao(),
-                productDao = restoredDatabase.productDao()
-            ) { timestamp + 10_000L }
+                productDao = restoredDatabase.productDao(),
+                operationGate = restoredSession.operationGate,
+                now = { timestamp + 10_000L }
+            )
             val followUpPayment = restoredOperations.recordPayment(
                 workspaceId = workspaceId,
                 purchaseOperationId = purchaseId,
@@ -304,8 +311,10 @@ class RestoreWorkflowProductionIntegrationTest {
                 database = restoredDatabase,
                 operationDao = restoredDatabase.operationDao(),
                 productDao = restoredDatabase.productDao(),
-                stockMovementDao = restoredDatabase.stockMovementDao()
-            ) { timestamp + 20_000L }
+                stockMovementDao = restoredDatabase.stockMovementDao(),
+                operationGate = restoredSession.operationGate,
+                now = { timestamp + 20_000L }
+            )
             val followUpSale = restoredSales.recordSale(
                 workspaceId = workspaceId,
                 lines = listOf(SaleLineDraft(productId, 1_000L, 1_500L)),
