@@ -166,6 +166,7 @@
     <string name="identifier_remove_error">Impossible de supprimer cet identifiant.</string>
     <string name="price_history_load_error">Impossible de charger l’historique des prix.</string>
     <string name="recorded_date">Enregistré : %1$s</string>
+    <string name="price_history_purchase_cancelled">Achat annulé — conservé pour traçabilité</string>
     <string name="add_identifier">Ajouter un identifiant</string>
     <string name="scan_with_camera">Scanner avec la caméra</string>
     <string name="new_operation">Nouvelle opération</string>
