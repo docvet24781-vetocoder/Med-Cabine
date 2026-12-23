@@ -194,9 +194,19 @@ abstract class ProductDao {
     }
 
     @Query("""
-        SELECT * FROM price_history
-        WHERE workspaceId = :workspaceId AND productId = :productId
-        ORDER BY purchaseAt DESC, recordedAt DESC, id DESC
+        SELECT history.id AS id, history.workspaceId AS workspaceId,
+               history.productId AS productId,
+               history.purchaseOperationId AS purchaseOperationId,
+               history.priceMinor AS priceMinor, history.purchaseAt AS purchaseAt,
+               history.recordedAt AS recordedAt,
+               purchase.isVoided AS purchaseVoided
+        FROM price_history AS history
+        INNER JOIN operations AS purchase
+          ON purchase.workspaceId = history.workspaceId
+         AND purchase.id = history.purchaseOperationId
+        WHERE history.workspaceId = :workspaceId
+          AND history.productId = :productId
+        ORDER BY history.purchaseAt DESC, history.recordedAt DESC, history.id DESC
         LIMIT :limit
     """)
     abstract suspend fun priceHistory(
