@@ -7,6 +7,7 @@ import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.ProductCodeInput
 import com.medcabine.app.data.ProductCodeLookup
 import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.PriceHistoryRecord
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -61,7 +62,7 @@ class CatalogueViewModel(private val repository: CatalogueRepository) : ViewMode
     fun loadPriceHistory(
         workspaceId: String,
         productId: String,
-        onResult: (Result<List<com.medcabine.app.data.local.PriceHistoryEntity>>) -> Unit
+        onResult: (Result<List<PriceHistoryRecord>>) -> Unit
     ) {
         viewModelScope.launch { onResult(runCatching { repository.getPriceHistory(workspaceId, productId) }) }
     }
