@@ -352,6 +352,45 @@ class OperationRepositoryTest {
     }
 
     @Test
+    fun cancellingPurchaseRefreshesLatestPriceFromRemainingActivePurchases() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("purchase-price-rollback", "Purchase price rollback")
+        val earlier = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 1_000L, 100L)),
+            occurredAt = PURCHASE_DATE,
+            requestId = "price-earlier-purchase"
+        )
+        val later = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 2_000L, 250L)),
+            occurredAt = PURCHASE_DATE + 1_000L,
+            requestId = "price-later-purchase"
+        )
+
+        val latestBeforeCancellation = database.productDao().getProduct(WORKSPACE_ID, product.id)
+        assertEquals(250L, latestBeforeCancellation?.latestPurchasePriceMinor)
+        assertEquals(PURCHASE_DATE + 1_000L, latestBeforeCancellation?.latestPurchaseAt)
+
+        repository.voidPurchase(WORKSPACE_ID, later.id)
+
+        val latestAfterCancellingNewest = database.productDao().getProduct(WORKSPACE_ID, product.id)
+        assertEquals(100L, latestAfterCancellingNewest?.latestPurchasePriceMinor)
+        assertEquals(PURCHASE_DATE, latestAfterCancellingNewest?.latestPurchaseAt)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND productId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+        ))
+
+        repository.voidPurchase(WORKSPACE_ID, earlier.id)
+
+        val latestAfterCancellingAll = database.productDao().getProduct(WORKSPACE_ID, product.id)
+        assertEquals(null, latestAfterCancellingAll?.latestPurchasePriceMinor)
+        assertEquals(null, latestAfterCancellingAll?.latestPurchaseAt)
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+    }
+
+    @Test
     fun concurrentPurchaseCancellationAndManualRemovalCannotConsumeTheSameStockTwice() = runBlocking {
         seedWorkspace()
         val product = seedProduct("purchase-cancel-adjust-race", "Purchase cancel race")
