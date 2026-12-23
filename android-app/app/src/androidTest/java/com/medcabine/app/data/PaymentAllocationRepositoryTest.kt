@@ -112,6 +112,79 @@ class PaymentAllocationRepositoryTest {
         assertEquals(2_000L, remaining.outstandingAmountMinor)
     }
 
+    @Test
+    fun correctingPartialPaymentReplacesItsActiveAllocationAndPreservesAuditHistory() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("payment-correction-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE,
+            listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val original = repository.recordPayment(
+            WORKSPACE, purchase.id, 700L, PAYMENT_AT, "Initial payment"
+        )
+        val otherPayment = repository.recordPayment(
+            WORKSPACE, purchase.id, 400L, PAYMENT_AT + 1L, "Second payment"
+        )
+
+        val corrected = repository.updatePayment(
+            WORKSPACE, original.id, 900L, PAYMENT_AT + 2L, "Corrected amount"
+        )
+
+        assertEquals(OperationType.PAYMENT.name, corrected.operationType)
+        assertEquals(900L, corrected.amountMinor)
+        assertTrue(corrected.note.orEmpty().startsWith("Correction of payment "))
+        assertEquals(true, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, otherPayment.id)?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, corrected.id) }
+        ))
+        val balance = repository.observePurchaseBalances(WORKSPACE).first().single()
+        assertEquals(1_300L, balance.paidAmountMinor)
+        assertEquals(700L, balance.outstandingAmountMinor)
+        assertEquals(1_300L, database.operationDao().allocatedAmount(purchase.id))
+    }
+
+    @Test
+    fun failedPaymentCorrectionRollsBackOriginalVoidAndKeepsExistingBalance() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("payment-correction-overpay-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE,
+            listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val original = repository.recordPayment(
+            WORKSPACE, purchase.id, 700L, PAYMENT_AT, "Original"
+        )
+        repository.recordPayment(
+            WORKSPACE, purchase.id, 900L, PAYMENT_AT + 1L, "Other active payment"
+        )
+
+        val failure = runCatching {
+            repository.updatePayment(
+                WORKSPACE, original.id, 1_200L, PAYMENT_AT + 2L, "Would exceed remaining balance"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT' AND note LIKE 'Correction of payment %'",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+        val balance = repository.observePurchaseBalances(WORKSPACE).first().single()
+        assertEquals(1_600L, balance.paidAmountMinor)
+        assertEquals(400L, balance.outstandingAmountMinor)
+        assertEquals(1_600L, database.operationDao().allocatedAmount(purchase.id))
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
