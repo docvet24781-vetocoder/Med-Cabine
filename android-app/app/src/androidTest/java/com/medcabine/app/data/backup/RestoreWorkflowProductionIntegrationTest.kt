@@ -7,6 +7,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.MainActivity
 import com.medcabine.app.MedCabineApplication
+import com.medcabine.app.data.OperationRepository
+import com.medcabine.app.data.SaleLineDraft
+import com.medcabine.app.data.SaleRepository
 import com.medcabine.app.data.local.DatabaseReplacementOutcome
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
@@ -276,6 +279,50 @@ class RestoreWorkflowProductionIntegrationTest {
             }
             assertTrue("The importer must not mutate the caller-owned backup bytes.",
                 archiveBytes.contentEquals(inputStore.originalBytes))
+
+            // Exercise real application repositories against the restored Room session,
+            // not only DAO reads: restored relations must remain usable for new operations.
+            val restoredDatabase = application.databaseSessionController.currentSession().database
+            val restoredOperations = OperationRepository(
+                database = restoredDatabase,
+                operationDao = restoredDatabase.operationDao(),
+                productDao = restoredDatabase.productDao()
+            ) { timestamp + 10_000L }
+            val followUpPayment = restoredOperations.recordPayment(
+                workspaceId = workspaceId,
+                purchaseOperationId = purchaseId,
+                amountMinor = 1_000L,
+                occurredAt = timestamp + 10_000L,
+                note = "Post-restore payment verification"
+            )
+            assertEquals("PAYMENT", followUpPayment.operationType)
+            assertEquals(6_000L, restoredDatabase.operationDao().allocatedAmount(purchaseId))
+            assertEquals(6_500L, restoredDatabase.operationDao().getById(workspaceId, purchaseId)!!.amountMinor -
+                restoredDatabase.operationDao().allocatedAmount(purchaseId))
+
+            val restoredSales = SaleRepository(
+                database = restoredDatabase,
+                operationDao = restoredDatabase.operationDao(),
+                productDao = restoredDatabase.productDao(),
+                stockMovementDao = restoredDatabase.stockMovementDao()
+            ) { timestamp + 20_000L }
+            val followUpSale = restoredSales.recordSale(
+                workspaceId = workspaceId,
+                lines = listOf(SaleLineDraft(productId, 1_000L, 1_500L)),
+                occurredAt = timestamp + 20_000L,
+                customerName = "Post-restore customer",
+                note = "Post-restore sale verification",
+                requestId = "restore-follow-up-sale-$workspaceId"
+            )
+            assertEquals("SALE", followUpSale.operationType)
+            assertEquals(1, restoredDatabase.operationDao().getSaleLines(workspaceId, followUpSale.id).size)
+            assertEquals(1_500L, restoredDatabase.stockMovementDao().getBalance(workspaceId, productId))
+            val followUpSaleMovement = restoredDatabase.stockMovementDao()
+                .getBySourceOperation(workspaceId, followUpSale.id).single()
+            assertEquals(-1_000L, followUpSaleMovement.quantityDeltaMilli)
+            assertEquals(2_500L, followUpSaleMovement.quantityBeforeMilli)
+            assertEquals(1_500L, followUpSaleMovement.quantityAfterMilli)
+            assertEquals("ok", restoredDatabase.readString("PRAGMA integrity_check"))
         } finally {
             scenario.close()
         }
