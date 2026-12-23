@@ -261,6 +261,13 @@ class OperationRepository(
                 }
                 stockDao.insertAll(reversals)
                 operationDao.setVoided(workspaceId, operationId, true)
+                lines.map { it.productId }.distinct().forEach { productId ->
+                    require(productDao.refreshLatestActivePurchasePrice(
+                        workspaceId = workspaceId,
+                        productId = productId,
+                        updatedAt = timestamp
+                    ) == 1) { "Product disappeared while refreshing its latest purchase price." }
+                }
                 purchase.copy(isVoided = true)
             }
         }
