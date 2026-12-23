@@ -213,5 +213,5 @@ abstract class ProductDao {
         workspaceId: String,
         productId: String,
         limit: Int = 100
-    ): List<PriceHistoryEntity>
+    ): List<PriceHistoryRecord>
 }
