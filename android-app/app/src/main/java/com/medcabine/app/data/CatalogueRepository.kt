@@ -7,6 +7,7 @@ import com.medcabine.app.data.local.ProductCodeEntity
 import com.medcabine.app.data.local.ProductCodeDao
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.PriceHistoryRecord
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -133,7 +134,7 @@ class CatalogueRepository(
         return operationGate.observe(productCodeDao.observeForProduct(workspaceId, productId))
     }
 
-    suspend fun getPriceHistory(workspaceId: String, productId: String, limit: Int = DEFAULT_HISTORY_LIMIT): List<com.medcabine.app.data.local.PriceHistoryEntity> =
+    suspend fun getPriceHistory(workspaceId: String, productId: String, limit: Int = DEFAULT_HISTORY_LIMIT): List<PriceHistoryRecord> =
         operationGate.withOperation {
             require(workspaceId.isNotBlank()) { "Workspace is required." }
             require(productId.isNotBlank()) { "Product is required." }
