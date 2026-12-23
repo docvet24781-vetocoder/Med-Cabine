@@ -150,7 +150,9 @@ class OperationHistoryScreenComposeTest {
         // before querying the Details action.
         composeRule.onNodeWithText("UI audit expense").performScrollTo()
         val detailsLabel = context.getString(R.string.details)
-        composeRule.onNodeWithText(detailsLabel).performClick()
+        // The details action may still be below the viewport after the card's note
+        // is brought into view. Scroll the action itself before clicking it.
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit))
