@@ -43,3 +43,15 @@ data class PriceHistoryEntity(
     val purchaseAt: Long,
     val recordedAt: Long
 )
+
+/** Read model that keeps cancelled purchases visible but explicitly labelled. */
+data class PriceHistoryRecord(
+    val id: String,
+    val workspaceId: String,
+    val productId: String,
+    val purchaseOperationId: String,
+    val priceMinor: Long,
+    val purchaseAt: Long,
+    val recordedAt: Long,
+    val purchaseVoided: Boolean
+)
