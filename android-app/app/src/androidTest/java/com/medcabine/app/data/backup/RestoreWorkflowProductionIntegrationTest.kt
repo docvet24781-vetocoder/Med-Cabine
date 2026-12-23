@@ -87,6 +87,42 @@ class RestoreWorkflowProductionIntegrationTest {
         }
     }
 
+    @Test
+    fun malformedArchiveFailsBeforeQuiescenceAndLeavesLiveRoomSessionUntouched() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<MedCabineApplication>()
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        val source = Uri.parse("content://restore-integration/malformed-backup")
+        val originalSession = application.databaseSessionController.currentSession()
+        val originalWorkspaceCount = originalSession.database.workspaceDao().countActive()
+        val malformedBytes = ByteArray(128) { (it * 31).toByte() }
+        val inputStore = TrackingInputDocumentStore(source, malformedBytes)
+
+        try {
+            val workflow = RestoreWorkflow.from(context, application, inputStore)
+            var rejected = false
+            try {
+                workflow.restore(source)
+            } catch (_: Exception) {
+                rejected = true
+            }
+
+            assertTrue("A malformed backup must be rejected during import/preflight.", rejected)
+            val currentSession = application.databaseSessionController.currentSession()
+            assertEquals("A rejected backup must not publish a new Room session.",
+                originalSession.generation, currentSession.generation)
+            assertTrue("The original Room session must remain the active instance.",
+                originalSession === currentSession)
+            assertEquals(originalWorkspaceCount, currentSession.database.workspaceDao().countActive())
+            assertEquals("ok", currentSession.database.readString("PRAGMA integrity_check"))
+            assertEquals("The importer must open the selected SAF stream once.", 1, inputStore.openCount.get())
+            assertEquals("The importer must close its stream after malformed input.", 1, inputStore.closedCount.get())
+            assertTrue("The caller-owned malformed document bytes must remain unchanged.",
+                malformedBytes.contentEquals(inputStore.originalBytes))
+        } finally {
+            scenario.close()
+        }
+    }
+
     private class TrackingInputDocumentStore(
         private val expectedUri: Uri,
         bytes: ByteArray
