@@ -1314,7 +1314,10 @@ class OperationHistoryScreenComposeTest {
         val corrected = incomeRows.single { it.id != originalIncome.id }
         assertFalse(corrected.isVoided)
         assertEquals(1_250L, corrected.amountMinor)
-        assertEquals(2_000, corrected.note?.length)
+        val correctedNote = corrected.note ?: throw AssertionError("Corrected income must retain its audit note")
+        assertTrue(correctedNote.startsWith("Correction of operation "))
+        assertTrue(correctedNote.endsWith("x".repeat(2_000)))
+        assertEquals(2_000, correctedNote.substringAfter(" — ").length)
     }
 
     private companion object {
