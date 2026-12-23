@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.medcabine.app.data.ProductCodePolicy
-import com.medcabine.app.data.local.PriceHistoryEntity
+import com.medcabine.app.data.local.PriceHistoryRecord
 import com.medcabine.app.data.local.ProductCodeEntity
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -58,7 +58,7 @@ fun ProductDetailScreen(
     val context = LocalContext.current
     val codes by viewModel.observeProductCodes(workspace.id, product.id)
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    var history by remember(workspace.id, product.id) { mutableStateOf<List<PriceHistoryEntity>>(emptyList()) }
+    var history by remember(workspace.id, product.id) { mutableStateOf<List<PriceHistoryRecord>>(emptyList()) }
     var historyError by remember(workspace.id, product.id) { mutableStateOf<String?>(null) }
     var showAddCode by rememberSaveable(workspace.id, product.id) { mutableStateOf(false) }
     var showScanner by rememberSaveable { mutableStateOf(false) }
@@ -289,11 +289,19 @@ private fun DetailValue(label: String, value: String) {
 }
 
 @Composable
-private fun PriceHistoryRow(entry: PriceHistoryEntity, currencyCode: String) {
+private fun PriceHistoryRow(entry: PriceHistoryRecord, currencyCode: String) {
     Card(shape = RoundedCornerShape(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(formatDate(entry.purchaseAt), fontWeight = FontWeight.SemiBold)
+                if (entry.purchaseVoided) {
+                    Text(
+                        stringResource(R.string.price_history_purchase_cancelled),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Text(stringResource(R.string.recorded_date, formatDate(entry.recordedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(formatMoney(entry.priceMinor, currencyCode), fontWeight = FontWeight.Bold)
