@@ -141,6 +141,43 @@ abstract class ProductDao {
         recordedAt: Long
     ): Int
 
+    @Query("""
+        UPDATE products
+        SET latestPurchasePriceMinor = (
+                SELECT history.priceMinor
+                FROM price_history AS history
+                INNER JOIN operations AS purchase
+                  ON purchase.workspaceId = history.workspaceId
+                 AND purchase.id = history.purchaseOperationId
+                WHERE history.workspaceId = :workspaceId
+                  AND history.productId = :productId
+                  AND purchase.operationType = 'PURCHASE'
+                  AND purchase.isVoided = 0
+                ORDER BY history.purchaseAt DESC, history.recordedAt DESC, history.id DESC
+                LIMIT 1
+            ),
+            latestPurchaseAt = (
+                SELECT history.purchaseAt
+                FROM price_history AS history
+                INNER JOIN operations AS purchase
+                  ON purchase.workspaceId = history.workspaceId
+                 AND purchase.id = history.purchaseOperationId
+                WHERE history.workspaceId = :workspaceId
+                  AND history.productId = :productId
+                  AND purchase.operationType = 'PURCHASE'
+                  AND purchase.isVoided = 0
+                ORDER BY history.purchaseAt DESC, history.recordedAt DESC, history.id DESC
+                LIMIT 1
+            ),
+            updatedAt = :updatedAt
+        WHERE workspaceId = :workspaceId AND id = :productId
+    """)
+    abstract suspend fun refreshLatestActivePurchasePrice(
+        workspaceId: String,
+        productId: String,
+        updatedAt: Long
+    ): Int
+
     @Transaction
     open suspend fun recordPurchasePrice(history: PriceHistoryEntity) {
         require(history.priceMinor >= 0) { "Purchase price cannot be negative." }
