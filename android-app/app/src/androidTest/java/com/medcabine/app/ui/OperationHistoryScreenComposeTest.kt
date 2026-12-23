@@ -145,11 +145,12 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
+        // The operation card is below the history filters in a LazyColumn.
+        // Scroll to its stable, seeded note first so the lazy item is composed
+        // before querying the Details action.
+        composeRule.onNodeWithText("UI audit expense").performScrollTo()
         val detailsLabel = context.getString(R.string.details)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(detailsLabel).performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit))
