@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -446,7 +447,10 @@ private fun OperationHistoryCard(operation: OperationHistoryRow, currency: Strin
             operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it), style = MaterialTheme.typography.bodySmall) }
             operation.counterpartyWorkspaceName?.let { Text(stringResource(R.string.related_workspace_value, it), style = MaterialTheme.typography.bodySmall) }
             operation.note?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            TextButton(onClick = onDetails) { Text(stringResource(R.string.details)) }
+            TextButton(
+                modifier = Modifier.testTag("operation-details-${operation.id}"),
+                onClick = onDetails
+            ) { Text(stringResource(R.string.details)) }
         }
     }
 }
