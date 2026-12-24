@@ -317,4 +317,9 @@
     <string name="operation_edit_success">Correction saved. The previous record remains in history.</string>
     <string name="operation_void_success">Operation cancelled and retained in history.</string>
     <string name="operation_action_error">The operation could not be changed.</string>
+    <string name="payment_select_multiple">Select multiple</string>
+    <string name="payment_multiple_selected">Pay selected purchases (%1$d)</string>
+    <string name="payment_multiple_title">Multiple purchase payment</string>
+    <string name="payment_multiple_hint">Selected purchases: %1$d. Total outstanding: %2$s. Allocation is oldest first.</string>
+    <string name="payment_multiple_saved">Payment saved: %1$s</string>
 </resources>
