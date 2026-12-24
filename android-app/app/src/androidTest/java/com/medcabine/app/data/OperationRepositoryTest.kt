@@ -352,6 +352,56 @@ class OperationRepositoryTest {
     }
 
     @Test
+    fun cancellingMultiLinePurchaseRestoresEveryProductBalanceAndAuditsExactReversals() = runBlocking {
+        seedWorkspace()
+        val firstProduct = seedProduct("multi-line-success-first", "First product")
+        val secondProduct = seedProduct("multi-line-success-second", "Second product")
+        repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(firstProduct.id, 5_000L, 100L)),
+            occurredAt = PURCHASE_DATE - 2L, requestId = "multi-line-success-baseline-first"
+        )
+        repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(secondProduct.id, 7_000L, 200L)),
+            occurredAt = PURCHASE_DATE - 1L, requestId = "multi-line-success-baseline-second"
+        )
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(
+                PurchaseLineDraft(firstProduct.id, 1_000L, 150L),
+                PurchaseLineDraft(secondProduct.id, 2_000L, 250L)
+            ),
+            occurredAt = PURCHASE_DATE,
+            requestId = "multi-line-success-target"
+        )
+        val purchaseLines = database.operationDao().getPurchaseLines(WORKSPACE_ID, purchase.id)
+        val receipts = database.stockMovementDao().getBySourceOperation(WORKSPACE_ID, purchase.id)
+        assertEquals(2, purchaseLines.size)
+        assertEquals(2, receipts.size)
+        assertEquals(6_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, firstProduct.id))
+        assertEquals(9_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, secondProduct.id))
+
+        repository.voidPurchase(WORKSPACE_ID, purchase.id)
+
+        assertEquals(5_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, firstProduct.id))
+        assertEquals(7_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, secondProduct.id))
+        val reversals = database.stockMovementDao().getBySourceOperation(WORKSPACE_ID, purchase.id)
+            .filter { it.movementType == "PURCHASE_REVERSAL" }
+        assertEquals(2, reversals.size)
+        purchaseLines.forEach { line ->
+            val receipt = receipts.single { it.sourceLineId == line.id }
+            val reversal = reversals.single { it.reversalOfMovementId == receipt.id }
+            assertEquals(line.id, reversal.sourceLineId)
+            assertEquals(line.productId, reversal.productId)
+            assertEquals(-line.quantityMilli, reversal.quantityDeltaMilli)
+            assertEquals(receipt.quantityAfterMilli, reversal.quantityBeforeMilli)
+            assertEquals(receipt.quantityBeforeMilli, reversal.quantityAfterMilli)
+        }
+        assertEquals(100L, database.productDao().getProduct(WORKSPACE_ID, firstProduct.id)?.latestPurchasePriceMinor)
+        assertEquals(200L, database.productDao().getProduct(WORKSPACE_ID, secondProduct.id)?.latestPurchasePriceMinor)
+        assertEquals(true, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+    }
+
+    @Test
     fun cancellingPurchaseRefreshesLatestPriceFromRemainingActivePurchases() = runBlocking {
         seedWorkspace()
         val product = seedProduct("purchase-price-rollback", "Purchase price rollback")
