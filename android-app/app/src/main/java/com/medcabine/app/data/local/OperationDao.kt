@@ -355,6 +355,20 @@ interface OperationDao {
     ): List<PaymentAllocationEntity>
 
     @Query("""
+        UPDATE payment_allocations
+        SET amountMinor = :amountMinor
+        WHERE workspaceId = :workspaceId
+          AND paymentOperationId = :operationId
+          AND id = :allocationId
+    """)
+    suspend fun updateAllocationAmount(
+        workspaceId: String,
+        operationId: String,
+        allocationId: String,
+        amountMinor: Long
+    ): Int
+
+    @Query("""
         SELECT COUNT(*) FROM payment_allocations
         WHERE workspaceId = :workspaceId AND paymentOperationId = :operationId
     """)
