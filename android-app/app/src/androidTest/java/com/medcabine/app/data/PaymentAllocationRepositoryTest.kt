@@ -284,6 +284,48 @@ class PaymentAllocationRepositoryTest {
         assertEquals(1, repository.observeOpenPurchaseBalances(OTHER_WORKSPACE).first().size)
     }
 
+    @Test
+    fun correctingMultiPurchasePaymentReallocatesFifoAndPreservesOriginalAllocations() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("fifo-correction-product", WORKSPACE)
+        val oldest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val middle = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
+            occurredAt = PURCHASE_AT + 1L
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)),
+            occurredAt = PURCHASE_AT + 2L
+        )
+        val original = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(oldest.id, middle.id, newest.id), 7_500L, PAYMENT_AT
+        )
+
+        val corrected = repository.updatePayment(
+            WORKSPACE, original.id, 7_000L, PAYMENT_AT + 1L, "Corrected multi-payment"
+        )
+
+        assertEquals(true, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, corrected.id) }
+        ))
+        assertEquals(5_000L, database.operationDao().allocatedAmount(oldest.id))
+        assertEquals(2_000L, database.operationDao().allocatedAmount(middle.id))
+        assertEquals(0L, database.operationDao().allocatedAmount(newest.id))
+        assertEquals(7_000L, database.readLong(
+            "SELECT COALESCE(SUM(amountMinor), 0) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, corrected.id) }
+        ))
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
