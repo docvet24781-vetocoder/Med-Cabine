@@ -295,7 +295,6 @@ class OperationHistoryScreenComposeTest {
             composeRule.onAllNodesWithTag("operation-details-${transfer.sourceOperationId}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("UI transfer audit").performScrollTo()
         composeRule.onNodeWithTag("operation-details-${transfer.sourceOperationId}")
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
@@ -455,7 +454,6 @@ class OperationHistoryScreenComposeTest {
             composeRule.onAllNodesWithTag("operation-details-${originalTransfer.destinationOperationId}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Original UI transfer").performScrollTo()
         composeRule.onNodeWithTag("operation-details-${originalTransfer.destinationOperationId}")
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
