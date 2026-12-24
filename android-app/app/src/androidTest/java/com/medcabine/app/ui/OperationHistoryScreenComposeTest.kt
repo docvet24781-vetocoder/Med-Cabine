@@ -1416,6 +1416,27 @@ class OperationHistoryScreenComposeTest {
                 customerName = "Customer Delta",
                 note = "Itemized sale"
             )
+
+            // Verify the repository contract independently from Compose scheduling.
+            val purchase = operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.PURCHASE)
+            ).first().single()
+            val purchaseLines = operationRepository.getPurchaseLineDetails(workspace.id, purchase.id)
+            assertEquals(1, purchaseLines.size)
+            assertEquals("Itemized history product", purchaseLines.single().productName)
+            assertEquals(2_500L, purchaseLines.single().quantityMilli)
+            assertEquals(500L, purchaseLines.single().unitPriceMinor)
+
+            val sale = operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.SALE)
+            ).first().single()
+            val saleLines = saleRepository.getSaleLineDetails(workspace.id, sale.id)
+            assertEquals(1, saleLines.size)
+            assertEquals("Itemized history product", saleLines.single().productName)
+            assertEquals(1_000L, saleLines.single().quantityMilli)
+            assertEquals(8_000L, saleLines.single().unitPriceMinor)
         }
 
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
@@ -1424,13 +1445,17 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.purchases)).performClick()
-        val detailsLabel = context.getString(R.string.details)
+        // Wait for the filtered Flow to replace the previous (expense) page before
+        // opening a card. Otherwise the stale first Details action can open the wrong row.
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Itemized purchase")
+                .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithText("Itemized purchase").performScrollTo()
+        val detailsLabel = context.getString(R.string.details)
         composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
-        // Itemized lines are loaded asynchronously after the details dialog opens.
-        // Wait for the repository-backed content instead of asserting on the first frame.
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("Itemized history product")
                 .fetchSemanticsNodes().isNotEmpty()
@@ -1443,9 +1468,13 @@ class OperationHistoryScreenComposeTest {
 
         composeRule.onNodeWithText(context.getString(R.string.sale_title)).performClick()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Itemized sale")
+                .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithText("Itemized sale").performScrollTo()
         composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("Itemized history product")
                 .fetchSemanticsNodes().isNotEmpty()
