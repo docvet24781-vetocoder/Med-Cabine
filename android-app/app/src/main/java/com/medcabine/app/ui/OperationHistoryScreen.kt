@@ -426,7 +426,10 @@ private fun OperationHistoryCard(operation: OperationHistoryRow, currency: Strin
         "TRANSFER" -> if (operation.transferDirection == "OUTGOING") stringResource(R.string.outgoing_transfer) else stringResource(R.string.incoming_transfer)
         else -> operation.operationType
     }
-    Card(shape = RoundedCornerShape(18.dp)) {
+    Card(
+        modifier = Modifier.testTag("operation-history-${operation.id}"),
+        shape = RoundedCornerShape(18.dp)
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(typeLabel, fontWeight = FontWeight.SemiBold)
