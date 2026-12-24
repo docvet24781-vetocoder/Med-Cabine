@@ -1404,7 +1404,7 @@ class OperationHistoryScreenComposeTest {
             database.productDao().insertProduct(product)
             operationRepository.recordPurchase(
                 workspace.id,
-                listOf(PurchaseLineDraft(product.id, 2_500L, 12_500L)),
+                listOf(PurchaseLineDraft(product.id, 2_500L, 500L)),
                 occurredAt = FIXED_TIME,
                 note = "Itemized purchase",
                 supplierName = "Supplier Gamma"
