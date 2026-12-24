@@ -1,6 +1,7 @@
 package com.medcabine.app.data
 
 import androidx.room.Room
+import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.core.app.ApplicationProvider
