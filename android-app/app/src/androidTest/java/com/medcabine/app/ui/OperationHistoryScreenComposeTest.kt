@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import android.widget.FrameLayout
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
@@ -107,7 +108,8 @@ class OperationHistoryScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithTag("operation-details-${purchaseOperation.id}")
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_active_status))
@@ -146,14 +148,16 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        // The operation card is below the history filters in a LazyColumn.
-        // Scroll to its stable, seeded note first so the lazy item is composed
-        // before querying the Details action.
+        // Wait until the repository-backed history Flow has emitted the seeded row.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("UI audit expense").performScrollTo()
         val detailsLabel = context.getString(R.string.details)
         // The details action may still be below the viewport after the card's note
         // is brought into view. Scroll the action itself before clicking it.
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithTag("operation-details-${saleOperation.id}")
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit))
@@ -1371,7 +1375,12 @@ class OperationHistoryScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Combined supplier settlement")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Combined supplier settlement").performScrollTo()
+        composeRule.onNodeWithTag("operation-details-${payment.id}").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.waitUntil(5_000) {
@@ -1402,14 +1411,14 @@ class OperationHistoryScreenComposeTest {
                 updatedAt = FIXED_TIME
             )
             database.productDao().insertProduct(product)
-            operationRepository.recordPurchase(
+            val purchaseOperation = operationRepository.recordPurchase(
                 workspace.id,
                 listOf(PurchaseLineDraft(product.id, 2_500L, 500L)),
                 occurredAt = FIXED_TIME,
                 note = "Itemized purchase",
                 supplierName = "Supplier Gamma"
             )
-            saleRepository.recordSale(
+            val saleOperation = saleRepository.recordSale(
                 workspace.id,
                 listOf(SaleLineDraft(product.id, 1_000L, 8_000L)),
                 occurredAt = FIXED_TIME + 1L,
