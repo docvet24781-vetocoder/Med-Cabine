@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import com.medcabine.app.data.OperationHistoryFilter
 import com.medcabine.app.data.OperationHistorySort
 import com.medcabine.app.data.OperationType
 import com.medcabine.app.data.local.OperationHistoryRow
+import com.medcabine.app.data.local.PaymentAllocationDetailRow
 import com.medcabine.app.data.local.WorkspaceEntity
 import java.time.Instant
 import java.time.ZoneId
@@ -72,6 +74,23 @@ fun OperationHistoryScreen(
     var editAmount by rememberSaveable { mutableStateOf("") }
     var editNote by rememberSaveable { mutableStateOf("") }
     var actionError by remember { mutableStateOf(false) }
+    var paymentAllocationDetails by remember { mutableStateOf<List<PaymentAllocationDetailRow>>(emptyList()) }
+    var paymentAllocationLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedOperation?.id) {
+        val operation = selectedOperation
+        paymentAllocationDetails = emptyList()
+        paymentAllocationLoading = operation?.operationType == OperationType.PAYMENT.name
+        if (operation?.operationType == OperationType.PAYMENT.name) {
+            viewModel.loadPaymentAllocationDetails(workspace.id, operation.id) { result ->
+                paymentAllocationDetails = result.getOrElse {
+                    actionError = true
+                    emptyList()
+                }
+                paymentAllocationLoading = false
+            }
+        }
+    }
 
     val invalidDateRange = fromDate != null && toDate != null && toDate!! < fromDate!!
     val filter = remember(selectedType, search, sort, fromDate, toDate, offset) {
@@ -192,6 +211,34 @@ fun OperationHistoryScreen(
                         color = if (operation.isVoided) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold)
                     operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it)) }
+                    if (operation.operationType == OperationType.PAYMENT.name) {
+                        Text(stringResource(R.string.payment) + " — " + stringResource(R.string.purchase), fontWeight = FontWeight.SemiBold)
+                        if (paymentAllocationLoading) {
+                            Text(stringResource(R.string.loading))
+                        } else {
+                            paymentAllocationDetails.forEachIndexed { index, allocation ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        stringResource(R.string.purchase) + " " + (index + 1) +
+                                            " · " + historyDate(allocation.occurredAt),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    allocation.supplierName?.takeIf(String::isNotBlank)?.let {
+                                        Text(stringResource(R.string.supplier_value, it), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (allocation.purchaseIsVoided) {
+                                        Text(stringResource(R.string.operation_voided_status), color = MaterialTheme.colorScheme.error)
+                                    }
+                                    Text(
+                                        stringResource(R.string.amount_currency, workspace.currencyCode) + ": " +
+                                            MoneyAmount.formatMinorUnits(allocation.allocatedAmountMinor) +
+                                            " / " + MoneyAmount.formatMinorUnits(allocation.purchaseAmountMinor),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
                     operation.counterpartyWorkspaceName?.let { Text(stringResource(R.string.related_workspace_value, it)) }
                     operation.note?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.operation_note_value, it)) }
                 }
