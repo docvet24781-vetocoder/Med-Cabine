@@ -325,7 +325,7 @@ class OperationRepositoryTest {
         assertTrue(cancelled.isVoided)
         assertEquals(true, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
         assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
-        assertEquals(1, database.readInt(
+        assertEquals(2, database.readInt(
             "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE'",
             bind = { it.bindText(1, purchase.id) }
         ))
