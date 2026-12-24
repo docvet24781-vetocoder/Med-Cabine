@@ -644,6 +644,66 @@ class OperationRepositoryTest {
         ))
     }
 
+    @Test
+    fun cancellingMultiLinePurchaseRollsBackEveryReversalWhenOneProductStockWasConsumed() = runBlocking {
+        seedWorkspace()
+        val firstProduct = seedProduct("multi-line-cancel-first", "First product")
+        val secondProduct = seedProduct("multi-line-cancel-second", "Second product")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(
+                PurchaseLineDraft(firstProduct.id, 1_000L, 125L),
+                PurchaseLineDraft(secondProduct.id, 2_000L, 250L)
+            ),
+            occurredAt = PURCHASE_DATE,
+            requestId = "multi-line-cancel-atomicity"
+        )
+        database.stockMovementDao().insertAll(
+            listOf(
+                StockMovementEntity(
+                    id = "consume-second-product-before-cancel",
+                    workspaceId = WORKSPACE_ID,
+                    productId = secondProduct.id,
+                    quantityDeltaMilli = -1_500L,
+                    quantityBeforeMilli = 2_000L,
+                    quantityAfterMilli = 500L,
+                    movementType = "SALE",
+                    sourceOperationId = null,
+                    sourceLineId = null,
+                    reversalOfMovementId = null,
+                    idempotencyKey = "consume-second-product-before-cancel",
+                    occurredAt = PURCHASE_DATE + 1L,
+                    createdAt = FIXED_RECORDED_AT,
+                    note = "Previously consumed stock"
+                )
+            )
+        )
+
+        val error = runCatching {
+            repository.voidPurchase(WORKSPACE_ID, purchase.id)
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(error!!.message.orEmpty().contains("Insufficient current stock"))
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, firstProduct.id))
+        assertEquals(500L, database.stockMovementDao().getBalance(WORKSPACE_ID, secondProduct.id))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE purchaseOperationId = ?",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+        assertEquals(125L, database.productDao().getProduct(WORKSPACE_ID, firstProduct.id)?.latestPurchasePriceMinor)
+        assertEquals(250L, database.productDao().getProduct(WORKSPACE_ID, secondProduct.id)?.latestPurchasePriceMinor)
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(
