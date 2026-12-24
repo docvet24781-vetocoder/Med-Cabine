@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import com.medcabine.app.data.OperationHistoryFilter
 import com.medcabine.app.data.OperationRepository
+import com.medcabine.app.data.local.PaymentAllocationDetailRow
 
 class OperationHistoryViewModel(
     private val repository: OperationRepository,
@@ -13,6 +14,16 @@ class OperationHistoryViewModel(
 ) : ViewModel() {
     fun observeHistory(workspaceId: String, filter: OperationHistoryFilter) =
         repository.observeHistory(workspaceId, filter)
+
+    fun loadPaymentAllocationDetails(
+        workspaceId: String,
+        operationId: String,
+        onResult: (Result<List<PaymentAllocationDetailRow>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.getPaymentAllocationDetails(workspaceId, operationId) })
+        }
+    }
 
     fun updateSimpleOperation(
         workspaceId: String,
