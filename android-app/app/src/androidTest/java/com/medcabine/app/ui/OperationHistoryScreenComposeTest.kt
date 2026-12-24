@@ -108,7 +108,12 @@ class OperationHistoryScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("UI transfer audit").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("UI transfer audit").performScrollTo()
+        composeRule.onNodeWithTag("operation-details-${transfer.sourceOperationId}")
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_active_status))
@@ -155,7 +160,12 @@ class OperationHistoryScreenComposeTest {
         val detailsLabel = context.getString(R.string.details)
         // The details action may still be below the viewport after the card's note
         // is brought into view. Scroll the action itself before clicking it.
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Original UI transfer").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Original UI transfer").performScrollTo()
+        composeRule.onNodeWithTag("operation-details-${originalTransfer.destinationOperationId}")
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit))
@@ -1494,8 +1504,10 @@ class OperationHistoryScreenComposeTest {
         }
         composeRule.onNodeWithText("Itemized history product", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.quantity_value, "1 unité")).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.unit_price_value, "8.00 DZD")).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.line_total_value, "8.00", "DZD")).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.unit_price_value, "8.00 DZD"))
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.line_total_value, "8.00", "DZD"))
+            .performScrollTo().assertIsDisplayed()
     }
 
     private companion object {
