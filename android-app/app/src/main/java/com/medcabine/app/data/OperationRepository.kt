@@ -504,27 +504,44 @@ class OperationRepository(
                 require(original.operationType == OperationType.PAYMENT.name && !original.isVoided) {
                     "Only an active payment can be corrected."
                 }
-                require(operationDao.countPaymentAllocationsForOperation(workspaceId, operationId) == 1) {
-                    "Payment must have exactly one allocation; correction is blocked."
+                val originalAllocations = operationDao.getPaymentAllocationsForOperation(workspaceId, operationId)
+                require(originalAllocations.isNotEmpty()) {
+                    "Payment has no purchase allocations; correction is blocked."
                 }
-                val allocation = operationDao.getPaymentAllocationForOperation(workspaceId, operationId)
-                    ?: throw IllegalStateException("Payment has no purchase allocation; correction is blocked.")
-                require(allocation.workspaceId == workspaceId &&
-                    allocation.amountMinor == original.amountMinor && allocation.amountMinor > 0) {
-                    "Payment allocation does not match the payment amount; correction is blocked."
+                require(originalAllocations.all { it.workspaceId == workspaceId && it.amountMinor > 0L } &&
+                    originalAllocations.map { it.purchaseOperationId }.distinct().size == originalAllocations.size) {
+                    "Payment allocations are invalid or duplicated; correction is blocked."
                 }
-                val purchase = operationDao.getById(workspaceId, allocation.purchaseOperationId)
-                    ?: throw IllegalStateException("The linked purchase is missing; correction is blocked.")
-                require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
-                    "The linked purchase is no longer valid; correction is blocked."
+                val originalAllocatedTotal = originalAllocations.fold(0L) { total, allocation ->
+                    Math.addExact(total, allocation.amountMinor)
                 }
+                require(originalAllocatedTotal == original.amountMinor) {
+                    "Payment allocation total does not match the payment amount; correction is blocked."
+                }
+                val selectedPurchaseIds = originalAllocations.map { it.purchaseOperationId }.toSet()
+                selectedPurchaseIds.forEach { purchaseId ->
+                    val purchase = operationDao.getById(workspaceId, purchaseId)
+                        ?: throw IllegalStateException("A linked purchase is missing; correction is blocked.")
+                    require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
+                        "A linked purchase is no longer valid; correction is blocked."
+                    }
+                }
+
+                // Void only inside this transaction. Any failed preflight below rolls it back.
                 operationDao.setVoided(workspaceId, operationId, true)
-                val alreadyPaid = operationDao.allocatedAmount(purchase.id)
-                require(purchase.amountMinor > 0 && alreadyPaid in 0..purchase.amountMinor) {
-                    "Invalid purchase balance; payment correction is blocked."
+                val openPurchases = operationDao.getOpenPurchaseBalancesForFifo(workspaceId)
+                    .filter { it.purchaseOperationId in selectedPurchaseIds }
+                val totalOutstanding = openPurchases.fold(0L) { total, purchase ->
+                    require(purchase.purchaseAmountMinor > 0L &&
+                        purchase.paidAmountMinor in 0L..purchase.purchaseAmountMinor) {
+                        "A linked purchase has an invalid balance; payment correction is blocked."
+                    }
+                    Math.addExact(total, purchase.outstandingAmountMinor)
                 }
-                val outstanding = Math.subtractExact(purchase.amountMinor, alreadyPaid)
-                require(amountMinor <= outstanding) { "Corrected payment exceeds the outstanding purchase balance." }
+                require(amountMinor <= totalOutstanding) {
+                    "Corrected payment exceeds the remaining balance of its linked purchases."
+                }
+
                 val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
                 val replacement = OperationEntity(
                     id = UUID.randomUUID().toString(), workspaceId = workspaceId,
@@ -536,11 +553,23 @@ class OperationRepository(
                     }
                 )
                 operationDao.insert(replacement)
-                operationDao.insertAllocation(PaymentAllocationEntity(
-                    id = UUID.randomUUID().toString(), workspaceId = workspaceId,
-                    paymentOperationId = replacement.id, purchaseOperationId = purchase.id,
-                    amountMinor = amountMinor
-                ))
+                var unallocated = amountMinor
+                openPurchases.forEach { purchase ->
+                    if (unallocated == 0L) return@forEach
+                    val allocationAmount = minOf(unallocated, purchase.outstandingAmountMinor)
+                    if (allocationAmount > 0L) {
+                        operationDao.insertAllocation(PaymentAllocationEntity(
+                            id = UUID.randomUUID().toString(), workspaceId = workspaceId,
+                            paymentOperationId = replacement.id,
+                            purchaseOperationId = purchase.purchaseOperationId,
+                            amountMinor = allocationAmount
+                        ))
+                        unallocated = Math.subtractExact(unallocated, allocationAmount)
+                    }
+                }
+                check(unallocated == 0L) {
+                    "Corrected payment allocation did not reconcile with its amount."
+                }
                 replacement
             }
         }
