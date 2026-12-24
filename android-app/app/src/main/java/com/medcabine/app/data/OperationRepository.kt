@@ -77,7 +77,7 @@ class OperationRepository(
         val lines = operationDao.getPurchaseLineDetails(workspaceId, operationId)
         require(lines.isNotEmpty()) { "Purchase line details are missing." }
         val total = lines.fold(0L) { sum, line ->
-            require(line.quantityMilli > 0L && line.unitPriceMinor > 0L && line.lineTotalMinor > 0L) {
+            require(line.quantityMilli > 0L && line.unitPriceMinor >= 0L && line.lineTotalMinor >= 0L) {
                 "Purchase line contains an invalid quantity or amount."
             }
             Math.addExact(sum, line.lineTotalMinor)
