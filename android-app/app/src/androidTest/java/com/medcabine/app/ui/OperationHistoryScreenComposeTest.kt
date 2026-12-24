@@ -105,11 +105,13 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        val detailsLabel = context.getString(R.string.details)
+        val historyRowTag = "operation-history-$originalOperationId"
+        val detailsTag = "operation-details-$originalOperationId"
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_active_status))
@@ -148,15 +150,13 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        // Wait until the repository-backed history Flow has emitted the seeded row.
+        val historyRowTag = "operation-history-$originalOperationId"
+        val detailsTag = "operation-details-$originalOperationId"
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("UI audit expense").performScrollTo()
-        val detailsLabel = context.getString(R.string.details)
-        // The details action may still be below the viewport after the card's note
-        // is brought into view. Scroll the action itself before clicking it.
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit))
