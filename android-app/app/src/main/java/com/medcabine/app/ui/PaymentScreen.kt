@@ -38,7 +38,12 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
         }
     }
     var selected by remember { mutableStateOf<PurchaseBalanceRow?>(null) }
+    var multiSelectionEnabled by rememberSaveable(workspace.id) { mutableStateOf(false) }
+    var selectedPurchaseIds by rememberSaveable(workspace.id) { mutableStateOf(emptySet<String>()) }
+    var showMultiPaymentDialog by remember { mutableStateOf(false) }
     var amount by rememberSaveable { mutableStateOf("") }
+    var multiAmount by rememberSaveable { mutableStateOf("") }
+    var multiNote by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var feedback by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -55,6 +60,24 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                     FilterChip(selected = purchaseFilter == "all", onClick = { purchaseFilter = "all" }, label = { Text(stringResource(R.string.payment_filter_all)) })
                     FilterChip(selected = purchaseFilter == "unpaid", onClick = { purchaseFilter = "unpaid" }, label = { Text(stringResource(R.string.payment_filter_unpaid)) })
                     FilterChip(selected = purchaseFilter == "paid", onClick = { purchaseFilter = "paid" }, label = { Text(stringResource(R.string.payment_filter_paid)) })
+                    if (purchases.any { it.outstandingAmountMinor > 0L }) {
+                        TextButton(onClick = {
+                            multiSelectionEnabled = !multiSelectionEnabled
+                            selectedPurchaseIds = emptySet()
+                        }) { Text(stringResource(if (multiSelectionEnabled) R.string.cancel else R.string.payment_select_multiple)) }
+                    }
+                }
+            }
+            if (multiSelectionEnabled && selectedPurchaseIds.isNotEmpty()) item {
+                Button(onClick = {
+                    val selectedTotal = purchases.filter { it.purchaseOperationId in selectedPurchaseIds }
+                        .fold(0L) { total, row -> Math.addExact(total, row.outstandingAmountMinor) }
+                    multiAmount = MoneyAmount.formatMinorUnits(selectedTotal)
+                    multiNote = ""
+                    feedback = null
+                    showMultiPaymentDialog = true
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.payment_multiple_selected, selectedPurchaseIds.size))
                 }
             }
             if (visiblePurchases.isEmpty()) item {
@@ -66,6 +89,18 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
             items(visiblePurchases, key = { it.purchaseOperationId }) { p ->
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (multiSelectionEnabled && p.outstandingAmountMinor > 0L) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                                Checkbox(
+                                    checked = p.purchaseOperationId in selectedPurchaseIds,
+                                    onCheckedChange = { checked ->
+                                        selectedPurchaseIds = if (checked) selectedPurchaseIds + p.purchaseOperationId
+                                        else selectedPurchaseIds - p.purchaseOperationId
+                                    }
+                                )
+                                Text(stringResource(R.string.payment_select_multiple), modifier = Modifier.padding(top = 12.dp))
+                            }
+                        }
                         Text(p.supplierName?.takeIf(String::isNotBlank) ?: stringResource(R.string.purchase_without_supplier), fontWeight = FontWeight.SemiBold)
                         Text(paymentDate(p.occurredAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (!p.note.isNullOrBlank()) Text(p.note, style = MaterialTheme.typography.bodySmall)
@@ -91,6 +126,59 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
             feedback?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         }
     }
+    if (showMultiPaymentDialog) {
+        val selectedPurchases = purchases.filter { it.purchaseOperationId in selectedPurchaseIds }
+        val selectedOutstanding = selectedPurchases.fold(0L) { total, row ->
+            Math.addExact(total, row.outstandingAmountMinor)
+        }
+        val parsedMulti = runCatching { MoneyAmount.parseMinorUnits(multiAmount) }.getOrNull()
+        val validMulti = selectedPurchases.size == selectedPurchaseIds.size &&
+            selectedPurchases.isNotEmpty() && selectedPurchases.all { it.outstandingAmountMinor > 0L } &&
+            parsedMulti != null && parsedMulti > 0L && parsedMulti <= selectedOutstanding
+        AlertDialog(
+            onDismissRequest = { if (!saving) showMultiPaymentDialog = false },
+            title = { Text(stringResource(R.string.payment_multiple_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.payment_multiple_hint, selectedPurchases.size,
+                        MoneyAmount.formatMinorUnits(selectedOutstanding) + " " + workspace.currencyCode))
+                    OutlinedTextField(multiAmount, { multiAmount = it.take(24) },
+                        label = { Text(stringResource(R.string.amount_paid)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(multiNote, { multiNote = it.take(2_000) },
+                        label = { Text(stringResource(R.string.note_optional)) }, minLines = 2)
+                    if (parsedMulti != null && parsedMulti > selectedOutstanding) {
+                        Text(stringResource(R.string.payment_exceeds_balance), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(enabled = validMulti && !saving, onClick = {
+                    val submitted = parsedMulti ?: return@Button
+                    saving = true
+                    viewModel.recordMultiplePayment(
+                        workspace.id, selectedPurchaseIds.toList(), submitted,
+                        System.currentTimeMillis(), multiNote
+                    ) { result ->
+                        saving = false
+                        result.onSuccess {
+                            showMultiPaymentDialog = false
+                            multiSelectionEnabled = false
+                            selectedPurchaseIds = emptySet()
+                            feedback = context.getString(R.string.payment_multiple_saved,
+                                MoneyAmount.formatMinorUnits(it.amountMinor) + " " + workspace.currencyCode)
+                        }.onFailure { feedback = context.getString(R.string.payment_save_error) }
+                    }
+                }) { Text(if (saving) stringResource(R.string.saving) else stringResource(R.string.confirm)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = { showMultiPaymentDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
     selected?.let { p ->
         val parsed = runCatching { MoneyAmount.parseMinorUnits(amount) }.getOrNull()
         val valid = parsed != null && parsed > 0 && parsed <= p.outstandingAmountMinor
