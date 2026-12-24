@@ -19,6 +19,7 @@ import com.medcabine.app.data.PurchaseLineDraft
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -110,7 +111,7 @@ class PaymentScreenComposeTest {
         composeRule.waitUntil(5_000) {
             runBlocking {
                 viewModel.observePurchases(workspace.id).first().singleOrNull()
-                    ?.outstandingAmountMinor == 0L
+                    ?.let { it.purchaseAmountMinor - it.paidAmountMinor == 0L } == true
             }
         }
         assertEquals(10_000L, runBlocking {
