@@ -394,6 +394,36 @@ class PaymentAllocationRepositoryTest {
         ))
     }
 
+    @Test
+    fun paymentAllocationDetailsExposeEveryPurchaseInFifoOrderAndRemainAuditableAfterVoid() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("payment-history-detail-product", WORKSPACE)
+        val oldest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
+            occurredAt = PURCHASE_AT + 1L
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(oldest.id, newest.id), 6_000L, PAYMENT_AT, "History breakdown"
+        )
+
+        val details = repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+
+        assertEquals(listOf(oldest.id, newest.id), details.map { it.purchaseOperationId })
+        assertEquals(listOf(5_000L, 3_000L), details.map { it.purchaseAmountMinor })
+        assertEquals(listOf(5_000L, 1_000L), details.map { it.allocatedAmountMinor })
+        assertEquals(6_000L, details.sumOf { it.allocatedAmountMinor })
+        assertTrue(details.none { it.purchaseIsVoided })
+
+        repository.voidLinkedOperation(WORKSPACE, payment.id)
+        val retainedAuditDetails = repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        assertEquals(listOf(oldest.id, newest.id), retainedAuditDetails.map { it.purchaseOperationId })
+        assertEquals(listOf(5_000L, 1_000L), retainedAuditDetails.map { it.allocatedAmountMinor })
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
