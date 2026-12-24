@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +48,8 @@ import com.medcabine.app.data.OperationHistorySort
 import com.medcabine.app.data.OperationType
 import com.medcabine.app.data.local.OperationHistoryRow
 import com.medcabine.app.data.local.PaymentAllocationDetailRow
+import com.medcabine.app.data.local.PurchaseLineDetailRow
+import com.medcabine.app.data.local.SaleLineDetailRow
 import com.medcabine.app.data.local.WorkspaceEntity
 import java.time.Instant
 import java.time.ZoneId
@@ -75,19 +80,34 @@ fun OperationHistoryScreen(
     var editNote by rememberSaveable { mutableStateOf("") }
     var actionError by remember { mutableStateOf(false) }
     var paymentAllocationDetails by remember { mutableStateOf<List<PaymentAllocationDetailRow>>(emptyList()) }
-    var paymentAllocationLoading by remember { mutableStateOf(false) }
+    var purchaseLineDetails by remember { mutableStateOf<List<PurchaseLineDetailRow>>(emptyList()) }
+    var saleLineDetails by remember { mutableStateOf<List<SaleLineDetailRow>>(emptyList()) }
+    var operationDetailsLoading by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedOperation?.id) {
+    LaunchedEffect(selectedOperation?.id, workspace.id) {
         val operation = selectedOperation
         paymentAllocationDetails = emptyList()
-        paymentAllocationLoading = operation?.operationType == OperationType.PAYMENT.name
-        if (operation?.operationType == OperationType.PAYMENT.name) {
-            viewModel.loadPaymentAllocationDetails(workspace.id, operation.id) { result ->
-                paymentAllocationDetails = result.getOrElse {
-                    actionError = true
-                    emptyList()
+        purchaseLineDetails = emptyList()
+        saleLineDetails = emptyList()
+        operationDetailsLoading = operation != null && operation.operationType in setOf(
+            OperationType.PAYMENT.name, OperationType.PURCHASE.name, OperationType.SALE.name
+        )
+        if (operation != null) {
+            try {
+                when (operation.operationType) {
+                    OperationType.PAYMENT.name ->
+                        paymentAllocationDetails = viewModel.loadPaymentAllocationDetails(workspace.id, operation.id)
+                    OperationType.PURCHASE.name ->
+                        purchaseLineDetails = viewModel.loadPurchaseLineDetails(workspace.id, operation.id)
+                    OperationType.SALE.name ->
+                        saleLineDetails = viewModel.loadSaleLineDetails(workspace.id, operation.id)
                 }
-                paymentAllocationLoading = false
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                actionError = true
+            } finally {
+                operationDetailsLoading = false
             }
         }
     }
@@ -202,7 +222,10 @@ fun OperationHistoryScreen(
             onDismissRequest = { selectedOperation = null },
             title = { Text(stringResource(R.string.operation_details_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(stringResource(R.string.operation_reference, operation.id), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.date) + ": " + historyDate(operation.occurredAt))
                     Text(stringResource(R.string.operation_recorded_on, historyDate(operation.createdAt)))
@@ -211,11 +234,25 @@ fun OperationHistoryScreen(
                         color = if (operation.isVoided) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold)
                     operation.supplierName?.takeIf(String::isNotBlank)?.let { Text(stringResource(R.string.supplier_value, it)) }
-                    if (operation.operationType == OperationType.PAYMENT.name) {
-                        Text(stringResource(R.string.payment) + " — " + stringResource(R.string.purchase), fontWeight = FontWeight.SemiBold)
-                        if (paymentAllocationLoading) {
-                            Text(stringResource(R.string.payment_allocation_loading))
-                        } else {
+                    if (operationDetailsLoading) {
+                        Text(stringResource(R.string.payment_allocation_loading))
+                    } else when (operation.operationType) {
+                        OperationType.PURCHASE.name -> {
+                            Text(stringResource(R.string.operation_items), fontWeight = FontWeight.SemiBold)
+                            purchaseLineDetails.forEachIndexed { index, line ->
+                                HistoryLineDetail(index, line.productName, line.quantityMilli, line.unit,
+                                    line.unitPriceMinor, line.lineTotalMinor, workspace.currencyCode)
+                            }
+                        }
+                        OperationType.SALE.name -> {
+                            Text(stringResource(R.string.operation_items), fontWeight = FontWeight.SemiBold)
+                            saleLineDetails.forEachIndexed { index, line ->
+                                HistoryLineDetail(index, line.productName, line.quantityMilli, line.unit,
+                                    line.unitPriceMinor, line.lineTotalMinor, workspace.currencyCode)
+                            }
+                        }
+                        OperationType.PAYMENT.name -> {
+                            Text(stringResource(R.string.payment) + " — " + stringResource(R.string.purchase), fontWeight = FontWeight.SemiBold)
                             paymentAllocationDetails.forEachIndexed { index, allocation ->
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
@@ -411,6 +448,34 @@ private fun OperationHistoryCard(operation: OperationHistoryRow, currency: Strin
             operation.note?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             TextButton(onClick = onDetails) { Text(stringResource(R.string.details)) }
         }
+    }
+}
+
+@Composable
+private fun HistoryLineDetail(
+    index: Int,
+    productName: String,
+    quantityMilli: Long,
+    unit: String,
+    unitPriceMinor: Long,
+    lineTotalMinor: Long,
+    currencyCode: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("${index + 1}. $productName", fontWeight = FontWeight.Medium)
+        Text(
+            stringResource(R.string.quantity_value, java.math.BigDecimal.valueOf(quantityMilli, 3).stripTrailingZeros().toPlainString() + " " + unit),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            stringResource(R.string.unit_price_value, MoneyAmount.formatMinorUnits(unitPriceMinor) + " " + currencyCode),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            stringResource(R.string.line_total_value, MoneyAmount.formatMinorUnits(lineTotalMinor) + " " + currencyCode),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
