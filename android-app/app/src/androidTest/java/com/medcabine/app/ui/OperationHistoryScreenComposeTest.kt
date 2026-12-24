@@ -1429,6 +1429,12 @@ class OperationHistoryScreenComposeTest {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        // Itemized lines are loaded asynchronously after the details dialog opens.
+        // Wait for the repository-backed content instead of asserting on the first frame.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Itemized history product")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Itemized history product").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.quantity_value, "2.5 unité")).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.unit_price_value, "5.00 DZD")).assertIsDisplayed()
@@ -1440,6 +1446,10 @@ class OperationHistoryScreenComposeTest {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Itemized history product")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Itemized history product").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.quantity_value, "1 unité")).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.unit_price_value, "8.00 DZD")).assertIsDisplayed()
