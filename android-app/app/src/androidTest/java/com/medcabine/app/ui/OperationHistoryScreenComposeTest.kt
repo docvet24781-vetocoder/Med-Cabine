@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
 import android.widget.FrameLayout
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -290,9 +291,9 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
-        val detailsLabel = context.getString(R.string.details)
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("UI transfer audit").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("operation-details-${transfer.sourceOperationId}")
+                .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("UI transfer audit").performScrollTo()
         composeRule.onNodeWithTag("operation-details-${transfer.sourceOperationId}")
@@ -450,9 +451,9 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
-        val detailsLabel = context.getString(R.string.details)
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("Original UI transfer").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("operation-details-${originalTransfer.destinationOperationId}")
+                .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Original UI transfer").performScrollTo()
         composeRule.onNodeWithTag("operation-details-${originalTransfer.destinationOperationId}")
@@ -1424,7 +1425,7 @@ class OperationHistoryScreenComposeTest {
             )
             val saleOperation = saleRepository.recordSale(
                 workspace.id,
-                listOf(SaleLineDraft(product.id, 1_000L, 8_000L)),
+                listOf(SaleLineDraft(product.id, 1_000L, 800L)),
                 occurredAt = FIXED_TIME + 1L,
                 customerName = "Customer Delta",
                 note = "Itemized sale"
@@ -1451,7 +1452,7 @@ class OperationHistoryScreenComposeTest {
             assertEquals(1, saleLines.size)
             assertEquals("Itemized history product", saleLines.single().productName)
             assertEquals(1_000L, saleLines.single().quantityMilli)
-            assertEquals(8_000L, saleLines.single().unitPriceMinor)
+            assertEquals(800L, saleLines.single().unitPriceMinor)
         }
 
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
