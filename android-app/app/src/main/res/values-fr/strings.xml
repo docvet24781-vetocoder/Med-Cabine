@@ -317,4 +317,9 @@
     <string name="operation_edit_success">Correction enregistrée. L’enregistrement précédent reste dans l’historique.</string>
     <string name="operation_void_success">Opération annulée et conservée dans l’historique.</string>
     <string name="operation_action_error">Impossible de modifier cette opération.</string>
+    <string name="payment_select_multiple">Sélection multiple</string>
+    <string name="payment_multiple_selected">Payer les achats sélectionnés (%1$d)</string>
+    <string name="payment_multiple_title">Versement multiple</string>
+    <string name="payment_multiple_hint">Achats sélectionnés : %1$d. Reste total : %2$s. Répartition du plus ancien au plus récent.</string>
+    <string name="payment_multiple_saved">Versement enregistré : %1$s</string>
 </resources>
