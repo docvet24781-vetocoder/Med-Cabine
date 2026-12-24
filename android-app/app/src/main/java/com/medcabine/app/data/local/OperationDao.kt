@@ -7,6 +7,16 @@ import androidx.room.Query
 import com.medcabine.app.data.local.TransferEntity
 import kotlinx.coroutines.flow.Flow
 
+data class PaymentAllocationDetailRow(
+    val purchaseOperationId: String,
+    val purchaseAmountMinor: Long,
+    val allocatedAmountMinor: Long,
+    val occurredAt: Long,
+    val supplierName: String?,
+    val note: String?,
+    val purchaseIsVoided: Boolean
+)
+
 data class SaleHistoryRow(
     val id: String,
     val workspaceId: String,
@@ -367,6 +377,32 @@ interface OperationDao {
         allocationId: String,
         amountMinor: Long
     ): Int
+
+    @Query("""
+        SELECT purchase.id AS purchaseOperationId,
+               purchase.amountMinor AS purchaseAmountMinor,
+               allocation.amountMinor AS allocatedAmountMinor,
+               purchase.occurredAt AS occurredAt,
+               purchase.supplierName AS supplierName,
+               purchase.note AS note,
+               purchase.isVoided AS purchaseIsVoided
+        FROM payment_allocations allocation
+        INNER JOIN operations payment
+          ON payment.workspaceId = allocation.workspaceId
+         AND payment.id = allocation.paymentOperationId
+         AND payment.operationType = 'PAYMENT'
+        INNER JOIN operations purchase
+          ON purchase.workspaceId = allocation.workspaceId
+         AND purchase.id = allocation.purchaseOperationId
+         AND purchase.operationType = 'PURCHASE'
+        WHERE allocation.workspaceId = :workspaceId
+          AND allocation.paymentOperationId = :operationId
+        ORDER BY purchase.occurredAt ASC, purchase.createdAt ASC, purchase.id ASC
+    """)
+    suspend fun getPaymentAllocationDetails(
+        workspaceId: String,
+        operationId: String
+    ): List<PaymentAllocationDetailRow>
 
     @Query("""
         SELECT COUNT(*) FROM payment_allocations
