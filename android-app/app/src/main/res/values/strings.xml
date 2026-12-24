@@ -323,4 +323,7 @@
     <string name="payment_multiple_hint">Selected purchases: %1$d. Total outstanding: %2$s. Allocation is oldest first.</string>
     <string name="payment_multiple_saved">Payment saved: %1$s</string>
     <string name="payment_allocation_loading">Loading payment allocations…</string>
+    <string name="operation_items">Items</string>
+    <string name="quantity_value">Quantity: %1$s</string>
+    <string name="unit_price_value">Unit price: %1$s</string>
 </resources>
