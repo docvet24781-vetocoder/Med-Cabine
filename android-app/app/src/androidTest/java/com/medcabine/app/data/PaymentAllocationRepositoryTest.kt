@@ -203,7 +203,7 @@ class PaymentAllocationRepositoryTest {
         )
 
         val payment = repository.recordPaymentAcrossPurchases(
-            WORKSPACE, 7_500L, PAYMENT_AT, "Combined supplier payment"
+            WORKSPACE, listOf(oldest.id, middle.id, newest.id), 7_500L, PAYMENT_AT, "Combined supplier payment"
         )
 
         assertEquals(OperationType.PAYMENT.name, payment.operationType)
@@ -236,13 +236,14 @@ class PaymentAllocationRepositoryTest {
             WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
             occurredAt = PURCHASE_AT
         )
-        repository.recordPurchase(
+        val secondPurchase = repository.recordPurchase(
             WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
             occurredAt = PURCHASE_AT + 1L
         )
+        val secondPurchaseId = secondPurchase.id
 
         val failure = runCatching {
-            repository.recordPaymentAcrossPurchases(WORKSPACE, 8_001L, PAYMENT_AT)
+            repository.recordPaymentAcrossPurchases(WORKSPACE, listOf(oldest.id, secondPurchaseId), 8_001L, PAYMENT_AT)
         }.exceptionOrNull()
 
         assertNotNull(failure)
@@ -270,7 +271,7 @@ class PaymentAllocationRepositoryTest {
             occurredAt = PURCHASE_AT
         )
 
-        val payment = repository.recordPaymentAcrossPurchases(WORKSPACE, 1_000L, PAYMENT_AT)
+        val payment = repository.recordPaymentAcrossPurchases(WORKSPACE, listOf(localPurchase.id), 1_000L, PAYMENT_AT)
 
         assertEquals(1, database.readInt(
             "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ? AND purchaseOperationId = ?",
