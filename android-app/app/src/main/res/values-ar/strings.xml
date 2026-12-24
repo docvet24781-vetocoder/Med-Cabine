@@ -323,4 +323,7 @@
     <string name="payment_multiple_hint">عدد المشتريات: %1$d. إجمالي المتبقي: %2$s. التوزيع من الأقدم إلى الأحدث.</string>
     <string name="payment_multiple_saved">تم تسجيل التسديد: %1$s</string>
     <string name="payment_allocation_loading">جارٍ تحميل توزيع الدفعة…</string>
+    <string name="operation_items">المنتجات</string>
+    <string name="quantity_value">الكمية: %1$s</string>
+    <string name="unit_price_value">سعر الوحدة: %1$s</string>
 </resources>
