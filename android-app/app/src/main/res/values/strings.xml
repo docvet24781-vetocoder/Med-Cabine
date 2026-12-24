@@ -322,4 +322,5 @@
     <string name="payment_multiple_title">Multiple purchase payment</string>
     <string name="payment_multiple_hint">Selected purchases: %1$d. Total outstanding: %2$s. Allocation is oldest first.</string>
     <string name="payment_multiple_saved">Payment saved: %1$s</string>
+    <string name="payment_allocation_loading">Loading payment allocations…</string>
 </resources>
