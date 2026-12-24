@@ -539,7 +539,7 @@ class OperationRepository(
                     Math.addExact(total, purchase.outstandingAmountMinor)
                 }
                 require(amountMinor <= totalOutstanding) {
-                    "Corrected payment exceeds the remaining balance of its linked purchases."
+                    "Corrected payment exceeds the outstanding purchase balance for its linked purchases."
                 }
 
                 val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
