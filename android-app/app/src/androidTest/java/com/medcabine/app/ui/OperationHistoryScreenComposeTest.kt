@@ -20,6 +20,7 @@ import com.medcabine.app.data.OperationHistoryFilter
 import com.medcabine.app.data.OperationRepository
 import com.medcabine.app.data.PurchaseLineDraft
 import com.medcabine.app.data.SaleRepository
+import com.medcabine.app.data.SaleLineDraft
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -1384,6 +1385,65 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.supplier_value, "Supplier Beta"))
             .assertIsDisplayed()
         assertEquals(6_000L, payment.amountMinor)
+    }
+
+    @Test
+    fun purchaseAndSaleDetailsShowEveryItemQuantityAndPrice() {
+        runBlocking {
+            val product = ProductEntity(
+                id = "history-itemized-product",
+                workspaceId = workspace.id,
+                name = "Itemized history product",
+                internalCode = null,
+                unit = "unité",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+            database.productDao().insertProduct(product)
+            operationRepository.recordPurchase(
+                workspace.id,
+                listOf(PurchaseLineDraft(product.id, 2_500L, 12_500L)),
+                occurredAt = FIXED_TIME,
+                note = "Itemized purchase",
+                supplierName = "Supplier Gamma"
+            )
+            saleRepository.recordSale(
+                workspace.id,
+                listOf(SaleLineDraft(product.id, 1_000L, 8_000L)),
+                occurredAt = FIXED_TIME + 1L,
+                customerName = "Customer Delta",
+                note = "Itemized sale"
+            )
+        }
+
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.purchases)).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText("Itemized history product").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.quantity_value, "2.5 unité")).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.unit_price_value, "5.00 DZD")).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.line_total_value, "12.50", "DZD")).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.close)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.sale_title)).performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText("Itemized history product").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.quantity_value, "1 unité")).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.unit_price_value, "8.00 DZD")).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.line_total_value, "8.00", "DZD")).assertIsDisplayed()
     }
 
     private companion object {
