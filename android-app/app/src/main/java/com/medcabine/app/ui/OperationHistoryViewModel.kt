@@ -17,35 +17,20 @@ class OperationHistoryViewModel(
     fun observeHistory(workspaceId: String, filter: OperationHistoryFilter) =
         repository.observeHistory(workspaceId, filter)
 
-    fun loadPurchaseLineDetails(
+    suspend fun loadPurchaseLineDetails(
         workspaceId: String,
-        operationId: String,
-        onResult: (Result<List<PurchaseLineDetailRow>>) -> Unit
-    ) {
-        viewModelScope.launch {
-            onResult(runCatching { repository.getPurchaseLineDetails(workspaceId, operationId) })
-        }
-    }
+        operationId: String
+    ) = repository.getPurchaseLineDetails(workspaceId, operationId)
 
-    fun loadSaleLineDetails(
+    suspend fun loadSaleLineDetails(
         workspaceId: String,
-        operationId: String,
-        onResult: (Result<List<SaleLineDetailRow>>) -> Unit
-    ) {
-        viewModelScope.launch {
-            onResult(runCatching { saleRepository.getSaleLineDetails(workspaceId, operationId) })
-        }
-    }
+        operationId: String
+    ) = saleRepository.getSaleLineDetails(workspaceId, operationId)
 
-    fun loadPaymentAllocationDetails(
+    suspend fun loadPaymentAllocationDetails(
         workspaceId: String,
-        operationId: String,
-        onResult: (Result<List<PaymentAllocationDetailRow>>) -> Unit
-    ) {
-        viewModelScope.launch {
-            onResult(runCatching { repository.getPaymentAllocationDetails(workspaceId, operationId) })
-        }
-    }
+        operationId: String
+    ) = repository.getPaymentAllocationDetails(workspaceId, operationId)
 
     fun updateSimpleOperation(
         workspaceId: String,
