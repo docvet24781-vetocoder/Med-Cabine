@@ -579,6 +579,71 @@ class OperationRepositoryTest {
         assertTrue(database.operationDao().getById(WORKSPACE_ID, older.id)!!.isVoided)
     }
 
+    @Test
+    fun cancellingMiddleAndNewestOfMultiplePurchasesKeepsStockAndPriceHistoryConsistent() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("multi-purchase-consistency", "Multi purchase consistency")
+        val first = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 1_000L, 100L)),
+            occurredAt = PURCHASE_DATE,
+            requestId = "multi-purchase-first"
+        )
+        val middle = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 2_000L, 200L)),
+            occurredAt = PURCHASE_DATE + 1_000L,
+            requestId = "multi-purchase-middle"
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 3_000L, 300L)),
+            occurredAt = PURCHASE_DATE + 2_000L,
+            requestId = "multi-purchase-newest"
+        )
+
+        assertEquals(6_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(300L, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchasePriceMinor)
+        assertEquals(3, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND productId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+        ))
+
+        repository.voidPurchase(WORKSPACE_ID, middle.id)
+
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(300L, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchasePriceMinor)
+        assertEquals(PURCHASE_DATE + 2_000L, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchaseAt)
+        assertTrue(database.operationDao().getById(WORKSPACE_ID, middle.id)!!.isVoided)
+        assertTrue(!database.operationDao().getById(WORKSPACE_ID, first.id)!!.isVoided)
+        assertTrue(!database.operationDao().getById(WORKSPACE_ID, newest.id)!!.isVoided)
+
+        repository.voidPurchase(WORKSPACE_ID, newest.id)
+
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(100L, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchasePriceMinor)
+        assertEquals(PURCHASE_DATE, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchaseAt)
+        assertTrue(database.operationDao().getById(WORKSPACE_ID, newest.id)!!.isVoided)
+
+        repository.voidPurchase(WORKSPACE_ID, first.id)
+
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(null, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchasePriceMinor)
+        assertEquals(null, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchaseAt)
+        assertEquals(3, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND productId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+        ))
+        assertEquals(3, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, product.id) }
+        ))
+        assertEquals(3, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE' AND isVoided = 1",
+            bind = { it.bindText(1, WORKSPACE_ID) }
+        ))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(
