@@ -382,11 +382,17 @@ class OperationRepository(
      */
     suspend fun recordPaymentAcrossPurchases(
         workspaceId: String,
+        purchaseOperationIds: List<String>,
         amountMinor: Long,
         occurredAt: Long = now(),
         note: String? = null
     ): OperationEntity {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(purchaseOperationIds.isNotEmpty()) { "Select at least one purchase." }
+        require(purchaseOperationIds.all { it.isNotBlank() } &&
+            purchaseOperationIds.distinct().size == purchaseOperationIds.size) {
+            "Selected purchases are invalid or duplicated."
+        }
         require(amountMinor > 0) { "Payment must be greater than zero." }
         require(occurredAt > 0) { "Payment date is invalid." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) {
@@ -396,6 +402,10 @@ class OperationRepository(
         return operationGate.withOperation {
             database.withWriterTransaction {
                 val openPurchases = operationDao.getOpenPurchaseBalancesForFifo(workspaceId)
+                    .filter { it.purchaseOperationId in purchaseOperationIds }
+                require(openPurchases.size == purchaseOperationIds.size) {
+                    "One or more selected purchases are missing, fully paid, cancelled or outside this workspace."
+                }
                 var totalOutstanding = 0L
                 openPurchases.forEach { purchase ->
                     require(purchase.purchaseAmountMinor > 0L &&
