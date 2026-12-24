@@ -70,10 +70,11 @@ class DatabaseFileMoveProcessRecoveryTest {
                     Intent(intent).setAction(MoveRecoveryProbeService.ACTION_MOVE_AND_CRASH)
                 )
                 val pidFile = File(directory, MoveRecoveryProbeService.PID_FILE)
-                awaitCondition("probe process did not publish its PID at $interruptedMember") {
-                    pidFile.isFile
+                awaitCondition("probe process did not publish a complete PID at $interruptedMember") {
+                    pidFile.isFile && pidFile.readText().trim().toIntOrNull() != null
                 }
-                val probePid = pidFile.readText().trim().toInt()
+                val probePid = pidFile.readText().trim().toIntOrNull()
+                    ?: throw AssertionError("probe PID file was published without a complete integer at $interruptedMember")
                 assertTrue("probe PID must be valid", probePid > 0)
                 assertTrue(
                     "crash probe must run outside the instrumentation process",
