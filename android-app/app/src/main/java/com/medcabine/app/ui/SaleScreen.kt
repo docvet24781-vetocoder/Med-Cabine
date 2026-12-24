@@ -236,8 +236,8 @@ fun SaleScreen(
             if (lines.isEmpty()) {
                 item { Text(stringResource(R.string.sale_empty_guidance), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
-                items(lines.size, key = { lines[it].product.id }) { index ->
-                    val line = lines[index]
+                items(lines, key = { it.product.id }) { line ->
+                    val productId = line.product.id
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -247,7 +247,10 @@ fun SaleScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = line.quantity,
-                                    onValueChange = { lines[index] = line.copy(quantity = it.take(24)) },
+                                    onValueChange = { value ->
+                                        val currentIndex = lines.indexOfFirst { it.product.id == productId }
+                                        if (currentIndex >= 0) lines[currentIndex] = line.copy(quantity = value.take(24))
+                                    },
                                     modifier = Modifier.weight(1f).testTag("sale-quantity-${line.product.id}"),
                                     label = { Text(stringResource(R.string.quantity)) },
                                     singleLine = true,
@@ -255,7 +258,10 @@ fun SaleScreen(
                                 )
                                 OutlinedTextField(
                                     value = line.unitPrice,
-                                    onValueChange = { lines[index] = line.copy(unitPrice = it.take(24)) },
+                                    onValueChange = { value ->
+                                        val currentIndex = lines.indexOfFirst { it.product.id == productId }
+                                        if (currentIndex >= 0) lines[currentIndex] = line.copy(unitPrice = value.take(24))
+                                    },
                                     modifier = Modifier.weight(1f).testTag("sale-unit-price-${line.product.id}"),
                                     label = { Text(stringResource(R.string.sale_unit_price)) },
                                     singleLine = true,
