@@ -8,6 +8,7 @@ import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.PaymentAllocationDetailRow
+import com.medcabine.app.data.local.PurchaseLineDetailRow
 import com.medcabine.app.data.local.TransferEntity
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.PurchaseLineEntity
@@ -60,6 +61,31 @@ class OperationRepository(
             limit = filter.limit,
             offset = filter.offset
         ))
+    }
+
+    suspend fun getPurchaseLineDetails(
+        workspaceId: String,
+        operationId: String
+    ): List<PurchaseLineDetailRow> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Purchase reference is required." }
+        val purchase = operationDao.getById(workspaceId, operationId)
+            ?: throw IllegalArgumentException("Purchase was not found in this workspace.")
+        require(purchase.operationType == OperationType.PURCHASE.name) {
+            "Line details are available only for purchases."
+        }
+        val lines = operationDao.getPurchaseLineDetails(workspaceId, operationId)
+        require(lines.isNotEmpty()) { "Purchase line details are missing." }
+        val total = lines.fold(0L) { sum, line ->
+            require(line.quantityMilli > 0L && line.unitPriceMinor > 0L && line.lineTotalMinor > 0L) {
+                "Purchase line contains an invalid quantity or amount."
+            }
+            Math.addExact(sum, line.lineTotalMinor)
+        }
+        require(total == purchase.amountMinor) {
+            "Purchase line total does not match the recorded operation."
+        }
+        return lines
     }
 
     suspend fun getPaymentAllocationDetails(
