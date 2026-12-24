@@ -39,7 +39,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
     }
     var selected by remember { mutableStateOf<PurchaseBalanceRow?>(null) }
     var multiSelectionEnabled by rememberSaveable(workspace.id) { mutableStateOf(false) }
-    var selectedPurchaseIds by rememberSaveable(workspace.id) { mutableStateOf(emptySet<String>()) }
+    var selectedPurchaseIds by remember { mutableStateOf(emptySet<String>()) }
     var showMultiPaymentDialog by remember { mutableStateOf(false) }
     var amount by rememberSaveable { mutableStateOf("") }
     var multiAmount by rememberSaveable { mutableStateOf("") }
