@@ -214,7 +214,7 @@ fun OperationHistoryScreen(
                     if (operation.operationType == OperationType.PAYMENT.name) {
                         Text(stringResource(R.string.payment) + " — " + stringResource(R.string.purchase), fontWeight = FontWeight.SemiBold)
                         if (paymentAllocationLoading) {
-                            Text(stringResource(R.string.loading))
+                            Text(stringResource(R.string.payment_allocation_loading))
                         } else {
                             paymentAllocationDetails.forEachIndexed { index, allocation ->
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
