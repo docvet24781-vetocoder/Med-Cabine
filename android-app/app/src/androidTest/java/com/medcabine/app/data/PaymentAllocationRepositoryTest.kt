@@ -1,9 +1,7 @@
 package com.medcabine.app.data
 
 import androidx.room.Room
-import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
@@ -377,14 +375,12 @@ class PaymentAllocationRepositoryTest {
         val payment = repository.recordPaymentAcrossPurchases(
             WORKSPACE, listOf(first.id, second.id), 6_000L, PAYMENT_AT
         )
-        database.useWriterConnection { connection ->
-            val paymentId = payment.id.replace("'", "''")
-            val purchaseId = first.id.replace("'", "''")
-            connection.execSQL(
-                "UPDATE payment_allocations SET amountMinor = amountMinor + 1 " +
-                    "WHERE paymentOperationId = '$paymentId' AND purchaseOperationId = '$purchaseId'"
-            )
-        }
+        val allocation = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+            .single { it.purchaseOperationId == first.id }
+        database.operationDao().updateAllocationAmount(
+            WORKSPACE, payment.id, allocation.id, allocation.amountMinor + 1L
+        )
 
         val failure = runCatching {
             repository.voidLinkedOperation(WORKSPACE, payment.id)
