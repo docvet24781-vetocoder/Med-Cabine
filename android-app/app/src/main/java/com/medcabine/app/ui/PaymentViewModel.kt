@@ -16,6 +16,14 @@ class PaymentViewModel(private val repository: OperationRepository) : ViewModel(
     fun observePurchases(workspaceId: String): Flow<List<PurchaseBalanceRow>> =
         repository.observePurchaseBalances(workspaceId, 100)
 
+    fun recordMultiplePayment(workspaceId: String, purchaseIds: List<String>, amountMinor: Long, occurredAt: Long, note: String, onResult: (Result<OperationEntity>) -> Unit) {
+        viewModelScope.launch {
+            onResult(runCatching {
+                repository.recordPaymentAcrossPurchases(workspaceId, purchaseIds, amountMinor, occurredAt, note)
+            })
+        }
+    }
+
     fun recordPayment(workspaceId: String, purchaseId: String, amountMinor: Long, occurredAt: Long, note: String, onResult: (Result<OperationEntity>) -> Unit) {
         viewModelScope.launch {
             onResult(runCatching { repository.recordPayment(workspaceId, purchaseId, amountMinor, occurredAt, note) })
