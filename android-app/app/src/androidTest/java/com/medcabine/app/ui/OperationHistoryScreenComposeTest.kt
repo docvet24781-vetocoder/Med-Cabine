@@ -108,8 +108,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("operation-details-${purchaseOperation.id}")
-            .performScrollTo().performClick()
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_active_status))
@@ -156,8 +155,7 @@ class OperationHistoryScreenComposeTest {
         val detailsLabel = context.getString(R.string.details)
         // The details action may still be below the viewport after the card's note
         // is brought into view. Scroll the action itself before clicking it.
-        composeRule.onNodeWithTag("operation-details-${saleOperation.id}")
-            .performScrollTo().performClick()
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit))
@@ -1398,6 +1396,8 @@ class OperationHistoryScreenComposeTest {
 
     @Test
     fun purchaseAndSaleDetailsShowEveryItemQuantityAndPrice() {
+        var purchaseOperationId: String? = null
+        var saleOperationId: String? = null
         runBlocking {
             val product = ProductEntity(
                 id = "history-itemized-product",
@@ -1426,6 +1426,8 @@ class OperationHistoryScreenComposeTest {
                 note = "Itemized sale"
             )
 
+            purchaseOperationId = purchaseOperation.id
+            saleOperationId = saleOperation.id
             // Verify the repository contract independently from Compose scheduling.
             val purchase = operationRepository.observeHistory(
                 workspace.id,
@@ -1462,7 +1464,8 @@ class OperationHistoryScreenComposeTest {
         }
         composeRule.onNodeWithText("Itemized purchase").performScrollTo()
         val detailsLabel = context.getString(R.string.details)
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithTag("operation-details-${purchaseOperationId}")
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.waitUntil(5_000) {
@@ -1481,7 +1484,8 @@ class OperationHistoryScreenComposeTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Itemized sale").performScrollTo()
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithTag("operation-details-${saleOperationId}")
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.waitUntil(5_000) {
