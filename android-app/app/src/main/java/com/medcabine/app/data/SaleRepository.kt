@@ -60,6 +60,31 @@ class SaleRepository(
         return operationGate.observe(operationDao.observeSaleHistory(workspaceId, search.trim(), limit))
     }
 
+    suspend fun getSaleLineDetails(
+        workspaceId: String,
+        operationId: String
+    ): List<SaleLineDetailRow> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Sale reference is required." }
+        val sale = operationDao.getById(workspaceId, operationId)
+            ?: throw IllegalArgumentException("Sale was not found in this workspace.")
+        require(sale.operationType == OperationType.SALE.name) {
+            "Line details are available only for sales."
+        }
+        val lines = operationDao.getSaleLineDetails(workspaceId, operationId)
+        require(lines.isNotEmpty()) { "Sale line details are missing." }
+        val total = lines.fold(0L) { sum, line ->
+            require(line.quantityMilli > 0L && line.unitPriceMinor > 0L && line.lineTotalMinor > 0L) {
+                "Sale line contains an invalid quantity or amount."
+            }
+            Math.addExact(sum, line.lineTotalMinor)
+        }
+        require(total == sale.amountMinor) {
+            "Sale line total does not match the recorded operation."
+        }
+        return lines
+    }
+
     fun observeSaleLines(workspaceId: String, operationId: String): Flow<List<SaleLineDetailRow>> {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(operationId.isNotBlank()) { "Sale is required." }
