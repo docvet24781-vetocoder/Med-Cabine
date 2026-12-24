@@ -739,20 +739,28 @@ class OperationRepository(
                         operationDao.setVoided(workspaceId, operationId, true)
                     }
                     OperationType.PAYMENT.name -> {
-                        require(operationDao.countPaymentAllocationsForOperation(workspaceId, operationId) == 1) {
-                            "Payment must have exactly one allocation; cancellation is blocked."
+                        val allocations = operationDao.getPaymentAllocationsForOperation(workspaceId, operationId)
+                        require(allocations.isNotEmpty()) {
+                            "Payment has no purchase allocations; cancellation is blocked."
                         }
-                        val allocation = operationDao.getPaymentAllocationForOperation(workspaceId, operationId)
-                            ?: throw IllegalStateException("Payment has no purchase allocation; cancellation is blocked.")
-                        require(allocation.workspaceId == workspaceId &&
-                            allocation.amountMinor == original.amountMinor && allocation.amountMinor > 0) {
-                            "Payment allocation does not match the payment amount; cancellation is blocked."
+                        require(allocations.all { it.workspaceId == workspaceId && it.amountMinor > 0L } &&
+                            allocations.map { it.purchaseOperationId }.distinct().size == allocations.size) {
+                            "Payment allocations are invalid or duplicated; cancellation is blocked."
                         }
-                        val purchase = operationDao.getById(workspaceId, allocation.purchaseOperationId)
-                            ?: throw IllegalStateException("The linked purchase is missing; cancellation is blocked.")
-                        require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
-                            "The linked purchase is no longer valid; cancellation is blocked."
+                        val allocatedTotal = allocations.fold(0L) { total, allocation ->
+                            Math.addExact(total, allocation.amountMinor)
                         }
+                        require(allocatedTotal == original.amountMinor) {
+                            "Payment allocation total does not match the payment amount; cancellation is blocked."
+                        }
+                        allocations.forEach { allocation ->
+                            val purchase = operationDao.getById(workspaceId, allocation.purchaseOperationId)
+                                ?: throw IllegalStateException("A linked purchase is missing; cancellation is blocked.")
+                            require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
+                                "A linked purchase is no longer valid; cancellation is blocked."
+                            }
+                        }
+                        // Keep every allocation row intact; voiding the payment restores all linked balances.
                         operationDao.setVoided(workspaceId, operationId, true)
                     }
                     OperationType.TRANSFER.name -> {
