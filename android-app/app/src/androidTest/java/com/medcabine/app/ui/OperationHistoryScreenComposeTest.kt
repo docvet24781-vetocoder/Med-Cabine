@@ -1323,6 +1323,69 @@ class OperationHistoryScreenComposeTest {
         assertEquals(2_000, correctedNote.substringAfter(" — ").length)
     }
 
+    @Test
+    fun multiPurchasePaymentDetailsShowEveryAllocatedSupplier() {
+        val payment = runBlocking {
+            val product = ProductEntity(
+                id = "history-multi-payment-product",
+                workspaceId = workspace.id,
+                name = "History multi payment product",
+                internalCode = null,
+                unit = "unité",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+            database.productDao().insertProduct(product)
+            val first = operationRepository.recordPurchase(
+                workspace.id,
+                listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+                occurredAt = FIXED_TIME,
+                note = "First allocated purchase",
+                supplierName = "Supplier Alpha"
+            )
+            val second = operationRepository.recordPurchase(
+                workspace.id,
+                listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
+                occurredAt = FIXED_TIME + 1L,
+                note = "Second allocated purchase",
+                supplierName = "Supplier Beta"
+            )
+            operationRepository.recordPaymentAcrossPurchases(
+                workspace.id,
+                listOf(first.id, second.id),
+                6_000L,
+                FIXED_TIME + 2L,
+                "Combined supplier settlement"
+            )
+        }
+
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
+            .assertIsDisplayed()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(context.getString(R.string.supplier_value, "Supplier Alpha"))
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText(context.getString(R.string.supplier_value, "Supplier Beta"))
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.supplier_value, "Supplier Alpha"))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.supplier_value, "Supplier Beta"))
+            .assertIsDisplayed()
+        assertEquals(6_000L, payment.amountMinor)
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
