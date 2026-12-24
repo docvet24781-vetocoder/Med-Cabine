@@ -345,6 +345,16 @@ interface OperationDao {
     suspend fun getPaymentAllocationForOperation(workspaceId: String, operationId: String): PaymentAllocationEntity?
 
     @Query("""
+        SELECT * FROM payment_allocations
+        WHERE workspaceId = :workspaceId AND paymentOperationId = :operationId
+        ORDER BY purchaseOperationId ASC
+    """)
+    suspend fun getPaymentAllocationsForOperation(
+        workspaceId: String,
+        operationId: String
+    ): List<PaymentAllocationEntity>
+
+    @Query("""
         SELECT COUNT(*) FROM payment_allocations
         WHERE workspaceId = :workspaceId AND paymentOperationId = :operationId
     """)
