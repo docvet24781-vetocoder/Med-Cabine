@@ -472,7 +472,7 @@ private fun HistoryLineDetail(
             style = MaterialTheme.typography.bodySmall
         )
         Text(
-            stringResource(R.string.line_total_value, MoneyAmount.formatMinorUnits(lineTotalMinor) + " " + currencyCode),
+            stringResource(R.string.line_total_value, MoneyAmount.formatMinorUnits(lineTotalMinor), currencyCode),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold
         )
