@@ -376,6 +376,75 @@ class OperationRepository(
         }
     }
 
+    /**
+     * Records one payment and allocates it across the oldest open purchases first.
+     * The balance read, payment row and every allocation share one writer transaction.
+     */
+    suspend fun recordPaymentAcrossPurchases(
+        workspaceId: String,
+        amountMinor: Long,
+        occurredAt: Long = now(),
+        note: String? = null
+    ): OperationEntity {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(amountMinor > 0) { "Payment must be greater than zero." }
+        require(occurredAt > 0) { "Payment date is invalid." }
+        require(note.isNullOrBlank() || note.trim().length <= 2_000) {
+            "Payment note must not exceed 2,000 characters."
+        }
+
+        return operationGate.withOperation {
+            database.withWriterTransaction {
+                val openPurchases = operationDao.getOpenPurchaseBalancesForFifo(workspaceId)
+                var totalOutstanding = 0L
+                openPurchases.forEach { purchase ->
+                    require(purchase.purchaseAmountMinor > 0L &&
+                        purchase.paidAmountMinor in 0L..purchase.purchaseAmountMinor) {
+                        "An open purchase has an invalid balance; payment is blocked."
+                    }
+                    totalOutstanding = Math.addExact(totalOutstanding, purchase.outstandingAmountMinor)
+                }
+                require(amountMinor <= totalOutstanding) {
+                    "Payment exceeds the total outstanding purchase balance."
+                }
+
+                val timestamp = now()
+                val payment = OperationEntity(
+                    id = UUID.randomUUID().toString(),
+                    workspaceId = workspaceId,
+                    operationType = OperationType.PAYMENT.name,
+                    amountMinor = amountMinor,
+                    occurredAt = occurredAt,
+                    createdAt = timestamp,
+                    note = note?.trim()?.takeIf { it.isNotEmpty() }
+                )
+                operationDao.insert(payment)
+
+                var unallocated = amountMinor
+                openPurchases.forEach { purchase ->
+                    if (unallocated == 0L) return@forEach
+                    val allocationAmount = minOf(unallocated, purchase.outstandingAmountMinor)
+                    if (allocationAmount > 0L) {
+                        operationDao.insertAllocation(
+                            PaymentAllocationEntity(
+                                id = UUID.randomUUID().toString(),
+                                workspaceId = workspaceId,
+                                paymentOperationId = payment.id,
+                                purchaseOperationId = purchase.purchaseOperationId,
+                                amountMinor = allocationAmount
+                            )
+                        )
+                        unallocated = Math.subtractExact(unallocated, allocationAmount)
+                    }
+                }
+                check(unallocated == 0L) {
+                    "Payment allocation did not reconcile with the recorded amount."
+                }
+                payment
+            }
+        }
+    }
+
     suspend fun recordTransfer(sourceWorkspaceId: String, destinationWorkspaceId: String, amountMinor: Long, occurredAt: Long = now(), note: String? = null): TransferEntity {
         require(sourceWorkspaceId.isNotBlank() && destinationWorkspaceId.isNotBlank()) { "Both workspaces are required." }
         require(sourceWorkspaceId != destinationWorkspaceId) { "Source and destination workspaces must be different." }
