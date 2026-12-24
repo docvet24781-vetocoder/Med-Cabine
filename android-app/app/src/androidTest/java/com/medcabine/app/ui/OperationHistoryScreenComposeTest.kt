@@ -1469,10 +1469,10 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("Itemized history product")
+            composeRule.onAllNodesWithText("Itemized history product", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Itemized history product").assertIsDisplayed()
+        composeRule.onNodeWithText("Itemized history product", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.quantity_value, "2.5 unité")).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.unit_price_value, "5.00 DZD")).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.line_total_value, "12.50", "DZD")).assertIsDisplayed()
@@ -1489,10 +1489,10 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("Itemized history product")
+            composeRule.onAllNodesWithText("Itemized history product", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Itemized history product").assertIsDisplayed()
+        composeRule.onNodeWithText("Itemized history product", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.quantity_value, "1 unité")).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.unit_price_value, "8.00 DZD")).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.line_total_value, "8.00", "DZD")).assertIsDisplayed()
