@@ -28,6 +28,16 @@ data class SaleHistoryRow(
     val customerName: String?
 )
 
+data class PurchaseLineDetailRow(
+    val id: String,
+    val productId: String,
+    val productName: String,
+    val unit: String,
+    val quantityMilli: Long,
+    val unitPriceMinor: Long,
+    val lineTotalMinor: Long
+)
+
 data class SaleLineDetailRow(
     val id: String,
     val productId: String,
@@ -172,6 +182,21 @@ interface OperationDao {
     suspend fun getPurchaseLines(workspaceId: String, operationId: String): List<PurchaseLineEntity>
 
     @Query("""
+        SELECT line.id AS id, line.productId AS productId, product.name AS productName,
+               product.unit AS unit, line.quantityMilli AS quantityMilli,
+               line.unitPriceMinor AS unitPriceMinor, line.lineTotalMinor AS lineTotalMinor
+        FROM purchase_lines line
+        INNER JOIN products product
+          ON product.workspaceId = line.workspaceId AND product.id = line.productId
+        WHERE line.workspaceId = :workspaceId AND line.operationId = :operationId
+        ORDER BY line.id ASC
+    """)
+    suspend fun getPurchaseLineDetails(
+        workspaceId: String,
+        operationId: String
+    ): List<PurchaseLineDetailRow>
+
+    @Query("""
         SELECT COALESCE(SUM(pa.amountMinor), 0)
         FROM payment_allocations pa
         INNER JOIN operations payment ON payment.id = pa.paymentOperationId
@@ -314,6 +339,22 @@ interface OperationDao {
         ORDER BY id ASC
     """)
     suspend fun getSaleLines(workspaceId: String, operationId: String): List<SaleLineEntity>
+
+
+    @Query("""
+        SELECT line.id AS id, line.productId AS productId, product.name AS productName,
+               product.unit AS unit, line.quantityMilli AS quantityMilli,
+               line.unitPriceMinor AS unitPriceMinor, line.lineTotalMinor AS lineTotalMinor
+        FROM sale_lines line
+        INNER JOIN products product
+          ON product.workspaceId = line.workspaceId AND product.id = line.productId
+        WHERE line.workspaceId = :workspaceId AND line.operationId = :operationId
+        ORDER BY line.id ASC
+    """)
+    suspend fun getSaleLineDetails(
+        workspaceId: String,
+        operationId: String
+    ): List<SaleLineDetailRow>
 
     @Query("SELECT * FROM sale_requests WHERE workspaceId = :workspaceId AND requestId = :requestId LIMIT 1")
     suspend fun getSaleRequest(workspaceId: String, requestId: String): SaleRequestEntity?
