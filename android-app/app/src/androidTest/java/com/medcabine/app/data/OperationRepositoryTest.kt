@@ -312,6 +312,52 @@ class OperationRepositoryTest {
     }
 
     @Test
+    fun replayingCancelledPurchaseRequestCannotRecreateStockOrReactivatePurchase() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("cancelled-request-replay", "Cancelled request replay")
+        val requestId = "cancelled-purchase-request-replay"
+        val draft = listOf(PurchaseLineDraft(product.id, 2_500L, 175L))
+        val original = repository.recordPurchase(
+            WORKSPACE_ID,
+            draft,
+            occurredAt = PURCHASE_DATE,
+            requestId = requestId
+        )
+
+        repository.voidPurchase(WORKSPACE_ID, original.id)
+
+        val replayError = runCatching {
+            repository.recordPurchase(
+                WORKSPACE_ID,
+                draft,
+                occurredAt = PURCHASE_DATE,
+                requestId = requestId
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(replayError)
+        assertTrue(replayError!!.message.orEmpty().contains("already cancelled"))
+        assertEquals(true, database.operationDao().getById(WORKSPACE_ID, original.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE'",
+            bind = { it.bindText(1, WORKSPACE_ID) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, original.id); it.bindText(2, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND purchaseOperationId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, original.id) }
+        ))
+    }
+
+    @Test
     fun purchaseCancellationPostsExactStockReversalAndKeepsAuditRows() = runBlocking {
         seedWorkspace()
         val product = seedProduct("cancel-purchase-product", "Cancel product")
