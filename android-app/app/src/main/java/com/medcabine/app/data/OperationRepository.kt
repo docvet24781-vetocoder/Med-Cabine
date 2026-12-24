@@ -7,6 +7,7 @@ import com.medcabine.app.data.local.OperationHistoryRow
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
+import com.medcabine.app.data.local.PaymentAllocationDetailRow
 import com.medcabine.app.data.local.TransferEntity
 import com.medcabine.app.data.local.ProductDao
 import com.medcabine.app.data.local.PurchaseLineEntity
@@ -59,6 +60,29 @@ class OperationRepository(
             limit = filter.limit,
             offset = filter.offset
         ))
+    }
+
+    suspend fun getPaymentAllocationDetails(
+        workspaceId: String,
+        operationId: String
+    ): List<PaymentAllocationDetailRow> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(operationId.isNotBlank()) { "Payment reference is required." }
+        val payment = operationDao.getById(workspaceId, operationId)
+            ?: throw IllegalArgumentException("Payment was not found in this workspace.")
+        require(payment.operationType == OperationType.PAYMENT.name) {
+            "Allocation details are available only for payments."
+        }
+        val allocations = operationDao.getPaymentAllocationDetails(workspaceId, operationId)
+        require(allocations.isNotEmpty()) { "Payment allocation details are missing." }
+        val allocatedTotal = allocations.fold(0L) { total, row ->
+            require(row.allocatedAmountMinor > 0L) { "Payment allocation contains a non-positive amount." }
+            Math.addExact(total, row.allocatedAmountMinor)
+        }
+        require(allocatedTotal == payment.amountMinor) {
+            "Payment allocation total does not match the recorded payment."
+        }
+        return allocations
     }
 
     fun observeTotal(
