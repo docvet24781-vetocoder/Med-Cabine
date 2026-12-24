@@ -317,4 +317,9 @@
     <string name="operation_edit_success">تم حفظ التصحيح، والعملية السابقة ما زالت محفوظة في السجل.</string>
     <string name="operation_void_success">تم إلغاء العملية مع الاحتفاظ بها في سجل التتبع.</string>
     <string name="operation_action_error">تعذر تعديل هذه العملية.</string>
+    <string name="payment_select_multiple">تحديد عدة مشتريات</string>
+    <string name="payment_multiple_selected">تسديد المشتريات المحددة (%1$d)</string>
+    <string name="payment_multiple_title">تسديد متعدد</string>
+    <string name="payment_multiple_hint">عدد المشتريات: %1$d. إجمالي المتبقي: %2$s. التوزيع من الأقدم إلى الأحدث.</string>
+    <string name="payment_multiple_saved">تم تسجيل التسديد: %1$s</string>
 </resources>
