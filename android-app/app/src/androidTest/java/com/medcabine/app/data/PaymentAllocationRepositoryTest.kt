@@ -1432,6 +1432,40 @@ class PaymentAllocationRepositoryTest {
         assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+    @Test
+    fun paymentAllocationDetailsRejectMissingPaymentReferenceWithoutChangingPaymentOrAllocations() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("missing-payment-reference-detail-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT, "Missing payment reference guard"
+        )
+        val originalDetails = repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        val originalAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, "missing-payment-reference")
+        }.exceptionOrNull()
+
+        assertNotNull("Payment details must reject a reference that does not exist.", failure)
+        assertTrue(
+            "A missing payment reference must be reported as not found in this workspace.",
+            failure?.message.orEmpty().contains("Payment was not found in this workspace")
+        )
+        assertEquals(payment, database.operationDao().getById(WORKSPACE, payment.id))
+        assertEquals(originalDetails, repository.getPaymentAllocationDetails(WORKSPACE, payment.id))
+        assertEquals(
+            originalAllocations,
+            database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        )
+        assertEquals(1, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
