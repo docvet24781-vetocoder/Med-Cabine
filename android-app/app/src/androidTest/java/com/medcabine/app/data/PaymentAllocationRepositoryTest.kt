@@ -1479,9 +1479,9 @@ class PaymentAllocationRepositoryTest {
         )
         assertEquals(1, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
 
-        database.openHelper.writableDatabase.execSQL(
-            "DELETE FROM payment_allocations WHERE workspaceId = ? AND paymentOperationId = ?",
-            arrayOf(WORKSPACE, payment.id)
+        assertEquals(
+            1,
+            database.operationDao().deletePaymentAllocationsForOperation(WORKSPACE, payment.id)
         )
 
         val failure = runCatching {
