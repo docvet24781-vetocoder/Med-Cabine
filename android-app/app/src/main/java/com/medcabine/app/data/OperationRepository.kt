@@ -867,9 +867,17 @@ class OperationRepository(
         require(type == OperationType.EXPENSE || type == OperationType.INCOME) { "Only expense and income operations can use this entry path." }
         require(amountMinor > 0) { "Amount must be greater than zero." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Operation note must not exceed 2,000 characters." }
-        val operation = OperationEntity(UUID.randomUUID().toString(), workspaceId, type.name, amountMinor, occurredAt, now(), note?.trim()?.takeIf { it.isNotEmpty() })
-        operationDao.insert(operation)
-        operation
+        database.withWriterTransaction {
+            val workspace = database.workspaceDao().getById(workspaceId)
+                ?: throw IllegalArgumentException("Workspace was not found.")
+            require(!workspace.isArchived) { "Archived workspaces cannot accept new operations." }
+            val operation = OperationEntity(
+                UUID.randomUUID().toString(), workspaceId, type.name, amountMinor,
+                occurredAt, now(), note?.trim()?.takeIf { it.isNotEmpty() }
+            )
+            operationDao.insert(operation)
+            operation
+        }
         }
 
 }
