@@ -1108,6 +1108,79 @@ class PaymentAllocationRepositoryTest {
         assertEquals(8_000L - winnerAmount, balances.getValue(newest.id).outstandingAmountMinor)
     }
 
+    @Test
+    fun correctingMultiPurchasePaymentRejectsCorruptAllocationWithoutVoidingOrReplacingPayment() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("corrupt-correction-allocation-product", WORKSPACE)
+        val oldest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
+            occurredAt = PURCHASE_AT + 1L
+        )
+        val original = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(oldest.id, newest.id), 6_000L, PAYMENT_AT,
+            "Payment whose allocation will be corrupted"
+        )
+        val originalAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, original.id)
+        assertEquals(2, originalAllocations.size)
+        val oldestAllocation = originalAllocations.single {
+            it.purchaseOperationId == oldest.id
+        }
+        database.operationDao().updateAllocationAmount(
+            WORKSPACE, original.id, oldestAllocation.id, oldestAllocation.amountMinor + 1L
+        )
+        val corruptedAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, original.id)
+        assertEquals(6_001L, corruptedAllocations.sumOf { it.amountMinor })
+
+        val failure = runCatching {
+            repository.updatePayment(
+                WORKSPACE, original.id, 6_500L, PAYMENT_AT + 2L,
+                "Correction must reject inconsistent source allocations"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull("A correction must reject an allocation total that differs from its payment.", failure)
+        assertTrue(
+            "The failure must identify the corrupt allocation total.",
+            failure?.message.orEmpty().contains("allocation total does not match")
+        )
+        val storedOriginal = database.operationDao().getById(WORKSPACE, original.id)
+        assertNotNull(storedOriginal)
+        assertTrue("Failed correction must not void the original payment.", !storedOriginal!!.isVoided)
+        val allocationsAfterFailure = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, original.id)
+        assertEquals(corruptedAllocations, allocationsAfterFailure)
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(
+            0,
+            database.readInt(
+                """SELECT COUNT(*) FROM operations
+                   WHERE workspaceId = ? AND operationType = 'PAYMENT'
+                     AND note LIKE 'Correction of payment %'""",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(6_001L, database.operationDao().allocatedAmount(oldest.id))
+        assertEquals(1_000L, database.operationDao().allocatedAmount(newest.id))
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(2, database.readInt(
+            """SELECT COUNT(*) FROM stock_movements
+               WHERE workspaceId = ? AND movementType = 'PURCHASE'""",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
