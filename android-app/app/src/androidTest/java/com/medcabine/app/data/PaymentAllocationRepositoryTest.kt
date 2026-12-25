@@ -1285,6 +1285,44 @@ class PaymentAllocationRepositoryTest {
     }
 
     @Test
+    fun paymentAllocationDetailsRejectForeignWorkspaceWithoutChangingPaymentOrAllocations() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        seedWorkspace(OTHER_WORKSPACE)
+        val product = seedProduct("foreign-payment-detail-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT, "Workspace isolation"
+        )
+        val originalDetails = repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        val originalAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(OTHER_WORKSPACE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull("A payment must not be readable from another workspace.", failure)
+        assertTrue(
+            "Foreign-workspace lookup must behave as a missing payment.",
+            failure?.message.orEmpty().contains("Payment was not found in this workspace")
+        )
+        assertEquals(payment, database.operationDao().getById(WORKSPACE, payment.id))
+        assertEquals(null, database.operationDao().getById(OTHER_WORKSPACE, payment.id))
+        assertEquals(originalDetails, repository.getPaymentAllocationDetails(WORKSPACE, payment.id))
+        assertEquals(
+            originalAllocations,
+            database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        )
+        assertEquals(1, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
+        assertEquals(0, database.operationDao().countPaymentAllocationsForOperation(OTHER_WORKSPACE, payment.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(0L, database.stockMovementDao().getBalance(OTHER_WORKSPACE, product.id))
+    }
+
+    @Test
     fun paymentAllocationDetailsRejectNonPaymentOperationsWithoutChangingPurchaseOrStock() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("non-payment-detail-operation-product", WORKSPACE)
