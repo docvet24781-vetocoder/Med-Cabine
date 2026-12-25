@@ -101,6 +101,9 @@ class OperationRepository(
         }
         val allocations = operationDao.getPaymentAllocationDetails(workspaceId, operationId)
         require(allocations.isNotEmpty()) { "Payment allocation details are missing." }
+        require(operationDao.countPaymentAllocationsForOperation(workspaceId, operationId) == allocations.size) {
+            "Payment allocation rows contain missing or invalid purchase references."
+        }
         require(allocations.map { it.purchaseOperationId }.distinct().size == allocations.size) {
             "Payment allocation contains duplicate purchase references."
         }
