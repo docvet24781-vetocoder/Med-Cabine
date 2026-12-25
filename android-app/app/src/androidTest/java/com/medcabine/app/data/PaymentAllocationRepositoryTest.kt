@@ -1284,6 +1284,48 @@ class PaymentAllocationRepositoryTest {
         assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+    @Test
+    fun paymentAllocationDetailsRejectNonPaymentOperationsWithoutChangingPurchaseOrStock() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("non-payment-detail-operation-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, purchase.id)
+        }.exceptionOrNull()
+
+        assertNotNull("Allocation details must not be exposed for a purchase operation.", failure)
+        assertTrue(
+            "The failure must identify that allocation details are payment-only.",
+            failure?.message.orEmpty().contains("Allocation details are available only for payments")
+        )
+        val storedPurchase = database.operationDao().getById(WORKSPACE, purchase.id)
+        assertNotNull(storedPurchase)
+        assertEquals("PURCHASE", storedPurchase?.operationType)
+        assertEquals(false, storedPurchase?.isVoided)
+        assertEquals(
+            0,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertTrue(
+            database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, purchase.id).isEmpty()
+        )
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ?",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
