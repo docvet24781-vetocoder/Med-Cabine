@@ -555,6 +555,24 @@ class FinancialOperationRepositoryTest {
         assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
     }
 
+    @Test fun recordingExpenseOrIncomeRejectsArchivedWorkspaceWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 1L)
+
+        val expenseFailure = runCatching {
+            repository.recordExpense(SOURCE, 2_500L, OCCURRED_AT, "Archived expense")
+        }.exceptionOrNull()
+        val incomeFailure = runCatching {
+            repository.recordIncome(SOURCE, 8_000L, OCCURRED_AT + 1L, "Archived income")
+        }.exceptionOrNull()
+
+        assertNotNull(expenseFailure)
+        assertNotNull(incomeFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.EXPENSE, 0L, Long.MAX_VALUE).first())
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.INCOME, 0L, Long.MAX_VALUE).first())
+    }
+
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
         database.workspaceDao().insert(WorkspaceEntity(id, id, "wallet", "green", currency, RECORDED_AT, RECORDED_AT))
     }
