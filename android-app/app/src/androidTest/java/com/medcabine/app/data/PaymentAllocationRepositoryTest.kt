@@ -1398,6 +1398,40 @@ class PaymentAllocationRepositoryTest {
         assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+    @Test
+    fun paymentAllocationDetailsRejectBlankPaymentReferenceWithoutChangingPaymentOrAllocations() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("blank-payment-reference-detail-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT, "Blank payment reference guard"
+        )
+        val originalDetails = repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        val originalAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, "   ")
+        }.exceptionOrNull()
+
+        assertNotNull("Payment details must reject a blank payment reference.", failure)
+        assertTrue(
+            "Blank payment reference must be rejected before any payment lookup.",
+            failure?.message.orEmpty().contains("Payment reference is required")
+        )
+        assertEquals(payment, database.operationDao().getById(WORKSPACE, payment.id))
+        assertEquals(originalDetails, repository.getPaymentAllocationDetails(WORKSPACE, payment.id))
+        assertEquals(
+            originalAllocations,
+            database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        )
+        assertEquals(1, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
