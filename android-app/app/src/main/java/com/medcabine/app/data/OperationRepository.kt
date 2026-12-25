@@ -165,6 +165,9 @@ class OperationRepository(
 
         return operationGate.withOperation {
             database.withWriterTransaction {
+            val workspace = database.workspaceDao().getById(workspaceId)
+                ?: throw IllegalArgumentException("Workspace was not found.")
+            require(!workspace.isArchived) { "Archived workspaces cannot accept new purchases." }
             val existingRequest = operationDao.getPurchaseRequest(workspaceId, requestId)
             if (existingRequest != null) {
                 require(existingRequest.payloadFingerprint == fingerprint) {
