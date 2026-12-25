@@ -573,6 +573,31 @@ class FinancialOperationRepositoryTest {
         assertEquals(0L, repository.observeTotal(SOURCE, OperationType.INCOME, 0L, Long.MAX_VALUE).first())
     }
 
+    @Test fun recordingPurchaseRejectsArchivedWorkspaceWithoutPartialStockOrAuditWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "archived-purchase-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 1L)
+
+        val failure = runCatching {
+            repository.recordPurchase(
+                SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)),
+                OCCURRED_AT, requestId = "archived-purchase-request"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_requests"))
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+    }
+
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
         database.workspaceDao().insert(WorkspaceEntity(id, id, "wallet", "green", currency, RECORDED_AT, RECORDED_AT))
     }
