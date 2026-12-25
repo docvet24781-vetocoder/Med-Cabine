@@ -1538,6 +1538,61 @@ class PaymentAllocationRepositoryTest {
     }
 
     @Test
+    fun paymentAllocationDetailsRejectMixedValidAndInvalidPurchaseReferencesWithoutChangingPaymentOrStock() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("mixed-invalid-allocation-reference-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT, "Mixed allocation references"
+        )
+        val paymentUsedAsPurchase = OperationEntity(
+            id = "mixed-invalid-allocation-target",
+            workspaceId = WORKSPACE,
+            operationType = OperationType.PAYMENT.name,
+            amountMinor = 1L,
+            occurredAt = PAYMENT_AT + 1L,
+            createdAt = RECORDED_AT,
+            note = "Invalid allocation target"
+        )
+        database.operationDao().insert(paymentUsedAsPurchase)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(
+                id = "mixed-invalid-allocation-row",
+                workspaceId = WORKSPACE,
+                paymentOperationId = payment.id,
+                purchaseOperationId = paymentUsedAsPurchase.id,
+                amountMinor = 1L
+            )
+        )
+
+        val storedRows = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        assertEquals(2, storedRows.size)
+        assertEquals(payment.amountMinor + 1L, storedRows.sumOf { it.amountMinor })
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull(
+            "Payment details must reject invalid rows even when a valid joined row reconciles to the payment total.",
+            failure
+        )
+        assertTrue(
+            "A hidden invalid allocation row must be reported rather than silently omitted.",
+            failure?.message.orEmpty().contains("missing or invalid purchase references")
+        )
+        assertEquals(payment, database.operationDao().getById(WORKSPACE, payment.id))
+        assertEquals(storedRows, database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id))
+        assertEquals(2_000L, database.operationDao().allocatedAmount(purchase.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
     fun paymentAllocationDetailsRejectDuplicatePurchaseReferencesWithoutChangingPaymentOrStock() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("duplicate-payment-allocation-product", WORKSPACE)
