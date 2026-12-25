@@ -1466,6 +1466,53 @@ class PaymentAllocationRepositoryTest {
         assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+    @Test
+    fun paymentAllocationDetailsRejectMissingRowsWithoutChangingPaymentPurchaseOrStock() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("missing-payment-allocation-rows-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT, "Payment with missing allocation rows"
+        )
+        assertEquals(1, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
+
+        database.openHelper.writableDatabase.execSQL(
+            "DELETE FROM payment_allocations WHERE workspaceId = ? AND paymentOperationId = ?",
+            arrayOf(WORKSPACE, payment.id)
+        )
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull("Payment details must reject a payment with no allocation rows.", failure)
+        assertTrue(
+            "The failure must identify missing allocation details.",
+            failure?.message.orEmpty().contains("Payment allocation details are missing")
+        )
+        assertEquals(payment, database.operationDao().getById(WORKSPACE, payment.id))
+        assertEquals(0, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
+        assertEquals(0L, database.operationDao().allocatedAmount(purchase.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
