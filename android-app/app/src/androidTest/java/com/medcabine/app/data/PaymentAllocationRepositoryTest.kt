@@ -1538,6 +1538,62 @@ class PaymentAllocationRepositoryTest {
     }
 
     @Test
+    fun paymentAllocationDetailsRejectDuplicatePurchaseReferencesWithoutChangingPaymentOrStock() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("duplicate-payment-allocation-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT,
+            "Duplicate purchase allocation references"
+        )
+        assertEquals(
+            1,
+            database.operationDao().deletePaymentAllocationsForOperation(WORKSPACE, payment.id)
+        )
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(
+                id = "duplicate-purchase-allocation-first",
+                workspaceId = WORKSPACE,
+                paymentOperationId = payment.id,
+                purchaseOperationId = purchase.id,
+                amountMinor = 1_000L
+            )
+        )
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(
+                id = "duplicate-purchase-allocation-second",
+                workspaceId = WORKSPACE,
+                paymentOperationId = payment.id,
+                purchaseOperationId = purchase.id,
+                amountMinor = 1_000L
+            )
+        )
+
+        val corruptedAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        assertEquals(2, corruptedAllocations.size)
+        assertEquals(2_000L, corruptedAllocations.sumOf { it.amountMinor })
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull("Payment details must reject duplicate references to the same purchase.", failure)
+        assertTrue(
+            "Duplicate purchase references must be reported as invalid allocation details.",
+            failure?.message.orEmpty().contains("Payment allocation contains duplicate purchase references")
+        )
+        assertEquals(payment, database.operationDao().getById(WORKSPACE, payment.id))
+        assertEquals(corruptedAllocations, database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id))
+        assertEquals(2_000L, database.operationDao().allocatedAmount(purchase.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
     fun paymentAllocationDetailsRejectMissingRowsWithoutChangingPaymentPurchaseOrStock() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("missing-payment-allocation-rows-product", WORKSPACE)
