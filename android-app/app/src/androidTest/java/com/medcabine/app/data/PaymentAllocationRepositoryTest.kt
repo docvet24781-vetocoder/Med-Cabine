@@ -203,6 +203,88 @@ class PaymentAllocationRepositoryTest {
     }
 
     @Test
+    fun concurrentMultiPurchasePaymentsCannotOverAllocateSharedPurchaseBalances() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("concurrent-multi-payment-product", WORKSPACE)
+        val oldest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 4_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 4_000L)),
+            occurredAt = PURCHASE_AT + 1L
+        )
+        val firstRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(2L),
+            now = { RECORDED_AT }
+        )
+        val secondRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(3L),
+            now = { RECORDED_AT }
+        )
+        val selectedPurchases = listOf(oldest.id, newest.id)
+        val start = CompletableDeferred<Unit>()
+
+        val firstAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                firstRepository.recordPaymentAcrossPurchases(
+                    WORKSPACE, selectedPurchases, 6_000L, PAYMENT_AT, "Concurrent payment A"
+                )
+            }
+        }
+        val secondAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                secondRepository.recordPaymentAcrossPurchases(
+                    WORKSPACE, selectedPurchases, 6_000L, PAYMENT_AT + 1L, "Concurrent payment B"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val firstResult = firstAttempt.await()
+        val secondResult = secondAttempt.await()
+        assertTrue(
+            "Only one concurrent payment may consume the shared 8,000 minor-unit balance.",
+            firstResult.isSuccess.xor(secondResult.isSuccess)
+        )
+
+        val paymentCount = database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+            bind = { it.bindText(1, WORKSPACE) }
+        )
+        val allocationCount = database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE workspaceId = ?",
+            bind = { it.bindText(1, WORKSPACE) }
+        )
+        val allocatedTotal = database.readLong(
+            "SELECT COALESCE(SUM(amountMinor), 0) FROM payment_allocations WHERE workspaceId = ?",
+            bind = { it.bindText(1, WORKSPACE) }
+        )
+        assertEquals(1, paymentCount)
+        assertEquals(2, allocationCount)
+        assertEquals(6_000L, allocatedTotal)
+        assertEquals(4_000L, database.operationDao().allocatedAmount(oldest.id))
+        assertEquals(2_000L, database.operationDao().allocatedAmount(newest.id))
+
+        val balances = repository.observePurchaseBalances(WORKSPACE).first().associateBy {
+            it.purchaseOperationId
+        }
+        assertEquals(0L, balances.getValue(oldest.id).outstandingAmountMinor)
+        assertEquals(2_000L, balances.getValue(newest.id).outstandingAmountMinor)
+        assertEquals(6_000L, balances.values.sumOf { it.paidAmountMinor })
+        assertEquals(2_000L, balances.values.sumOf { it.outstandingAmountMinor })
+        assertEquals(8_000L, balances.values.sumOf { it.purchaseAmountMinor })
+    }
+
+    @Test
     fun correctingPartialPaymentReplacesItsActiveAllocationAndPreservesAuditHistory() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("payment-correction-product", WORKSPACE)
