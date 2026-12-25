@@ -536,6 +536,25 @@ class FinancialOperationRepositoryTest {
         assertEquals(900L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
     }
 
+    @Test fun recordingTransferRejectsArchivedSourceOrDestinationWithoutPartialWrites() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION); seedWorkspace(OTHER)
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 1L)
+        val archivedSourceFailure = runCatching {
+            repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Archived source")
+        }.exceptionOrNull()
+        assertNotNull(archivedSourceFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+
+        database.workspaceDao().archive(OTHER, RECORDED_AT + 2L)
+        val archivedDestinationFailure = runCatching {
+            repository.recordTransfer(DESTINATION, OTHER, 1_200L, OCCURRED_AT + 1L, "Archived destination")
+        }.exceptionOrNull()
+        assertNotNull(archivedDestinationFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+    }
+
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
         database.workspaceDao().insert(WorkspaceEntity(id, id, "wallet", "green", currency, RECORDED_AT, RECORDED_AT))
     }
