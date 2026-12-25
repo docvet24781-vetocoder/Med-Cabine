@@ -4,9 +4,13 @@ import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -110,6 +114,92 @@ class PaymentAllocationRepositoryTest {
         )
         val remaining = repository.observeOpenPurchaseBalances(WORKSPACE).first().single()
         assertEquals(2_000L, remaining.outstandingAmountMinor)
+    }
+
+    @Test
+    fun concurrentPurchaseCancellationAndPaymentCannotCommitInAnInvalidOrder() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("payment-cancel-race-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE,
+            listOf(PurchaseLineDraft(product.id, 2_000L, 350L)),
+            occurredAt = PURCHASE_AT,
+            requestId = "payment-cancel-race-purchase"
+        )
+        // Separate gates force the race to be protected by the shared Room writer transaction.
+        val cancellationRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(2L),
+            now = { RECORDED_AT }
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val cancellationAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching { cancellationRepository.voidPurchase(WORKSPACE, purchase.id) }
+        }
+        val paymentAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching { repository.recordPayment(WORKSPACE, purchase.id, 400L, PAYMENT_AT) }
+        }
+        start.complete(Unit)
+
+        val cancellation = cancellationAttempt.await()
+        val payment = paymentAttempt.await()
+        assertTrue(
+            "Exactly one of cancellation or payment may commit first.",
+            cancellation.isSuccess.xor(payment.isSuccess)
+        )
+
+        val storedPurchase = database.operationDao().getById(WORKSPACE, purchase.id)
+        assertNotNull(storedPurchase)
+        val paymentCount = database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+            bind = { it.bindText(1, WORKSPACE) }
+        )
+        val allocationCount = database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE workspaceId = ? AND purchaseOperationId = ?",
+            bind = { it.bindText(1, purchase.id) }
+        )
+        val reversalCount = database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, purchase.id) }
+        )
+
+        if (payment.isSuccess) {
+            assertTrue("A committed payment must keep its purchase active.", storedPurchase!!.isVoided.not())
+            assertTrue("Cancellation must be rejected when a payment is active.",
+                cancellation.exceptionOrNull()?.message.orEmpty().contains("active linked payments"))
+            assertEquals(1, paymentCount)
+            assertEquals(1, allocationCount)
+            assertEquals(0, reversalCount)
+            assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(400L, database.operationDao().allocatedAmount(purchase.id))
+            val balance = repository.observePurchaseBalances(WORKSPACE).first().single()
+            assertEquals(400L, balance.paidAmountMinor)
+            assertEquals(300L, balance.outstandingAmountMinor)
+        } else {
+            assertTrue("A committed cancellation must leave the purchase voided.", storedPurchase!!.isVoided)
+            assertTrue("Payment must reject a cancelled purchase.",
+                payment.exceptionOrNull()?.message.orEmpty().contains("valid purchase"))
+            assertEquals(0, paymentCount)
+            assertEquals(0, allocationCount)
+            assertEquals(1, reversalCount)
+            assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(0L, database.operationDao().allocatedAmount(purchase.id))
+            assertTrue(repository.observePurchaseBalances(WORKSPACE).first().isEmpty())
+        }
+
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND purchaseOperationId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, purchase.id) }
+        ))
     }
 
     @Test
