@@ -447,6 +447,74 @@ class FinancialOperationRepositoryTest {
         }
     }
 
+
+    @Test fun concurrentCorrectionsFromOppositeTransferSidesCreateOnlyOneReplacementPair() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+        val sourceEditor = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(31L),
+            now = { RECORDED_AT + 3L }
+        )
+        val destinationEditor = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(32L),
+            now = { RECORDED_AT + 4L }
+        )
+        val start = CompletableDeferred<Unit>()
+        val sourceCorrection = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                sourceEditor.updateTransfer(SOURCE, original.sourceOperationId, 1_250L, OCCURRED_AT + 5L, "Source edit")
+            }
+        }
+        val destinationCorrection = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                destinationEditor.updateTransfer(DESTINATION, original.destinationOperationId, 1_600L, OCCURRED_AT + 6L, "Destination edit")
+            }
+        }
+        start.complete(Unit)
+
+        val sourceResult = sourceCorrection.await()
+        val destinationResult = destinationCorrection.await()
+        assertTrue(
+            "Exactly one correction of the same transfer pair may commit.",
+            sourceResult.isSuccess.xor(destinationResult.isSuccess)
+        )
+
+        val replacement = if (sourceResult.isSuccess) sourceResult.getOrThrow() else destinationResult.getOrThrow()
+        val expectedAmount = if (sourceResult.isSuccess) 1_250L else 1_600L
+        assertEquals(expectedAmount, replacement.amountMinor)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER' AND isVoided = 0"
+        ))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER' AND isVoided = 1"
+        ))
+        val activeOutgoing = database.operationDao().getById(SOURCE, replacement.sourceOperationId)
+        val activeIncoming = database.operationDao().getById(DESTINATION, replacement.destinationOperationId)
+        assertNotNull(activeOutgoing)
+        assertNotNull(activeIncoming)
+        assertEquals(false, activeOutgoing?.isVoided)
+        assertEquals(false, activeIncoming?.isVoided)
+        assertEquals(expectedAmount, activeOutgoing?.amountMinor)
+        assertEquals(expectedAmount, activeIncoming?.amountMinor)
+        assertEquals(expectedAmount, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(expectedAmount, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+
+        val losingFailure = if (sourceResult.isFailure) sourceResult.exceptionOrNull() else destinationResult.exceptionOrNull()
+        assertTrue(
+            "The losing correction must be rejected because the original pair is no longer active.",
+            losingFailure?.message.orEmpty().contains("active transfer")
+        )
+    }
+
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
         database.workspaceDao().insert(WorkspaceEntity(id, id, "wallet", "green", currency, RECORDED_AT, RECORDED_AT))
     }
