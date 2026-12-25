@@ -515,6 +515,27 @@ class FinancialOperationRepositoryTest {
         )
     }
 
+    @Test fun correctingTransferRejectsArchivedWorkspaceWithoutVoidingOriginalPair() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+        database.workspaceDao().archive(DESTINATION, RECORDED_AT + 1L)
+
+        val failure = runCatching {
+            repository.updateTransfer(SOURCE, original.sourceOperationId, 1_250L, OCCURRED_AT + 5L, "Must be rejected")
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        val source = database.operationDao().getById(SOURCE, original.sourceOperationId)
+        val destination = database.operationDao().getById(DESTINATION, original.destinationOperationId)
+        assertEquals(false, source?.isVoided)
+        assertEquals(false, destination?.isVoided)
+        assertEquals(original, database.operationDao().getTransferForOperation(SOURCE, original.sourceOperationId))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER' AND isVoided = 0"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+        assertEquals(900L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(900L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+    }
+
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
         database.workspaceDao().insert(WorkspaceEntity(id, id, "wallet", "green", currency, RECORDED_AT, RECORDED_AT))
     }
