@@ -1171,8 +1171,13 @@ class PaymentAllocationRepositoryTest {
                 bind = { it.bindText(1, WORKSPACE) }
             )
         )
-        assertEquals(6_001L, database.operationDao().allocatedAmount(oldest.id))
+        assertEquals(5_001L, database.operationDao().allocatedAmount(oldest.id))
         assertEquals(1_000L, database.operationDao().allocatedAmount(newest.id))
+        assertEquals(
+            6_001L,
+            database.operationDao().allocatedAmount(oldest.id) +
+                database.operationDao().allocatedAmount(newest.id)
+        )
         assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
         assertEquals(2, database.readInt(
             """SELECT COUNT(*) FROM stock_movements
