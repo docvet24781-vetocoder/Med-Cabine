@@ -358,6 +358,48 @@ class OperationRepositoryTest {
     }
 
     @Test
+    fun repeatingPurchaseCancellationCannotCreateDuplicateReversalsOrChangeAuditState() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("repeat-cancel-product", "Repeat cancellation")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 3_500L, 275L)),
+            occurredAt = PURCHASE_DATE,
+            requestId = "repeat-cancel-request"
+        )
+
+        val firstCancellation = repository.voidPurchase(WORKSPACE_ID, purchase.id)
+        assertTrue(firstCancellation.isVoided)
+
+        val repeatedCancellationError = runCatching {
+            repository.voidPurchase(WORKSPACE_ID, purchase.id)
+        }.exceptionOrNull()
+
+        assertNotNull(repeatedCancellationError)
+        assertTrue(repeatedCancellationError!!.message.orEmpty().contains("Only an active purchase"))
+        assertEquals(true, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(null, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchasePriceMinor)
+        assertEquals(null, database.productDao().getProduct(WORKSPACE_ID, product.id)?.latestPurchaseAt)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND id = ? AND operationType = 'PURCHASE' AND isVoided = 1",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND purchaseOperationId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, purchase.id) }
+        ))
+    }
+
+    @Test
     fun purchaseCancellationPostsExactStockReversalAndKeepsAuditRows() = runBlocking {
         seedWorkspace()
         val product = seedProduct("cancel-purchase-product", "Cancel product")
