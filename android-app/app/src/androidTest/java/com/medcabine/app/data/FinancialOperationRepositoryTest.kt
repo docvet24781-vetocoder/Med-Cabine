@@ -5,16 +5,21 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.WorkspaceEntity
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.TransferEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -350,6 +355,96 @@ class FinancialOperationRepositoryTest {
         ))
         assertEquals(1_450L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
         assertEquals(1_450L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+    }
+
+
+    @Test fun concurrentTransferCorrectionAndVoidCannotLeaveAnUnpairedActiveEntry() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+
+        val correctionRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(21L),
+            now = { RECORDED_AT + 1L }
+        )
+        val voidRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(22L),
+            now = { RECORDED_AT + 2L }
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val correctionAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                correctionRepository.updateTransfer(
+                    SOURCE, original.sourceOperationId, 1_450L, OCCURRED_AT + 10L, "Concurrent correction"
+                )
+            }
+        }
+        val voidAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                voidRepository.voidLinkedOperation(DESTINATION, original.destinationOperationId)
+            }
+        }
+        start.complete(Unit)
+
+        val correction = correctionAttempt.await()
+        val voiding = voidAttempt.await()
+        assertTrue(
+            "Exactly one competing correction or void transition must commit.",
+            correction.isSuccess.xor(voiding.isSuccess)
+        )
+
+        val originalSource = database.operationDao().getById(SOURCE, original.sourceOperationId)
+        val originalDestination = database.operationDao().getById(DESTINATION, original.destinationOperationId)
+        assertEquals(true, originalSource?.isVoided)
+        assertEquals(true, originalDestination?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM workspace_transfers WHERE id = ?",
+            bind = { it.bindText(1, original.id) }
+        ))
+
+        val activeTransferCount = database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER' AND isVoided = 0"
+        )
+        val relationCount = database.readInt("SELECT COUNT(*) FROM workspace_transfers")
+        if (correction.isSuccess) {
+            val replacement = correction.getOrThrow()
+            assertEquals(2, activeTransferCount)
+            assertEquals(2, relationCount)
+            val outgoing = database.operationDao().getById(SOURCE, replacement.sourceOperationId)
+            val incoming = database.operationDao().getById(DESTINATION, replacement.destinationOperationId)
+            assertNotNull(outgoing)
+            assertNotNull(incoming)
+            assertEquals(false, outgoing?.isVoided)
+            assertEquals(false, incoming?.isVoided)
+            assertEquals(1_450L, outgoing?.amountMinor)
+            assertEquals(1_450L, incoming?.amountMinor)
+            assertEquals(1_450L, replacement.amountMinor)
+            assertEquals(1_450L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertEquals(1_450L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertTrue(
+                "The competing void must observe the old pair as already voided.",
+                voiding.exceptionOrNull()?.message.orEmpty().contains("already voided")
+            )
+        } else {
+            assertEquals(true, voiding.isSuccess)
+            assertEquals(0, activeTransferCount)
+            assertEquals(1, relationCount)
+            assertEquals(0L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertEquals(0L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
+            assertTrue(
+                "The competing correction must observe the original pair as already voided.",
+                correction.exceptionOrNull()?.message.orEmpty().contains("active transfer")
+            )
+        }
     }
 
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
