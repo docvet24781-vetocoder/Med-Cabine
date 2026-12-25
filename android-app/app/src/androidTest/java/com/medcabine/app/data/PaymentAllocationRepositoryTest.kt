@@ -1280,7 +1280,7 @@ class PaymentAllocationRepositoryTest {
         )
         assertEquals(1, database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id).size)
         assertEquals(2_000L, database.operationDao().getById(WORKSPACE, payment.id)?.amountMinor)
-        assertEquals(5_000L, database.operationDao().allocatedAmount(purchase.id))
+        assertEquals(0L, database.operationDao().allocatedAmount(purchase.id))
         assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
