@@ -175,7 +175,10 @@ fun SaleScreen(
         onBack()
     }
 
-    val drafts = lines.map(::parseLine)
+    // LazyColumn must consume an immutable snapshot: the editable draft list can be
+    // cleared/replaced by save and restore callbacks while lazy keys are being resolved.
+    val lineItems = lines.toList()
+    val drafts = lineItems.map(::parseLine)
     val validDrafts = drafts.filterNotNull()
     val totalMinor = runCatching {
         validDrafts.fold(0L) { total, line ->
@@ -233,10 +236,10 @@ fun SaleScreen(
             item {
                 Text(stringResource(R.string.sale_lines_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
-            if (lines.isEmpty()) {
+            if (lineItems.isEmpty()) {
                 item { Text(stringResource(R.string.sale_empty_guidance), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
-                items(lines, key = { it.product.id }) { line ->
+                items(lineItems, key = { it.product.id }) { line ->
                     val productId = line.product.id
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
