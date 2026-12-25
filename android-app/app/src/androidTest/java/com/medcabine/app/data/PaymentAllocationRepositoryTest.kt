@@ -991,6 +991,123 @@ class PaymentAllocationRepositoryTest {
         assertEquals(listOf(5_000L, 1_000L), retainedAuditDetails.map { it.allocatedAmountMinor })
     }
 
+    @Test
+    fun concurrentCorrectionsOfSameMultiPurchasePaymentCreateSingleReplacement() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("concurrent-same-payment-correction-product", WORKSPACE)
+        val oldest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
+            occurredAt = PURCHASE_AT + 1L
+        )
+        val original = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(oldest.id, newest.id), 6_000L, PAYMENT_AT,
+            "Original payment for competing corrections"
+        )
+        val firstCorrectionRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(10L),
+            now = { RECORDED_AT }
+        )
+        val secondCorrectionRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(11L),
+            now = { RECORDED_AT }
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val firstAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                firstCorrectionRepository.updatePayment(
+                    WORKSPACE, original.id, 6_500L, PAYMENT_AT + 2L, "Correction A"
+                )
+            }
+        }
+        val secondAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                secondCorrectionRepository.updatePayment(
+                    WORKSPACE, original.id, 7_000L, PAYMENT_AT + 3L, "Correction B"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val first = firstAttempt.await()
+        val second = secondAttempt.await()
+        assertTrue(
+            "Two concurrent corrections of one payment must not both commit.",
+            first.isSuccess.xor(second.isSuccess)
+        )
+        val winner = if (first.isSuccess) first.getOrThrow() else second.getOrThrow()
+        val loser = if (first.isFailure) first else second
+        assertTrue(
+            "The losing correction must observe that the original payment is no longer active.",
+            loser.exceptionOrNull()?.message.orEmpty().contains("active payment")
+        )
+
+        val storedOriginal = database.operationDao().getById(WORKSPACE, original.id)
+        assertNotNull(storedOriginal)
+        assertTrue(storedOriginal!!.isVoided)
+        assertEquals(
+            "Original allocation rows must remain available for audit.",
+            2,
+            database.readInt(
+                "SELECT COUNT(*) FROM payment_allocations WHERE workspaceId = ? AND paymentOperationId = ?",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, original.id) }
+            )
+        )
+        assertEquals(
+            1,
+            database.readInt(
+                """SELECT COUNT(*) FROM operations
+                   WHERE workspaceId = ? AND operationType = 'PAYMENT'
+                     AND note LIKE 'Correction of payment %' AND isVoided = 0""",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT' AND isVoided = 0",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE workspaceId = ? AND paymentOperationId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, winner.id) }
+        ))
+        val winnerAmount = winner.amountMinor
+        assertTrue(winnerAmount == 6_500L || winnerAmount == 7_000L)
+        assertEquals(winnerAmount, database.readLong(
+            """SELECT COALESCE(SUM(a.amountMinor), 0)
+               FROM payment_allocations a
+               INNER JOIN operations o
+                 ON o.workspaceId = a.workspaceId AND o.id = a.paymentOperationId
+               WHERE a.workspaceId = ? AND o.operationType = 'PAYMENT' AND o.isVoided = 0""",
+            bind = { it.bindText(1, WORKSPACE) }
+        ))
+        assertEquals(5_000L, database.operationDao().allocatedAmount(oldest.id))
+        assertEquals(winnerAmount - 5_000L, database.operationDao().allocatedAmount(newest.id))
+
+        val balances = repository.observePurchaseBalances(WORKSPACE).first().associateBy {
+            it.purchaseOperationId
+        }
+        assertEquals(8_000L, balances.values.sumOf { it.purchaseAmountMinor })
+        assertEquals(winnerAmount, balances.values.sumOf { it.paidAmountMinor })
+        assertEquals(8_000L - winnerAmount, balances.values.sumOf { it.outstandingAmountMinor })
+        assertEquals(0L, balances.getValue(oldest.id).outstandingAmountMinor)
+        assertEquals(8_000L - winnerAmount, balances.getValue(newest.id).outstandingAmountMinor)
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
