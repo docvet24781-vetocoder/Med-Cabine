@@ -450,4 +450,10 @@ interface OperationDao {
         WHERE workspaceId = :workspaceId AND paymentOperationId = :operationId
     """)
     suspend fun countPaymentAllocationsForOperation(workspaceId: String, operationId: String): Int
+
+    @Query("""
+        DELETE FROM payment_allocations
+        WHERE workspaceId = :workspaceId AND paymentOperationId = :operationId
+    """)
+    suspend fun deletePaymentAllocationsForOperation(workspaceId: String, operationId: String): Int
 }
