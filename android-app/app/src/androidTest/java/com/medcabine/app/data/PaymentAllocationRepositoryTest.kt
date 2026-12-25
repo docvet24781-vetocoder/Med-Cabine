@@ -626,7 +626,9 @@ class PaymentAllocationRepositoryTest {
         val newPaymentResult = newPaymentAttempt.await()
         assertTrue("The original payment void must complete.", voidResult.isSuccess)
         assertTrue(
-            "A new payment that wins before the void must be rejected against the remaining 2,000 balance.",
+            "A new payment that wins before the void must be rejected against the remaining 2,000 balance. " +
+                "Actual result: " + newPaymentResult.exceptionOrNull()?.javaClass?.name + ": " +
+                newPaymentResult.exceptionOrNull()?.message,
             newPaymentResult.isSuccess ||
                 newPaymentResult.exceptionOrNull()?.message.orEmpty().contains("exceed")
         )
