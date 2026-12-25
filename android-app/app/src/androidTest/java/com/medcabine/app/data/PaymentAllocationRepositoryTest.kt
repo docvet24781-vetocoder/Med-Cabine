@@ -994,6 +994,76 @@ class PaymentAllocationRepositoryTest {
     }
 
     @Test
+    fun concurrentPaymentsAcrossIndependentRepositoriesCannotOverpayOnePurchase() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("concurrent-overpayment-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val firstRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(10L),
+            now = { RECORDED_AT }
+        )
+        val secondRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(11L),
+            now = { RECORDED_AT }
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val firstAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                firstRepository.recordPaymentAcrossPurchases(
+                    WORKSPACE, listOf(purchase.id), 4_000L, PAYMENT_AT, "Concurrent payment A"
+                )
+            }
+        }
+        val secondAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                secondRepository.recordPaymentAcrossPurchases(
+                    WORKSPACE, listOf(purchase.id), 4_000L, PAYMENT_AT + 1L, "Concurrent payment B"
+                )
+            }
+        }
+        start.complete(Unit)
+
+        val first = firstAttempt.await()
+        val second = secondAttempt.await()
+        assertTrue(
+            "Only one concurrent 4,000 payment may fit a 5,000 purchase.",
+            first.isSuccess.xor(second.isSuccess)
+        )
+        val winningPayment = if (first.isSuccess) first.getOrThrow() else second.getOrThrow()
+        val losingFailure = if (first.isFailure) first.exceptionOrNull() else second.exceptionOrNull()
+        assertTrue(
+            "The losing payment must be rejected because only 1,000 remains.",
+            losingFailure?.message.orEmpty().contains("exceeds")
+        )
+        assertEquals(4_000L, winningPayment.amountMinor)
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT' AND isVoided = 0",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(4_000L, database.operationDao().allocatedAmount(purchase.id))
+        val balance = repository.observePurchaseBalances(WORKSPACE).first().single()
+        assertEquals(5_000L, balance.purchaseAmountMinor)
+        assertEquals(4_000L, balance.paidAmountMinor)
+        assertEquals(1_000L, balance.outstandingAmountMinor)
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
     fun concurrentCorrectionsOfSameMultiPurchasePaymentCreateSingleReplacement() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("concurrent-same-payment-correction-product", WORKSPACE)
