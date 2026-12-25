@@ -1241,6 +1241,49 @@ class PaymentAllocationRepositoryTest {
         assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+    @Test
+    fun paymentAllocationDetailsRejectNonPositiveRowsWithoutChangingPaymentOrAuditRows() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("non-positive-detail-allocation-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT,
+            "Payment with non-positive detail allocation"
+        )
+        val originalAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        assertEquals(1, originalAllocations.size)
+        val allocation = originalAllocations.single()
+        database.operationDao().updateAllocationAmount(
+            WORKSPACE, payment.id, allocation.id, 0L
+        )
+        val corruptedAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        assertEquals(0L, corruptedAllocations.single().amountMinor)
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull("Payment details must reject a zero-value allocation row.", failure)
+        assertTrue(
+            "The detail validation must identify a non-positive allocation.",
+            failure?.message.orEmpty().contains("Payment allocation contains a non-positive amount")
+        )
+        assertEquals(false, database.operationDao().getById(WORKSPACE, payment.id)?.isVoided)
+        assertEquals(
+            corruptedAllocations,
+            database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        )
+        assertEquals(1, database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id).size)
+        assertEquals(2_000L, database.operationDao().getById(WORKSPACE, payment.id)?.amountMinor)
+        assertEquals(5_000L, database.operationDao().allocatedAmount(purchase.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
