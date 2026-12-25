@@ -1364,6 +1364,40 @@ class PaymentAllocationRepositoryTest {
         )
     }
 
+    @Test
+    fun paymentAllocationDetailsRejectBlankWorkspaceWithoutChangingPaymentOrAllocations() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("blank-workspace-detail-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT, "Blank workspace guard"
+        )
+        val originalDetails = repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        val originalAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails("   ", payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull("Payment details must reject a blank workspace identifier.", failure)
+        assertTrue(
+            "Blank workspace must be rejected before any payment lookup.",
+            failure?.message.orEmpty().contains("Workspace is required")
+        )
+        assertEquals(payment, database.operationDao().getById(WORKSPACE, payment.id))
+        assertEquals(originalDetails, repository.getPaymentAllocationDetails(WORKSPACE, payment.id))
+        assertEquals(
+            originalAllocations,
+            database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        )
+        assertEquals(1, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
