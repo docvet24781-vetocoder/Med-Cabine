@@ -288,6 +288,107 @@ class PaymentAllocationRepositoryTest {
     }
 
     @Test
+    fun concurrentMultiPurchasePaymentCorrectionAndVoidCannotBothCommit() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("concurrent-payment-correction-void-product", WORKSPACE)
+        val oldest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
+            occurredAt = PURCHASE_AT + 1L
+        )
+        val original = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(oldest.id, newest.id), 6_000L, PAYMENT_AT, "Original multi-purchase payment"
+        )
+        val correctionRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(4L),
+            now = { RECORDED_AT }
+        )
+        val voidRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(5L),
+            now = { RECORDED_AT }
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val correctionAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                correctionRepository.updatePayment(
+                    WORKSPACE, original.id, 7_000L, PAYMENT_AT + 2L, "Concurrent correction"
+                )
+            }
+        }
+        val voidAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching { voidRepository.voidLinkedOperation(WORKSPACE, original.id) }
+        }
+        start.complete(Unit)
+
+        val correction = correctionAttempt.await()
+        val voiding = voidAttempt.await()
+        assertTrue(
+            "Correction and cancellation of the same payment must be mutually exclusive.",
+            correction.isSuccess.xor(voiding.isSuccess)
+        )
+
+        val storedOriginal = database.operationDao().getById(WORKSPACE, original.id)
+        assertNotNull(storedOriginal)
+        assertTrue("The original payment must remain in audit history.", storedOriginal!!.isVoided)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE workspaceId = ? AND paymentOperationId = ?",
+            bind = { it.bindText(1, WORKSPACE); it.bindText(2, original.id) }
+        ))
+
+        val correctionCount = database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT' AND note LIKE 'Correction of payment %' AND isVoided = 0",
+            bind = { it.bindText(1, WORKSPACE) }
+        )
+        val activeAllocationTotal = database.readLong(
+            """SELECT COALESCE(SUM(a.amountMinor), 0)
+               FROM payment_allocations a
+               INNER JOIN operations o ON o.workspaceId = a.workspaceId AND o.id = a.paymentOperationId
+               WHERE a.workspaceId = ? AND o.operationType = 'PAYMENT' AND o.isVoided = 0""",
+            bind = { it.bindText(1, WORKSPACE) }
+        )
+
+        if (correction.isSuccess) {
+            assertEquals(1, correctionCount)
+            assertEquals(7_000L, activeAllocationTotal)
+            assertEquals(7_000L, correction.getOrThrow().amountMinor)
+            assertEquals(5_000L, database.operationDao().allocatedAmount(oldest.id))
+            assertEquals(2_000L, database.operationDao().allocatedAmount(newest.id))
+            assertTrue(
+                "A correction committed first must make the competing void reject the already-voided original.",
+                voiding.exceptionOrNull()?.message.orEmpty().contains("already voided")
+            )
+        } else {
+            assertEquals(0, correctionCount)
+            assertEquals(0L, activeAllocationTotal)
+            assertTrue(
+                "A void committed first must make correction reject the inactive payment.",
+                correction.exceptionOrNull()?.message.orEmpty().contains("active payment")
+            )
+            assertEquals(0L, database.operationDao().allocatedAmount(oldest.id))
+            assertEquals(0L, database.operationDao().allocatedAmount(newest.id))
+        }
+
+        val balances = repository.observePurchaseBalances(WORKSPACE).first().associateBy {
+            it.purchaseOperationId
+        }
+        assertEquals(8_000L, balances.values.sumOf { it.purchaseAmountMinor })
+        assertEquals(activeAllocationTotal, balances.values.sumOf { it.paidAmountMinor })
+        assertEquals(8_000L - activeAllocationTotal, balances.values.sumOf { it.outstandingAmountMinor })
+    }
+
+    @Test
     fun correctingPartialPaymentReplacesItsActiveAllocationAndPreservesAuditHistory() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("payment-correction-product", WORKSPACE)
