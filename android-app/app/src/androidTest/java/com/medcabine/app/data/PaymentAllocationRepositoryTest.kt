@@ -495,6 +495,88 @@ class PaymentAllocationRepositoryTest {
     }
 
     @Test
+    fun concurrentMultiPurchasePaymentVoidRequestsCreateSingleAuditTransition() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("concurrent-payment-void-product", WORKSPACE)
+        val oldest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
+            occurredAt = PURCHASE_AT + 1L
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(oldest.id, newest.id), 6_000L, PAYMENT_AT, "Payment to void"
+        )
+        val firstRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(8L),
+            now = { RECORDED_AT }
+        )
+        val secondRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(9L),
+            now = { RECORDED_AT }
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val firstAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching { firstRepository.voidLinkedOperation(WORKSPACE, payment.id) }
+        }
+        val secondAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching { secondRepository.voidLinkedOperation(WORKSPACE, payment.id) }
+        }
+        start.complete(Unit)
+
+        val firstResult = firstAttempt.await()
+        val secondResult = secondAttempt.await()
+        assertTrue(
+            "Concurrent void requests for one payment must produce exactly one successful transition.",
+            firstResult.isSuccess.xor(secondResult.isSuccess)
+        )
+        val storedPayment = database.operationDao().getById(WORKSPACE, payment.id)
+        assertNotNull(storedPayment)
+        assertTrue(storedPayment!!.isVoided)
+        assertEquals(
+            2,
+            database.readInt(
+                "SELECT COUNT(*) FROM payment_allocations WHERE workspaceId = ? AND paymentOperationId = ?",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, payment.id) }
+            )
+        )
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND id = ? AND operationType = 'PAYMENT' AND isVoided = 1",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, payment.id) }
+            )
+        )
+        val losingAttempt = if (firstResult.isSuccess) secondResult else firstResult
+        assertTrue(
+            "The losing request must observe the already-voided payment.",
+            losingAttempt.exceptionOrNull()?.message.orEmpty().contains("already voided")
+        )
+        assertEquals(0L, database.operationDao().allocatedAmount(oldest.id))
+        assertEquals(0L, database.operationDao().allocatedAmount(newest.id))
+
+        val balances = repository.observePurchaseBalances(WORKSPACE).first().associateBy {
+            it.purchaseOperationId
+        }
+        assertEquals(5_000L, balances.getValue(oldest.id).outstandingAmountMinor)
+        assertEquals(3_000L, balances.getValue(newest.id).outstandingAmountMinor)
+        assertEquals(0L, balances.values.sumOf { it.paidAmountMinor })
+        assertEquals(8_000L, balances.values.sumOf { it.outstandingAmountMinor })
+        assertEquals(8_000L, balances.values.sumOf { it.purchaseAmountMinor })
+    }
+
+    @Test
     fun correctingPartialPaymentReplacesItsActiveAllocationAndPreservesAuditHistory() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("payment-correction-product", WORKSPACE)
