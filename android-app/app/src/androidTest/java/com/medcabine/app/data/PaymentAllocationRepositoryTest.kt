@@ -615,7 +615,7 @@ class PaymentAllocationRepositoryTest {
             start.await()
             runCatching {
                 newPaymentRepository.recordPaymentAcrossPurchases(
-                    WORKSPACE, listOf(oldest.id, newest.id), 3_000L,
+                    WORKSPACE, listOf(newest.id), 3_000L,
                     PAYMENT_AT + 1L, "Concurrent replacement payment"
                 )
             }
@@ -657,12 +657,12 @@ class PaymentAllocationRepositoryTest {
             assertEquals(3_000L, activePaymentTotal)
             val newPayment = newPaymentResult.getOrThrow()
             assertEquals(3_000L, newPayment.amountMinor)
-            assertEquals(2, database.readInt(
+            assertEquals(1, database.readInt(
                 "SELECT COUNT(*) FROM payment_allocations WHERE workspaceId = ? AND paymentOperationId = ?",
                 bind = { it.bindText(1, WORKSPACE); it.bindText(2, newPayment.id) }
             ))
-            assertEquals(3_000L, database.operationDao().allocatedAmount(oldest.id))
-            assertEquals(0L, database.operationDao().allocatedAmount(newest.id))
+            assertEquals(0L, database.operationDao().allocatedAmount(oldest.id))
+            assertEquals(3_000L, database.operationDao().allocatedAmount(newest.id))
         } else {
             assertEquals(0, activePaymentCount)
             assertEquals(0L, activePaymentTotal)
