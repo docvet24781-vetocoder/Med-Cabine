@@ -5,6 +5,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.ProductEntity
@@ -354,6 +355,68 @@ class OperationRepositoryTest {
         assertEquals(1, database.readInt(
             "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND purchaseOperationId = ?",
             bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, original.id) }
+        ))
+    }
+
+    @Test
+    fun concurrentCancellationRequestsFromSeparateRepositoriesCreateSingleReversal() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("concurrent-cancel-product", "Concurrent cancellation")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID,
+            listOf(PurchaseLineDraft(product.id, 4_200L, 325L)),
+            occurredAt = PURCHASE_DATE,
+            requestId = "concurrent-cancel-request"
+        )
+        // Separate gates ensure this race is serialized by Room's writer transaction,
+        // not accidentally by one repository instance's in-process operation gate.
+        val secondRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(2L)
+        ) { FIXED_RECORDED_AT }
+        val start = CompletableDeferred<Unit>()
+
+        val firstAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching { repository.voidPurchase(WORKSPACE_ID, purchase.id) }
+        }
+        val secondAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching { secondRepository.voidPurchase(WORKSPACE_ID, purchase.id) }
+        }
+        start.complete(Unit)
+
+        val firstResult = firstAttempt.await()
+        val secondResult = secondAttempt.await()
+
+        assertTrue(
+            "Exactly one concurrent cancellation may commit.",
+            firstResult.isSuccess.xor(secondResult.isSuccess)
+        )
+        val rejectedAttempt = if (firstResult.isFailure) firstResult else secondResult
+        assertTrue(
+            "The losing request must observe the already-cancelled purchase.",
+            rejectedAttempt.exceptionOrNull()?.message.orEmpty().contains("Only an active purchase")
+        )
+        assertEquals(true, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND id = ? AND operationType = 'PURCHASE' AND isVoided = 1",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE'",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, purchase.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM price_history WHERE workspaceId = ? AND purchaseOperationId = ?",
+            bind = { it.bindText(1, WORKSPACE_ID); it.bindText(2, purchase.id) }
         ))
     }
 
