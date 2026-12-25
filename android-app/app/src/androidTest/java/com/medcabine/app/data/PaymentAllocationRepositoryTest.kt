@@ -626,10 +626,6 @@ class PaymentAllocationRepositoryTest {
         val newPaymentResult = newPaymentAttempt.await()
         assertTrue("The original payment void must complete.", voidResult.isSuccess)
         assertTrue(
-            "The new payment may commit only if the original payment was voided first.",
-            newPaymentResult.isSuccess || newPaymentResult.exceptionOrNull() != null
-        )
-        assertTrue(
             "A new payment that wins before the void must be rejected against the remaining 2,000 balance.",
             newPaymentResult.isSuccess ||
                 newPaymentResult.exceptionOrNull()?.message.orEmpty().contains("exceed")
