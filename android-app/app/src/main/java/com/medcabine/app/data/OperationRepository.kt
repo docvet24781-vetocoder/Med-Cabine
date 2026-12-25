@@ -101,6 +101,9 @@ class OperationRepository(
         }
         val allocations = operationDao.getPaymentAllocationDetails(workspaceId, operationId)
         require(allocations.isNotEmpty()) { "Payment allocation details are missing." }
+        require(allocations.map { it.purchaseOperationId }.distinct().size == allocations.size) {
+            "Payment allocation contains duplicate purchase references."
+        }
         val allocatedTotal = allocations.fold(0L) { total, row ->
             require(row.allocatedAmountMinor > 0L) { "Payment allocation contains a non-positive amount." }
             Math.addExact(total, row.allocatedAmountMinor)
