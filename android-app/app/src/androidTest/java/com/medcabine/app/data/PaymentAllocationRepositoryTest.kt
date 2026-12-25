@@ -1186,6 +1186,61 @@ class PaymentAllocationRepositoryTest {
         ))
     }
 
+    @Test
+    fun paymentAllocationDetailsRejectCorruptTotalsWithoutChangingPaymentOrAuditRows() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("corrupt-detail-allocation-product", WORKSPACE)
+        val oldest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val newest = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)),
+            occurredAt = PURCHASE_AT + 1L
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(oldest.id, newest.id), 6_000L, PAYMENT_AT,
+            "Payment with corrupted detail allocation"
+        )
+        val originalAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        assertEquals(2, originalAllocations.size)
+        val oldestAllocation = originalAllocations.single {
+            it.purchaseOperationId == oldest.id
+        }
+        database.operationDao().updateAllocationAmount(
+            WORKSPACE, payment.id, oldestAllocation.id, oldestAllocation.amountMinor + 1L
+        )
+        val corruptedAllocations = database.operationDao()
+            .getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        assertEquals(6_001L, corruptedAllocations.sumOf { it.amountMinor })
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull("Payment details must reject allocations whose total differs from the payment.", failure)
+        assertTrue(
+            "The detail validation must identify the inconsistent allocation total.",
+            failure?.message.orEmpty().contains("Payment allocation total does not match")
+        )
+        assertEquals(false, database.operationDao().getById(WORKSPACE, payment.id)?.isVoided)
+        assertEquals(
+            corruptedAllocations,
+            database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id)
+        )
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(5_001L, database.operationDao().allocatedAmount(oldest.id))
+        assertEquals(1_000L, database.operationDao().allocatedAmount(newest.id))
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
