@@ -161,7 +161,10 @@ class PaymentAllocationRepositoryTest {
         )
         val allocationCount = database.readInt(
             "SELECT COUNT(*) FROM payment_allocations WHERE workspaceId = ? AND purchaseOperationId = ?",
-            bind = { it.bindText(1, purchase.id) }
+            bind = {
+                it.bindText(1, WORKSPACE)
+                it.bindText(2, purchase.id)
+            }
         )
         val reversalCount = database.readInt(
             "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
