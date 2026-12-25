@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.CompletableDeferred
@@ -1464,6 +1466,75 @@ class PaymentAllocationRepositoryTest {
         )
         assertEquals(1, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
         assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
+    fun paymentAllocationDetailsRejectRowsLinkedToNonPurchaseOperationsWithoutChangingPaymentOrStock() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("wrong-type-allocation-link-product", WORKSPACE)
+        val purchase = repository.recordPurchase(
+            WORKSPACE, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+            occurredAt = PURCHASE_AT
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            WORKSPACE, listOf(purchase.id), 2_000L, PAYMENT_AT, "Wrong allocation target type"
+        )
+        val paymentUsedAsPurchase = OperationEntity(
+            id = "payment-used-as-purchase-link",
+            workspaceId = WORKSPACE,
+            operationType = OperationType.PAYMENT.name,
+            amountMinor = 2_000L,
+            occurredAt = PAYMENT_AT + 1L,
+            createdAt = RECORDED_AT,
+            note = "Invalid allocation target"
+        )
+        database.operationDao().insert(paymentUsedAsPurchase)
+        assertEquals(
+            1,
+            database.operationDao().deletePaymentAllocationsForOperation(WORKSPACE, payment.id)
+        )
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(
+                id = "wrong-purchase-operation-type-allocation",
+                workspaceId = WORKSPACE,
+                paymentOperationId = payment.id,
+                purchaseOperationId = paymentUsedAsPurchase.id,
+                amountMinor = payment.amountMinor
+            )
+        )
+
+        val failure = runCatching {
+            repository.getPaymentAllocationDetails(WORKSPACE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull("Payment details must reject allocation rows linked to a non-purchase operation.", failure)
+        assertTrue(
+            "Invalid purchase target type must not be exposed as a valid allocation detail.",
+            failure?.message.orEmpty().contains("Payment allocation details are missing")
+        )
+        assertEquals(payment, database.operationDao().getById(WORKSPACE, payment.id))
+        assertEquals(paymentUsedAsPurchase, database.operationDao().getById(WORKSPACE, paymentUsedAsPurchase.id))
+        assertEquals(1, database.operationDao().countPaymentAllocationsForOperation(WORKSPACE, payment.id))
+        assertEquals(
+            payment.amountMinor,
+            database.operationDao().getPaymentAllocationsForOperation(WORKSPACE, payment.id).single().amountMinor
+        )
+        assertEquals(0L, database.operationDao().allocatedAmount(purchase.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(
+            2,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+        assertEquals(
+            1,
+            database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE'",
+                bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
     }
 
     @Test
