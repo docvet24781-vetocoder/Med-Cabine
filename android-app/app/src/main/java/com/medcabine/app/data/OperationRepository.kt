@@ -399,6 +399,9 @@ class OperationRepository(
 
         return operationGate.withOperation {
             database.withWriterTransaction {
+            val workspace = database.workspaceDao().getById(workspaceId)
+                ?: throw IllegalArgumentException("Workspace was not found.")
+            require(!workspace.isArchived) { "Archived workspaces cannot accept payments." }
             val purchase = operationDao.getById(workspaceId, purchaseOperationId)
                 ?: throw IllegalArgumentException("Purchase was not found in this workspace.")
             require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
@@ -460,6 +463,9 @@ class OperationRepository(
 
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot accept payments." }
                 val openPurchases = operationDao.getOpenPurchaseBalancesForFifo(workspaceId)
                     .filter { it.purchaseOperationId in purchaseOperationIds }
                 require(openPurchases.size == purchaseOperationIds.size) {
