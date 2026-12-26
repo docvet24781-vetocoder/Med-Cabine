@@ -292,6 +292,7 @@ class SaleRepository(
 
                 val saleLines = operationDao.getSaleLines(workspaceId, operationId)
                 require(saleLines.isNotEmpty()) { "Sale lines are missing; cancellation is blocked." }
+                validateSaleFinancialSnapshot(sale, saleLines)
                 val originals = stockMovementDao.getBySourceOperation(workspaceId, operationId)
                 require(originals.size == saleLines.size) {
                     "Sale stock ledger does not match its sale lines; cancellation is blocked."
@@ -414,6 +415,7 @@ class SaleRepository(
                 require(originalLines.isNotEmpty()) {
                     "Original sale lines are missing; editing is blocked."
                 }
+                validateSaleFinancialSnapshot(original, originalLines)
                 val originalMovements = stockMovementDao.getBySourceOperation(workspaceId, operationId)
                 require(originalMovements.size == originalLines.size) {
                     "Sale stock ledger does not match its original lines; editing is blocked."
@@ -541,6 +543,26 @@ class SaleRepository(
                 )
                 replacement
             }
+        }
+    }
+
+    private fun validateSaleFinancialSnapshot(sale: OperationEntity, lines: List<SaleLineEntity>) {
+        require(lines.isNotEmpty()) { "Sale financial lines are missing." }
+        val calculatedTotal = lines.fold(0L) { sum, line ->
+            require(line.quantityMilli > 0L && line.unitPriceMinor >= 0L) {
+                "Sale financial line contains an invalid quantity or unit price."
+            }
+            val expectedLineTotal = PurchaseMath.calculateLineTotal(
+                line.quantityMilli,
+                line.unitPriceMinor
+            )
+            require(line.lineTotalMinor == expectedLineTotal) {
+                "Sale financial line total does not match its quantity and unit price."
+            }
+            Math.addExact(sum, line.lineTotalMinor)
+        }
+        require(calculatedTotal == sale.amountMinor) {
+            "Sale operation total does not match its financial lines."
         }
     }
 
