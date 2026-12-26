@@ -390,6 +390,35 @@ class CatalogueRepositoryTest {
         assertEquals(expectedLatest.purchaseAt, cachedProduct?.latestPurchaseAt)
     }
 
+
+    @Test
+    fun archivedWorkspaceRejectsAllCatalogueMutationsWithoutPartialWrites() = runBlocking {
+        seedWorkspace()
+        val product = repository.createProduct(WORKSPACE_ID, "Produit protégé", "boîte")
+        val code = repository.addProductCode(WORKSPACE_ID, product.id, "ARCHIVE-PROTECTED-CODE", "CODE_128")
+        database.workspaceDao().archive(WORKSPACE_ID, FIXED_TIME)
+
+        val createError = runCatching { repository.createProduct(WORKSPACE_ID, "Produit interdit", "unité") }.exceptionOrNull()
+        val editError = runCatching { repository.updateProduct(WORKSPACE_ID, product.id, "Nom modifié", "unité") }.exceptionOrNull()
+        val archiveError = runCatching { repository.setProductArchived(WORKSPACE_ID, product.id, true) }.exceptionOrNull()
+        val addCodeError = runCatching { repository.addProductCode(WORKSPACE_ID, product.id, "NEW-ARCHIVE-CODE", "QR_CODE") }.exceptionOrNull()
+        val removeCodeError = runCatching { repository.removeProductCode(WORKSPACE_ID, product.id, code.id) }.exceptionOrNull()
+
+        assertNotNull(createError)
+        assertNotNull(editError)
+        assertNotNull(archiveError)
+        assertNotNull(addCodeError)
+        assertNotNull(removeCodeError)
+        val products = repository.observeProducts(WORKSPACE_ID).first()
+        assertEquals(1, products.size)
+        assertEquals("Produit protégé", products.single().name)
+        assertEquals(false, products.single().isArchived)
+        val codes = repository.observeProductCodes(WORKSPACE_ID, product.id).first()
+        assertEquals(1, codes.size)
+        assertEquals(code.id, codes.single().id)
+        assertEquals("ARCHIVE-PROTECTED-CODE", codes.single().value)
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(
