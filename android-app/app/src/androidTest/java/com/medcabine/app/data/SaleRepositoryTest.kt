@@ -322,13 +322,13 @@ class SaleRepositoryTest {
         )
 
         // Corrupt the operation total in one case, and the stored line total in the other.
-        database.useWriterConnection<Unit> { connection: androidx.room.Transactor ->
-            connection.prepare("UPDATE operations SET amountMinor = ? WHERE id = ?").use { statement ->
+        database.useWriterConnection { connection ->
+            connection.usePrepared("UPDATE operations SET amountMinor = ? WHERE id = ?") { statement ->
                 statement.bindLong(1, 499L)
                 statement.bindText(2, cancellationSale.id)
                 statement.step()
             }
-            connection.prepare("UPDATE sale_lines SET lineTotalMinor = ? WHERE operationId = ?").use { statement ->
+            connection.usePrepared("UPDATE sale_lines SET lineTotalMinor = ? WHERE operationId = ?") { statement ->
                 statement.bindLong(1, 499L)
                 statement.bindText(2, editSale.id)
                 statement.step()
