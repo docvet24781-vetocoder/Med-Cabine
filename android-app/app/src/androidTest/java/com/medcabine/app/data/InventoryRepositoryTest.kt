@@ -140,6 +140,33 @@ class InventoryRepositoryTest {
     }
 
     @Test
+    fun archivedWorkspaceRejectsManualStockAdjustmentWithoutLedgerWrites() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("archived-adjustment", "Archived adjustment", WORKSPACE)
+        database.workspaceDao().archive(WORKSPACE, FIXED_TIME)
+
+        val error = runCatching {
+            repository.adjustStock(
+                WORKSPACE,
+                product.id,
+                500L,
+                "Attempted archived adjustment",
+                "archived-adjustment-request"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(
+            0,
+            database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND productId = ?",
+                bind = { it.bindText(1, WORKSPACE); it.bindText(2, product.id) }
+            )
+        )
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
     fun negativeBalanceOverflowForeignWorkspaceAndChangedReplayAreRejectedWithoutWrites() = runBlocking {
         seedWorkspace(WORKSPACE)
         seedWorkspace(OTHER_WORKSPACE)
@@ -258,28 +285,3 @@ class InventoryRepositoryTest {
                 iconKey = "wallet",
                 colorKey = "green",
                 currencyCode = "DZD",
-                createdAt = FIXED_TIME,
-                updatedAt = FIXED_TIME
-            )
-        )
-    }
-
-    private suspend fun seedProduct(id: String, name: String, workspaceId: String): ProductEntity =
-        ProductEntity(
-            id = id,
-            workspaceId = workspaceId,
-            name = name,
-            internalCode = null,
-            unit = "unité",
-            latestPurchasePriceMinor = null,
-            latestPurchaseAt = null,
-            createdAt = FIXED_TIME,
-            updatedAt = FIXED_TIME
-        ).also { database.productDao().insertProduct(it) }
-
-    private companion object {
-        const val WORKSPACE = "inventory-workspace"
-        const val OTHER_WORKSPACE = "inventory-other-workspace"
-        const val FIXED_TIME = 1_800_000_000_000L
-    }
-}
