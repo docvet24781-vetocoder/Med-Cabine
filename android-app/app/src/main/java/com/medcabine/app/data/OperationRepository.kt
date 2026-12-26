@@ -265,6 +265,9 @@ class OperationRepository(
         require(operationId.isNotBlank()) { "Purchase is required." }
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot cancel purchases." }
                 val purchase = operationDao.getById(workspaceId, operationId)
                     ?: throw IllegalArgumentException("Purchase was not found in this workspace.")
                 require(purchase.operationType == OperationType.PURCHASE.name && !purchase.isVoided) {
@@ -564,6 +567,9 @@ class OperationRepository(
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Payment note must not exceed 2,000 characters." }
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot correct payments." }
                 val original = operationDao.getById(workspaceId, operationId)
                     ?: throw IllegalArgumentException("Payment was not found in this workspace.")
                 require(original.operationType == OperationType.PAYMENT.name && !original.isVoided) {
@@ -736,6 +742,9 @@ class OperationRepository(
 
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot correct operations." }
                 val original = operationDao.getById(workspaceId, operationId)
                     ?: throw IllegalArgumentException("Operation was not found in this workspace.")
                 require(original.operationType == OperationType.EXPENSE.name ||
@@ -774,6 +783,9 @@ class OperationRepository(
         require(operationId.isNotBlank()) { "Operation is required." }
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot cancel operations." }
                 val original = operationDao.getById(workspaceId, operationId)
                     ?: throw IllegalArgumentException("Operation was not found in this workspace.")
                 require(original.operationType == OperationType.EXPENSE.name ||
@@ -796,6 +808,9 @@ class OperationRepository(
         require(operationId.isNotBlank()) { "Operation is required." }
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot cancel operations." }
                 val original = operationDao.getById(workspaceId, operationId)
                     ?: throw IllegalArgumentException("Operation was not found in this workspace.")
                 require(!original.isVoided) { "Operation is already voided." }
@@ -837,6 +852,13 @@ class OperationRepository(
                             transfer.destinationOperationId == operationId
                         require(isSource xor isDestination) {
                             "Transfer relation does not match this operation; cancellation is blocked."
+                        }
+                        val sourceWorkspace = database.workspaceDao().getById(transfer.sourceWorkspaceId)
+                            ?: throw IllegalStateException("Source workspace is missing; cancellation is blocked.")
+                        val destinationWorkspace = database.workspaceDao().getById(transfer.destinationWorkspaceId)
+                            ?: throw IllegalStateException("Destination workspace is missing; cancellation is blocked.")
+                        require(!sourceWorkspace.isArchived && !destinationWorkspace.isArchived) {
+                            "Transfers cannot be cancelled while either workspace is archived."
                         }
                         val sourceOperation = operationDao.getById(
                             transfer.sourceWorkspaceId, transfer.sourceOperationId
