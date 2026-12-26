@@ -137,6 +137,9 @@ class SaleRepository(
         }.toString()
         operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot save sale drafts." }
                 lines.forEach { line ->
                     require(productDao.getProduct(workspaceId, line.productId) != null) {
                         "A sale draft product does not belong to this workspace."
@@ -192,6 +195,9 @@ class SaleRepository(
 
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot accept new sales." }
                 val existing = operationDao.getSaleRequest(workspaceId, requestId)
                 if (existing != null) {
                     require(existing.payloadFingerprint == fingerprint) {
@@ -371,6 +377,9 @@ class SaleRepository(
 
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot accept sale corrections." }
                 val replay = operationDao.getSaleRequest(workspaceId, requestId)
                 if (replay != null) {
                     require(replay.payloadFingerprint == fingerprint) {
