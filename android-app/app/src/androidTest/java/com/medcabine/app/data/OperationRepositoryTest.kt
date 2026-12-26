@@ -963,7 +963,7 @@ class OperationRepositoryTest {
         assertNotNull(error)
         assertEquals(false, database.operationDao().getById("archived-transfer-source", transfer.sourceOperationId)?.isVoided)
         assertEquals(false, database.operationDao().getById(WORKSPACE_ID, transfer.destinationOperationId)?.isVoided)
-        assertEquals(1, database.readInt("SELECT COUNT(*) FROM transfers WHERE id = ?", bind = { it.bindText(1, transfer.id) }))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id = ?", bind = { it.bindText(1, transfer.id) }))
     }
 
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
