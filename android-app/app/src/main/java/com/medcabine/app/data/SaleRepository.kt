@@ -305,7 +305,7 @@ class SaleRepository(
                         movement.quantityDeltaMilli == Math.negateExact(line.quantityMilli) &&
                         movement.quantityDeltaMilli < 0L &&
                         movement.reversalOfMovementId == null
-                }) { "Sale stock ledger is inconsistent; cancellation is blocked." }
+                }) { "Sale stock ledger is inconsistent; cancellation is blocked."}
 
                 val timestamp = now()
                 val reversals = originals.map { original ->
@@ -519,3 +519,59 @@ class SaleRepository(
                         quantityAfterMilli = after,
                         movementType = "SALE",
                         sourceOperationId = replacementId,
+                        sourceLineId = line.id,
+                        reversalOfMovementId = null,
+                        idempotencyKey = "sale-edit:" + requestId + ":" + line.productId,
+                        occurredAt = occurredAt,
+                        createdAt = timestamp,
+                        note = "Replacement sale stock issue"
+                    )
+                }
+                stockMovementDao.insertAll(replacementMovements)
+                operationDao.insertSaleRequest(
+                    SaleRequestEntity(workspaceId, requestId, replacementId, fingerprint, cleanCustomer)
+                )
+                replacement
+            }
+        }
+    }
+
+    private fun editPayloadFingerprint(
+        workspaceId: String,
+        originalOperationId: String,
+        lines: List<SaleLineDraft>,
+        occurredAt: Long,
+        customerName: String?,
+        note: String?
+    ): String {
+        val payload = payloadFingerprint(workspaceId, lines, occurredAt, customerName, note)
+        val canonical = buildString {
+            append("sale-edit-v1|")
+            append(originalOperationId.length).append(':').append(originalOperationId)
+            append('|').append(payload)
+        }
+        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
+
+    private fun payloadFingerprint(
+        workspaceId: String,
+        lines: List<SaleLineDraft>,
+        occurredAt: Long,
+        customerName: String?,
+        note: String?
+    ): String {
+        val canonical = buildString {
+            append("sale-v1|").append(workspaceId.length).append(':').append(workspaceId)
+            append('|').append(occurredAt)
+            append('|').append(customerName.orEmpty().length).append(':').append(customerName.orEmpty())
+            append('|').append(note.orEmpty().length).append(':').append(note.orEmpty())
+            lines.forEach { line ->
+                append('|').append(line.productId.length).append(':').append(line.productId)
+                append(':').append(line.quantityMilli).append(':').append(line.unitPriceMinor)
+            }
+        }
+        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
+}
