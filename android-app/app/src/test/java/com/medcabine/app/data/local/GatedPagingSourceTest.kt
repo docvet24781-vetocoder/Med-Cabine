@@ -1,0 +1,50 @@
+package com.medcabine.app.data.local
+
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GatedPagingSourceTest {
+    @Test
+    fun everyLoadHoldsSessionLeaseUntilDatabaseQueryCompletes() = runBlocking {
+        val gate = DatabaseOperationGate(7L)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                started.complete(Unit)
+                release.await()
+                return LoadResult.Page(data = listOf("row"), prevKey = null, nextKey = null)
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+        val loading = async {
+            source.load(PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false))
+        }
+
+        started.await()
+        assertEquals(1, gate.snapshot().activeOperations)
+        val quiescence = async { gate.awaitQuiescence() }
+        yield()
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+        assertTrue(!quiescence.isCompleted)
+        release.complete(Unit)
+        assertTrue(loading.await() is PagingSource.LoadResult.Page)
+        quiescence.await()
+        assertEquals(0, gate.snapshot().activeLeases)
+
+        val rejected = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+        )
+        assertTrue(rejected is PagingSource.LoadResult.Error)
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+}

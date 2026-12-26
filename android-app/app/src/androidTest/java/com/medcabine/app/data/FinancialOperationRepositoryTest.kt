@@ -1,0 +1,644 @@
+package com.medcabine.app.data
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.DatabaseOperationGate
+import com.medcabine.app.data.local.WorkspaceEntity
+import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.PaymentAllocationEntity
+import com.medcabine.app.data.local.TransferEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FinancialOperationRepositoryTest {
+    private val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MedCabineDatabase::class.java).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
+    private val repository = OperationRepository(database, database.operationDao(), database.productDao()) { RECORDED_AT }
+    @After fun closeDatabase() { database.close() }
+
+    @Test fun recordsExpenseAndIncomeAsDistinctPositiveOperations() = runBlocking {
+        seedWorkspace(SOURCE)
+        val expense = repository.recordExpense(SOURCE, 2_500L, OCCURRED_AT, "Transport")
+        val income = repository.recordIncome(SOURCE, 8_000L, OCCURRED_AT + 1, "Service")
+        assertEquals(OperationType.EXPENSE.name, expense.operationType)
+        assertEquals(OperationType.INCOME.name, income.operationType)
+        assertEquals(2_500L, repository.observeTotal(SOURCE, OperationType.EXPENSE, 0L, Long.MAX_VALUE).first())
+        assertEquals(8_000L, repository.observeTotal(SOURCE, OperationType.INCOME, 0L, Long.MAX_VALUE).first())
+    }
+
+    @Test fun transferCreatesPairedEntriesAndIsNotExpenseOrIncome() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val transfer = repository.recordTransfer(SOURCE, DESTINATION, 4_250L, OCCURRED_AT, "Caisse")
+        val source = database.operationDao().getById(SOURCE, transfer.sourceOperationId)
+        val destination = database.operationDao().getById(DESTINATION, transfer.destinationOperationId)
+        assertNotNull(source); assertNotNull(destination)
+        assertEquals(OperationType.TRANSFER.name, source?.operationType)
+        assertEquals(OperationType.TRANSFER.name, destination?.operationType)
+        assertEquals(4_250L, source?.amountMinor); assertEquals(4_250L, destination?.amountMinor)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id = ?", bind = { it.bindText(1, transfer.id) }))
+        assertEquals(4_250L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(4_250L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.EXPENSE, 0L, Long.MAX_VALUE).first())
+        assertEquals(0L, repository.observeTotal(DESTINATION, OperationType.INCOME, 0L, Long.MAX_VALUE).first())
+    }
+
+    @Test fun rejectsSameWorkspaceDifferentCurrencyAndInvalidAmountsWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(OTHER, "EUR")
+        assertNotNull(runCatching { repository.recordTransfer(SOURCE, SOURCE, 100L, OCCURRED_AT) }.exceptionOrNull())
+        assertNotNull(runCatching { repository.recordTransfer(SOURCE, OTHER, 100L, OCCURRED_AT) }.exceptionOrNull())
+        assertNotNull(runCatching { repository.recordExpense(SOURCE, 0L, OCCURRED_AT) }.exceptionOrNull())
+        assertNotNull(runCatching { repository.recordIncome(SOURCE, -1L, OCCURRED_AT) }.exceptionOrNull())
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+    }
+
+    @Test fun voidingTransferFromEitherSideVoidsBothWorkspacesAtomically() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val transfer = repository.recordTransfer(SOURCE, DESTINATION, 4_250L, OCCURRED_AT, "Caisse")
+
+        val result = repository.voidLinkedOperation(DESTINATION, transfer.destinationOperationId)
+        val source = database.operationDao().getById(SOURCE, transfer.sourceOperationId)
+        val destination = database.operationDao().getById(DESTINATION, transfer.destinationOperationId)
+
+        assertEquals(true, result.isVoided)
+        assertEquals(true, source?.isVoided)
+        assertEquals(true, destination?.isVoided)
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(0L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id = ?", bind = { it.bindText(1, transfer.id) }))
+    }
+
+    @Test fun voidingPaymentPreservesAllocationAndRestoresPurchaseBalance() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "payment-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        val payment = repository.recordPayment(SOURCE, purchase.id, 700L, OCCURRED_AT + 1, "Partial")
+
+        repository.voidLinkedOperation(SOURCE, payment.id)
+
+        val storedPayment = database.operationDao().getById(SOURCE, payment.id)
+        val balance = repository.observePurchaseBalances(SOURCE).first().single()
+        assertEquals(true, storedPayment?.isVoided)
+        assertEquals(0L, balance.paidAmountMinor)
+        assertEquals(2_000L, balance.purchaseAmountMinor)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, payment.id) }
+        ))
+    }
+
+    @Test fun voidingPaymentRejectsAllocationToAnExpenseAndPreservesBothRows() = runBlocking {
+        seedWorkspace(SOURCE)
+        val expense = repository.recordExpense(SOURCE, 500L, OCCURRED_AT, "Not a purchase")
+        val payment = OperationEntity(
+            id = "invalid-payment-link", workspaceId = SOURCE,
+            operationType = OperationType.PAYMENT.name, amountMinor = 500L,
+            occurredAt = OCCURRED_AT + 1, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insert(payment)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity("invalid-payment-allocation", SOURCE, payment.id, expense.id, 500L)
+        )
+
+        val failure = runCatching {
+            repository.voidLinkedOperation(SOURCE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, payment.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(SOURCE, expense.id)?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, payment.id) }
+        ))
+    }
+
+    @Test fun voidingTransferRejectsMismatchedRelationAmountWithoutVoidingEitherSide() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val outgoing = OperationEntity(
+            id = "mismatched-transfer-out", workspaceId = SOURCE,
+            operationType = OperationType.TRANSFER.name, amountMinor = 900L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        val incoming = OperationEntity(
+            id = "mismatched-transfer-in", workspaceId = DESTINATION,
+            operationType = OperationType.TRANSFER.name, amountMinor = 900L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insert(outgoing)
+        database.operationDao().insert(incoming)
+        database.operationDao().insertTransfer(
+            TransferEntity(
+                id = "mismatched-transfer-relation",
+                sourceWorkspaceId = SOURCE, destinationWorkspaceId = DESTINATION,
+                sourceOperationId = outgoing.id, destinationOperationId = incoming.id,
+                amountMinor = 901L, occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+            )
+        )
+
+        val failure = runCatching {
+            repository.voidLinkedOperation(SOURCE, outgoing.id)
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, outgoing.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(DESTINATION, incoming.id)?.isVoided)
+    }
+
+    @Test fun linkedTransferCannotBeVoidedThroughTheWrongWorkspace() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val transfer = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT)
+        val failure = runCatching {
+            repository.voidLinkedOperation(OTHER, transfer.sourceOperationId)
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, transfer.sourceOperationId)?.isVoided)
+        assertEquals(false, database.operationDao().getById(DESTINATION, transfer.destinationOperationId)?.isVoided)
+    }
+
+    @Test fun correctingPaymentKeepsOriginalAllocationAndPostsReplacementAtomically() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "correct-payment-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        val original = repository.recordPayment(SOURCE, purchase.id, 700L, OCCURRED_AT + 1, "Initial")
+        val corrected = repository.updatePayment(SOURCE, original.id, 1_200L, OCCURRED_AT + 2, "Corrected")
+
+        assertEquals(true, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(false, corrected.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ? AND amountMinor = 1200",
+            bind = { it.bindText(1, corrected.id) }
+        ))
+        val balance = repository.observePurchaseBalances(SOURCE).first().single()
+        assertEquals(1_200L, balance.paidAmountMinor)
+        assertEquals(800L, balance.outstandingAmountMinor)
+        assertEquals(1_200L, repository.observeTotal(SOURCE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
+    }
+
+    @Test fun failedPaymentCorrectionRollsBackAndKeepsOriginalPaymentActive() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "failed-correct-payment-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT
+        )
+        val original = repository.recordPayment(SOURCE, purchase.id, 600L, OCCURRED_AT + 1)
+        val failure = runCatching {
+            repository.updatePayment(SOURCE, original.id, 1_001L, OCCURRED_AT + 2, "Too much")
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
+        assertEquals(600L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+    }
+
+    @Test fun correctingTransferRejectsNonPositiveStoredRelationAmountWithoutVoidingOriginals() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val outgoing = OperationEntity(
+            id = "zero-transfer-out", workspaceId = SOURCE,
+            operationType = OperationType.TRANSFER.name, amountMinor = 0L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        val incoming = OperationEntity(
+            id = "zero-transfer-in", workspaceId = DESTINATION,
+            operationType = OperationType.TRANSFER.name, amountMinor = 0L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insert(outgoing)
+        database.operationDao().insert(incoming)
+        database.operationDao().insertTransfer(
+            TransferEntity(
+                id = "zero-transfer-relation",
+                sourceWorkspaceId = SOURCE, destinationWorkspaceId = DESTINATION,
+                sourceOperationId = outgoing.id, destinationOperationId = incoming.id,
+                amountMinor = 0L, occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+            )
+        )
+
+        val failure = runCatching {
+            repository.updateTransfer(SOURCE, outgoing.id, 1_200L, OCCURRED_AT + 1, "Corrected")
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, outgoing.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(DESTINATION, incoming.id)?.isVoided)
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
+    }
+
+    @Test fun correctingTransferRejectsMismatchedPairedOperationAmountsWithoutVoidingOriginals() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val outgoing = OperationEntity(
+            id = "mismatched-transfer-out", workspaceId = SOURCE,
+            operationType = OperationType.TRANSFER.name, amountMinor = 900L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        val incoming = OperationEntity(
+            id = "mismatched-transfer-in", workspaceId = DESTINATION,
+            operationType = OperationType.TRANSFER.name, amountMinor = 800L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insert(outgoing)
+        database.operationDao().insert(incoming)
+        val relation = TransferEntity(
+            id = "mismatched-transfer-relation",
+            sourceWorkspaceId = SOURCE, destinationWorkspaceId = DESTINATION,
+            sourceOperationId = outgoing.id, destinationOperationId = incoming.id,
+            amountMinor = 900L, occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insertTransfer(relation)
+
+        val failure = runCatching {
+            repository.updateTransfer(SOURCE, outgoing.id, 1_200L, OCCURRED_AT + 1, "Must be rejected")
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, outgoing.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(DESTINATION, incoming.id)?.isVoided)
+        assertEquals(900L, database.operationDao().getById(SOURCE, outgoing.id)?.amountMinor)
+        assertEquals(800L, database.operationDao().getById(DESTINATION, incoming.id)?.amountMinor)
+        assertEquals(relation, database.operationDao().getTransferForOperation(SOURCE, outgoing.id))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+    }
+
+    @Test fun correctingTransferRejectsSameWorkspaceRelationWithoutVoidingOriginals() = runBlocking {
+        seedWorkspace(SOURCE)
+        val outgoing = OperationEntity(
+            id = "same-workspace-transfer-out", workspaceId = SOURCE,
+            operationType = OperationType.TRANSFER.name, amountMinor = 900L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        val incoming = OperationEntity(
+            id = "same-workspace-transfer-in", workspaceId = SOURCE,
+            operationType = OperationType.TRANSFER.name, amountMinor = 900L,
+            occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+        )
+        database.operationDao().insert(outgoing)
+        database.operationDao().insert(incoming)
+        database.operationDao().insertTransfer(
+            TransferEntity(
+                id = "same-workspace-transfer-relation",
+                sourceWorkspaceId = SOURCE, destinationWorkspaceId = SOURCE,
+                sourceOperationId = outgoing.id, destinationOperationId = incoming.id,
+                amountMinor = 900L, occurredAt = OCCURRED_AT, createdAt = RECORDED_AT, note = null
+            )
+        )
+
+        val failure = runCatching {
+            repository.updateTransfer(SOURCE, outgoing.id, 1_200L, OCCURRED_AT + 1, "Corrected")
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, outgoing.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(SOURCE, incoming.id)?.isVoided)
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
+    }
+
+    @Test fun correctingTransferReplacesBothSidesAndPreservesOriginalPairForAudit() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+        val corrected = repository.updateTransfer(
+            DESTINATION, original.destinationOperationId, 1_450L, OCCURRED_AT + 10, "Correction"
+        )
+
+        assertEquals(original.id != corrected.id, true)
+        assertEquals(true, database.operationDao().getById(SOURCE, original.sourceOperationId)?.isVoided)
+        assertEquals(true, database.operationDao().getById(DESTINATION, original.destinationOperationId)?.isVoided)
+        val outgoing = database.operationDao().getById(SOURCE, corrected.sourceOperationId)
+        val incoming = database.operationDao().getById(DESTINATION, corrected.destinationOperationId)
+        assertEquals(1_450L, outgoing?.amountMinor)
+        assertEquals(1_450L, incoming?.amountMinor)
+        assertEquals(false, outgoing?.isVoided)
+        assertEquals(false, incoming?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM workspace_transfers WHERE id = ?",
+            bind = { it.bindText(1, original.id) }
+        ))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM workspace_transfers WHERE id = ?",
+            bind = { it.bindText(1, corrected.id) }
+        ))
+        assertEquals(1_450L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(1_450L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+    }
+
+
+    @Test fun concurrentTransferCorrectionAndVoidCannotLeaveAnUnpairedActiveEntry() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+
+        val correctionRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(21L),
+            now = { RECORDED_AT + 1L }
+        )
+        val voidRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(22L),
+            now = { RECORDED_AT + 2L }
+        )
+        val start = CompletableDeferred<Unit>()
+
+        val correctionAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                correctionRepository.updateTransfer(
+                    SOURCE, original.sourceOperationId, 1_450L, OCCURRED_AT + 10L, "Concurrent correction"
+                )
+            }
+        }
+        val voidAttempt = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                voidRepository.voidLinkedOperation(DESTINATION, original.destinationOperationId)
+            }
+        }
+        start.complete(Unit)
+
+        val correction = correctionAttempt.await()
+        val voiding = voidAttempt.await()
+        assertTrue(
+            "Exactly one competing correction or void transition must commit.",
+            correction.isSuccess.xor(voiding.isSuccess)
+        )
+
+        val originalSource = database.operationDao().getById(SOURCE, original.sourceOperationId)
+        val originalDestination = database.operationDao().getById(DESTINATION, original.destinationOperationId)
+        assertEquals(true, originalSource?.isVoided)
+        assertEquals(true, originalDestination?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM workspace_transfers WHERE id = ?",
+            bind = { it.bindText(1, original.id) }
+        ))
+
+        val activeTransferCount = database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER' AND isVoided = 0"
+        )
+        val relationCount = database.readInt("SELECT COUNT(*) FROM workspace_transfers")
+        if (correction.isSuccess) {
+            val replacement = correction.getOrThrow()
+            assertEquals(2, activeTransferCount)
+            assertEquals(2, relationCount)
+            val outgoing = database.operationDao().getById(SOURCE, replacement.sourceOperationId)
+            val incoming = database.operationDao().getById(DESTINATION, replacement.destinationOperationId)
+            assertNotNull(outgoing)
+            assertNotNull(incoming)
+            assertEquals(false, outgoing?.isVoided)
+            assertEquals(false, incoming?.isVoided)
+            assertEquals(1_450L, outgoing?.amountMinor)
+            assertEquals(1_450L, incoming?.amountMinor)
+            assertEquals(1_450L, replacement.amountMinor)
+            assertEquals(1_450L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertEquals(1_450L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertTrue(
+                "The competing void must observe the old pair as already voided.",
+                voiding.exceptionOrNull()?.message.orEmpty().contains("already voided")
+            )
+        } else {
+            assertEquals(true, voiding.isSuccess)
+            assertEquals(0, activeTransferCount)
+            assertEquals(1, relationCount)
+            assertEquals(0L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertEquals(0L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
+            assertTrue(
+                "The competing correction must observe the original pair as already voided.",
+                correction.exceptionOrNull()?.message.orEmpty().contains("active transfer")
+            )
+        }
+    }
+
+
+    @Test fun concurrentCorrectionsFromOppositeTransferSidesCreateOnlyOneReplacementPair() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+        val sourceEditor = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(31L),
+            now = { RECORDED_AT + 3L }
+        )
+        val destinationEditor = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = DatabaseOperationGate(32L),
+            now = { RECORDED_AT + 4L }
+        )
+        val start = CompletableDeferred<Unit>()
+        val sourceCorrection = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                sourceEditor.updateTransfer(SOURCE, original.sourceOperationId, 1_250L, OCCURRED_AT + 5L, "Source edit")
+            }
+        }
+        val destinationCorrection = async(Dispatchers.Default) {
+            start.await()
+            runCatching {
+                destinationEditor.updateTransfer(DESTINATION, original.destinationOperationId, 1_600L, OCCURRED_AT + 6L, "Destination edit")
+            }
+        }
+        start.complete(Unit)
+
+        val sourceResult = sourceCorrection.await()
+        val destinationResult = destinationCorrection.await()
+        assertTrue(
+            "Exactly one correction of the same transfer pair may commit.",
+            sourceResult.isSuccess.xor(destinationResult.isSuccess)
+        )
+
+        val replacement = if (sourceResult.isSuccess) sourceResult.getOrThrow() else destinationResult.getOrThrow()
+        val expectedAmount = if (sourceResult.isSuccess) 1_250L else 1_600L
+        assertEquals(expectedAmount, replacement.amountMinor)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER' AND isVoided = 0"
+        ))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER' AND isVoided = 1"
+        ))
+        val activeOutgoing = database.operationDao().getById(SOURCE, replacement.sourceOperationId)
+        val activeIncoming = database.operationDao().getById(DESTINATION, replacement.destinationOperationId)
+        assertNotNull(activeOutgoing)
+        assertNotNull(activeIncoming)
+        assertEquals(false, activeOutgoing?.isVoided)
+        assertEquals(false, activeIncoming?.isVoided)
+        assertEquals(expectedAmount, activeOutgoing?.amountMinor)
+        assertEquals(expectedAmount, activeIncoming?.amountMinor)
+        assertEquals(expectedAmount, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(expectedAmount, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+
+        val losingFailure = if (sourceResult.isFailure) sourceResult.exceptionOrNull() else destinationResult.exceptionOrNull()
+        assertTrue(
+            "The losing correction must be rejected because the original pair is no longer active.",
+            losingFailure?.message.orEmpty().contains("active transfer")
+        )
+    }
+
+    @Test fun correctingTransferRejectsArchivedWorkspaceWithoutVoidingOriginalPair() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+        database.workspaceDao().archive(DESTINATION, RECORDED_AT + 1L)
+
+        val failure = runCatching {
+            repository.updateTransfer(SOURCE, original.sourceOperationId, 1_250L, OCCURRED_AT + 5L, "Must be rejected")
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        val source = database.operationDao().getById(SOURCE, original.sourceOperationId)
+        val destination = database.operationDao().getById(DESTINATION, original.destinationOperationId)
+        assertEquals(false, source?.isVoided)
+        assertEquals(false, destination?.isVoided)
+        assertEquals(original, database.operationDao().getTransferForOperation(SOURCE, original.sourceOperationId))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER' AND isVoided = 0"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+        assertEquals(900L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        assertEquals(900L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+    }
+
+    @Test fun recordingTransferRejectsArchivedSourceOrDestinationWithoutPartialWrites() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(DESTINATION); seedWorkspace(OTHER)
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 1L)
+        val archivedSourceFailure = runCatching {
+            repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Archived source")
+        }.exceptionOrNull()
+        assertNotNull(archivedSourceFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+
+        database.workspaceDao().archive(OTHER, RECORDED_AT + 2L)
+        val archivedDestinationFailure = runCatching {
+            repository.recordTransfer(DESTINATION, OTHER, 1_200L, OCCURRED_AT + 1L, "Archived destination")
+        }.exceptionOrNull()
+        assertNotNull(archivedDestinationFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+    }
+
+    @Test fun recordingExpenseOrIncomeRejectsArchivedWorkspaceWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 1L)
+
+        val expenseFailure = runCatching {
+            repository.recordExpense(SOURCE, 2_500L, OCCURRED_AT, "Archived expense")
+        }.exceptionOrNull()
+        val incomeFailure = runCatching {
+            repository.recordIncome(SOURCE, 8_000L, OCCURRED_AT + 1L, "Archived income")
+        }.exceptionOrNull()
+
+        assertNotNull(expenseFailure)
+        assertNotNull(incomeFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.EXPENSE, 0L, Long.MAX_VALUE).first())
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.INCOME, 0L, Long.MAX_VALUE).first())
+    }
+
+    @Test fun recordingSingleAndMultiplePaymentsRejectArchivedWorkspaceWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "archived-payment-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 1L)
+
+        val singlePaymentFailure = runCatching {
+            repository.recordPayment(SOURCE, purchase.id, 500L, OCCURRED_AT + 1L, "Archived single payment")
+        }.exceptionOrNull()
+        val multiplePaymentFailure = runCatching {
+            repository.recordPaymentAcrossPurchases(
+                SOURCE, listOf(purchase.id), 500L, OCCURRED_AT + 2L, "Archived multiple payment"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(singlePaymentFailure)
+        assertNotNull(multiplePaymentFailure)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PURCHASE'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+        val balance = repository.observePurchaseBalances(SOURCE).first().single()
+        assertEquals(0L, balance.paidAmountMinor)
+        assertEquals(2_000L, balance.outstandingAmountMinor)
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
+    }
+
+    @Test fun recordingPurchaseRejectsArchivedWorkspaceWithoutPartialStockOrAuditWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "archived-purchase-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 1L)
+
+        val failure = runCatching {
+            repository.recordPurchase(
+                SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)),
+                OCCURRED_AT, requestId = "archived-purchase-request"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_requests"))
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+    }
+
+    private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
+        database.workspaceDao().insert(WorkspaceEntity(id, id, "wallet", "green", currency, RECORDED_AT, RECORDED_AT))
+    }
+    private companion object {
+        const val SOURCE = "financial-source"
+        const val DESTINATION = "financial-destination"
+        const val OTHER = "financial-other"
+        const val OCCURRED_AT = 1_800_000_000_000L
+        const val RECORDED_AT = 1_800_000_100_000L
+    }
+}
