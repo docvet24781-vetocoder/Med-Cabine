@@ -304,6 +304,10 @@ class SaleRepository(
                         movement.productId == line.productId &&
                         movement.quantityDeltaMilli == Math.negateExact(line.quantityMilli) &&
                         movement.quantityDeltaMilli < 0L &&
+                        movement.quantityAfterMilli == Math.addExact(
+                            movement.quantityBeforeMilli,
+                            movement.quantityDeltaMilli
+                        ) &&
                         movement.reversalOfMovementId == null
                 }) { "Sale stock ledger is inconsistent; cancellation is blocked."}
 
@@ -422,6 +426,10 @@ class SaleRepository(
                         movement.productId == line.productId &&
                         movement.quantityDeltaMilli == Math.negateExact(line.quantityMilli) &&
                         movement.quantityDeltaMilli < 0L &&
+                        movement.quantityAfterMilli == Math.addExact(
+                            movement.quantityBeforeMilli,
+                            movement.quantityDeltaMilli
+                        ) &&
                         movement.reversalOfMovementId == null
                 }) { "Sale stock ledger is inconsistent or already reversed; editing is blocked." }
                 require(originalMovements.all {
