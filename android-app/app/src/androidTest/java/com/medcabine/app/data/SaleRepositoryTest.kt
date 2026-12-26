@@ -1195,6 +1195,30 @@ class SaleRepositoryTest {
         assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+    @Test
+    fun archivedWorkspaceRejectsSaleCancellationWithoutVoidingOrChangingStock() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("archived-sale-cancel")
+        seedStock(product.id, 4_000L)
+        val original = repository.recordSale(
+            WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)),
+            requestId = "sale-before-cancel-archive"
+        )
+        database.workspaceDao().archive(WORKSPACE, FIXED_TIME)
+
+        val error = runCatching {
+            repository.cancelSale(WORKSPACE, original.id)
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM sale_lines"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'SALE'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'SALE_REVERSAL'"))
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
         database.workspaceDao().insert(
             WorkspaceEntity(id, "Workspace " + id, "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
