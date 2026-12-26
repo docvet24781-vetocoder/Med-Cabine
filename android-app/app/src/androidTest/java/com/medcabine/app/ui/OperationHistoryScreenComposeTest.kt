@@ -107,9 +107,8 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
-        }
+        // LazyColumn items may not be composed until the list is scrolled.
+        // performScrollTo uses the lazy-list semantics to materialize the target row.
         composeRule.onNodeWithTag(historyRowTag).performScrollTo()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
@@ -152,9 +151,8 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
-        }
+        // LazyColumn items may not be composed until the list is scrolled.
+        // performScrollTo uses the lazy-list semantics to materialize the target row.
         composeRule.onNodeWithTag(historyRowTag).performScrollTo()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
