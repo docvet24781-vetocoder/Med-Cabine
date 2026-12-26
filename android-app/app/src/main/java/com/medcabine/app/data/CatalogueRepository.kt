@@ -78,6 +78,9 @@ class CatalogueRepository(
         operationGate.withOperation {
             database.withWriterTransaction {
                 require(workspaceId.isNotBlank()) { "Workspace is required." }
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot create products." }
                 val name = ProductNamePolicy.normalize(rawName)
                 val unit = normalizeUnit(rawUnit)
                 val timestamp = now()
@@ -103,6 +106,9 @@ class CatalogueRepository(
             database.withWriterTransaction {
                 require(workspaceId.isNotBlank()) { "Workspace is required." }
                 require(productId.isNotBlank()) { "Product is required." }
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot edit products." }
                 val existing = productDao.getProduct(workspaceId, productId)
                     ?: throw IllegalArgumentException("Product does not belong to this workspace.")
                 require(!existing.isArchived) { "Restore this product before editing it." }
@@ -120,6 +126,9 @@ class CatalogueRepository(
             database.withWriterTransaction {
                 require(workspaceId.isNotBlank()) { "Workspace is required." }
                 require(productId.isNotBlank()) { "Product is required." }
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot change product archive state." }
                 require(productDao.getProduct(workspaceId, productId) != null) {
                     "Product does not belong to this workspace."
                 }
@@ -150,6 +159,9 @@ class CatalogueRepository(
             database.withWriterTransaction {
                 require(workspaceId.isNotBlank()) { "Workspace is required." }
                 require(productId.isNotBlank()) { "Product is required." }
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot add product identifiers." }
                 val product = productDao.getProduct(workspaceId, productId)
                     ?: throw IllegalArgumentException("Product does not belong to this workspace.")
                 require(!product.isArchived) { "Restore this product before adding identifiers." }
@@ -169,6 +181,9 @@ class CatalogueRepository(
             database.withWriterTransaction {
                 require(workspaceId.isNotBlank()) { "Workspace is required." }
                 require(productId.isNotBlank() && codeId.isNotBlank()) { "Product and code are required." }
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot remove product identifiers." }
                 require(productDao.getProduct(workspaceId, productId) != null) {
                     "Product does not belong to this workspace."
                 }
