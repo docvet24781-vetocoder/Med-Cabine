@@ -323,11 +323,11 @@ class SaleRepositoryTest {
         // Corrupt the operation total in one case, and the stored line total in the other.
         database.openHelper.writableDatabase.execSQL(
             "UPDATE operations SET amountMinor = ? WHERE id = ?",
-            arrayOf(499L, cancellationSale.id)
+            arrayOf<Any>(499L, cancellationSale.id)
         )
         database.openHelper.writableDatabase.execSQL(
             "UPDATE sale_lines SET lineTotalMinor = ? WHERE operationId = ?",
-            arrayOf(499L, editSale.id)
+            arrayOf<Any>(499L, editSale.id)
         )
 
         val cancellationError = runCatching {
