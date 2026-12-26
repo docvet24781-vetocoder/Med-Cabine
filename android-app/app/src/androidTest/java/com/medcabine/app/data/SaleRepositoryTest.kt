@@ -302,6 +302,65 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun saleCorrectionsRejectCorruptedFinancialSnapshotsWithoutMutations() = runBlocking {
+        seedWorkspace()
+        val cancelProduct = seedProduct("broken-financial-cancel")
+        val editProduct = seedProduct("broken-financial-edit")
+        seedStock(cancelProduct.id, 4_000L)
+        seedStock(editProduct.id, 4_000L)
+
+        val cancellationSale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(cancelProduct.id, 1_000L, 500L)),
+            requestId = "broken-financial-cancel-request"
+        )
+        val editSale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(editProduct.id, 1_000L, 500L)),
+            requestId = "broken-financial-edit-request"
+        )
+
+        // Corrupt the operation total in one case, and the stored line total in the other.
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE operations SET amountMinor = ? WHERE id = ?",
+            arrayOf(499L, cancellationSale.id)
+        )
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE sale_lines SET lineTotalMinor = ? WHERE operationId = ?",
+            arrayOf(499L, editSale.id)
+        )
+
+        val cancellationError = runCatching {
+            repository.cancelSale(WORKSPACE, cancellationSale.id)
+        }.exceptionOrNull()
+        val editError = runCatching {
+            repository.updateSale(
+                workspaceId = WORKSPACE,
+                operationId = editSale.id,
+                lines = listOf(SaleLineDraft(editProduct.id, 500L, 600L)),
+                requestId = "broken-financial-edit-replacement"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull("Cancellation must reject a sale whose operation total disagrees with its lines.", cancellationError)
+        assertNotNull("Editing must reject a sale whose stored line total disagrees with its quantity and price.", editError)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, cancellationSale.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, editSale.id)?.isVoided)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE operationType = 'SALE' AND isVoided = 0"
+        ))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId IN (?, ?) AND movementType IN ('SALE_REVERSAL', 'SALE_EDIT_REVERSAL')",
+            bind = {
+                it.bindText(1, cancellationSale.id)
+                it.bindText(2, editSale.id)
+            }
+        ))
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, cancelProduct.id))
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, editProduct.id))
+    }
+
+    @Test
     fun cancellationRejectsMismatchedStockLedgerWithoutVoidingSale() = runBlocking {
         seedWorkspace()
         val product = seedProduct("cancel-corrupt")
