@@ -1,6 +1,7 @@
 package com.medcabine.app.data
 
 import androidx.room.Room
+import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -321,14 +322,18 @@ class SaleRepositoryTest {
         )
 
         // Corrupt the operation total in one case, and the stored line total in the other.
-        database.openHelper.writableDatabase.execSQL(
-            "UPDATE operations SET amountMinor = ? WHERE id = ?",
-            arrayOf<Any>(499L, cancellationSale.id)
-        )
-        database.openHelper.writableDatabase.execSQL(
-            "UPDATE sale_lines SET lineTotalMinor = ? WHERE operationId = ?",
-            arrayOf<Any>(499L, editSale.id)
-        )
+        database.useWriterConnection { connection ->
+            connection.prepare("UPDATE operations SET amountMinor = ? WHERE id = ?").use { statement ->
+                statement.bindLong(1, 499L)
+                statement.bindText(2, cancellationSale.id)
+                statement.step()
+            }
+            connection.prepare("UPDATE sale_lines SET lineTotalMinor = ? WHERE operationId = ?").use { statement ->
+                statement.bindLong(1, 499L)
+                statement.bindText(2, editSale.id)
+                statement.step()
+            }
+        }
 
         val cancellationError = runCatching {
             repository.cancelSale(WORKSPACE, cancellationSale.id)
