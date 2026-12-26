@@ -573,6 +573,39 @@ class FinancialOperationRepositoryTest {
         assertEquals(0L, repository.observeTotal(SOURCE, OperationType.INCOME, 0L, Long.MAX_VALUE).first())
     }
 
+    @Test fun recordingSingleAndMultiplePaymentsRejectArchivedWorkspaceWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "archived-payment-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 1L)
+
+        val singlePaymentFailure = runCatching {
+            repository.recordPayment(SOURCE, purchase.id, 500L, OCCURRED_AT + 1L, "Archived single payment")
+        }.exceptionOrNull()
+        val multiplePaymentFailure = runCatching {
+            repository.recordPaymentAcrossPurchases(
+                SOURCE, listOf(purchase.id), 500L, OCCURRED_AT + 2L, "Archived multiple payment"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(singlePaymentFailure)
+        assertNotNull(multiplePaymentFailure)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PURCHASE'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+        val balance = repository.observePurchaseBalances(SOURCE).first().single()
+        assertEquals(0L, balance.paidAmountMinor)
+        assertEquals(2_000L, balance.outstandingAmountMinor)
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
+    }
+
     @Test fun recordingPurchaseRejectsArchivedWorkspaceWithoutPartialStockOrAuditWrites() = runBlocking {
         seedWorkspace(SOURCE)
         val product = ProductEntity(
