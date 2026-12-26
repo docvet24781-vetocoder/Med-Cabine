@@ -225,6 +225,83 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun saleCorrectionsRejectStockMovementsWithBrokenBalanceArithmeticWithoutMutations() = runBlocking {
+        seedWorkspace()
+        val cancelProduct = seedProduct("broken-arithmetic-cancel")
+        val editProduct = seedProduct("broken-arithmetic-edit")
+        seedStock(cancelProduct.id, 4_000L)
+        seedStock(editProduct.id, 4_000L)
+
+        suspend fun seedCorruptedSale(operationId: String, productId: String, requestId: String) {
+            val lineId = "line-" + operationId
+            database.operationDao().insert(
+                OperationEntity(
+                    id = operationId,
+                    workspaceId = WORKSPACE,
+                    operationType = OperationType.SALE.name,
+                    amountMinor = 500L,
+                    occurredAt = SALE_TIME,
+                    createdAt = FIXED_TIME,
+                    note = "Corrupted ledger fixture"
+                )
+            )
+            database.operationDao().insertSaleLines(
+                listOf(SaleLineEntity(lineId, WORKSPACE, operationId, productId, 1_000L, 500L, 500L))
+            )
+            database.operationDao().insertSaleRequest(
+                com.medcabine.app.data.local.SaleRequestEntity(
+                    WORKSPACE, requestId, operationId, "fixture-fingerprint-" + operationId, null
+                )
+            )
+            database.stockMovementDao().insertAll(
+                listOf(
+                    StockMovementEntity(
+                        id = "movement-" + operationId,
+                        workspaceId = WORKSPACE,
+                        productId = productId,
+                        quantityDeltaMilli = -1_000L,
+                        quantityBeforeMilli = 4_000L,
+                        quantityAfterMilli = 2_999L,
+                        movementType = "SALE",
+                        sourceOperationId = operationId,
+                        sourceLineId = lineId,
+                        reversalOfMovementId = null,
+                        idempotencyKey = "key-" + operationId,
+                        occurredAt = SALE_TIME,
+                        createdAt = FIXED_TIME,
+                        note = "Invalid balance arithmetic"
+                    )
+                )
+            )
+        }
+
+        seedCorruptedSale("broken-cancel-sale", cancelProduct.id, "broken-cancel-request")
+        seedCorruptedSale("broken-edit-sale", editProduct.id, "broken-edit-request")
+
+        val cancellationError = runCatching {
+            repository.cancelSale(WORKSPACE, "broken-cancel-sale")
+        }.exceptionOrNull()
+        val editError = runCatching {
+            repository.updateSale(
+                workspaceId = WORKSPACE,
+                operationId = "broken-edit-sale",
+                lines = listOf(SaleLineDraft(editProduct.id, 500L, 600L)),
+                requestId = "broken-edit-replacement"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull("Cancellation must reject a movement whose before/delta/after values disagree.", cancellationError)
+        assertNotNull("Editing must reject a movement whose before/delta/after values disagree.", editError)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, "broken-cancel-sale")?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, "broken-edit-sale")?.isVoided)
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId IN ('broken-cancel-sale', 'broken-edit-sale') AND movementType IN ('SALE_REVERSAL', 'SALE_EDIT_REVERSAL')"
+        ))
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, cancelProduct.id))
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, editProduct.id))
+    }
+
+    @Test
     fun cancellationRejectsMismatchedStockLedgerWithoutVoidingSale() = runBlocking {
         seedWorkspace()
         val product = seedProduct("cancel-corrupt")
