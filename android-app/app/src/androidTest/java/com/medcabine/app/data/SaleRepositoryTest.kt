@@ -322,7 +322,7 @@ class SaleRepositoryTest {
         )
 
         // Corrupt the operation total in one case, and the stored line total in the other.
-        database.useWriterConnection<Unit> { connection: androidx.sqlite.SQLiteConnection ->
+        database.useWriterConnection<Unit> { connection: androidx.room.Transactor ->
             connection.prepare("UPDATE operations SET amountMinor = ? WHERE id = ?").use { statement ->
                 statement.bindLong(1, 499L)
                 statement.bindText(2, cancellationSale.id)
