@@ -905,6 +905,67 @@ class OperationRepositoryTest {
         assertEquals(250L, database.productDao().getProduct(WORKSPACE_ID, secondProduct.id)?.latestPurchasePriceMinor)
     }
 
+
+    @Test
+    fun archivedWorkspaceRejectsPurchaseAndFinancialCorrectionsWithoutPartialWrites() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("archived-financial-product", "Archived financial product")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)),
+            requestId = "archived-financial-purchase"
+        )
+        val payment = repository.recordPayment(WORKSPACE_ID, purchase.id, 500L, note = "Partial payment")
+        val expense = repository.recordExpense(WORKSPACE_ID, 300L, note = "Expense")
+        val income = repository.recordIncome(WORKSPACE_ID, 400L, note = "Income")
+        database.workspaceDao().archive(WORKSPACE_ID, FIXED_RECORDED_AT)
+
+        val cancelPurchase = runCatching { repository.voidPurchase(WORKSPACE_ID, purchase.id) }.exceptionOrNull()
+        val correctPayment = runCatching {
+            repository.updatePayment(WORKSPACE_ID, payment.id, 600L, PURCHASE_DATE, "Corrected")
+        }.exceptionOrNull()
+        val correctExpense = runCatching {
+            repository.updateSimpleOperation(WORKSPACE_ID, expense.id, 350L, PURCHASE_DATE, "Corrected")
+        }.exceptionOrNull()
+        val cancelIncome = runCatching { repository.voidSimpleOperation(WORKSPACE_ID, income.id) }.exceptionOrNull()
+        val cancelPayment = runCatching { repository.voidLinkedOperation(WORKSPACE_ID, payment.id) }.exceptionOrNull()
+
+        assertNotNull(cancelPurchase)
+        assertNotNull(correctPayment)
+        assertNotNull(correctExpense)
+        assertNotNull(cancelIncome)
+        assertNotNull(cancelPayment)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, payment.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, expense.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, income.id)?.isVoided)
+        assertEquals(4, database.readInt("SELECT COUNT(*) FROM operations WHERE workspaceId = ?", bind = { it.bindText(1, WORKSPACE_ID) }))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?", bind = { it.bindText(1, payment.id) }))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+    }
+
+    @Test
+    fun transferCancellationRejectsWhenEitherLinkedWorkspaceIsArchived() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("archived-transfer-source")
+        val transfer = repository.recordTransfer(
+            sourceWorkspaceId = "archived-transfer-source",
+            destinationWorkspaceId = WORKSPACE_ID,
+            amountMinor = 700L,
+            occurredAt = PURCHASE_DATE,
+            note = "Cross-workspace transfer"
+        )
+        database.workspaceDao().archive(WORKSPACE_ID, FIXED_RECORDED_AT)
+
+        val error = runCatching {
+            repository.voidLinkedOperation("archived-transfer-source", transfer.sourceOperationId)
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById("archived-transfer-source", transfer.sourceOperationId)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, transfer.destinationOperationId)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM transfers WHERE id = ?", bind = { it.bindText(1, transfer.id) }))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(
