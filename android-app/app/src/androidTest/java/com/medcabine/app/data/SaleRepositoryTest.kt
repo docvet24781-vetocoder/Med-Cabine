@@ -5,6 +5,8 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.OperationEntity
+import com.medcabine.app.data.local.SaleLineEntity
 import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.StockMovementEntity
@@ -1192,6 +1194,76 @@ class SaleRepositoryTest {
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM sale_lines"))
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'SALE'"))
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
+    fun cancelSaleRejectsSaleMovementAlreadyLinkedAsAReversalWithoutMutations() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("corrupt-sale-reversal-link")
+        seedStock(product.id, 4_000L)
+        val operationId = "corrupt-sale-operation"
+        val lineId = "corrupt-sale-line"
+        val openingMovementId = "opening-" + WORKSPACE + "-" + product.id
+        database.operationDao().insert(
+            OperationEntity(
+                id = operationId,
+                workspaceId = WORKSPACE,
+                operationType = OperationType.SALE.name,
+                amountMinor = 200L,
+                occurredAt = SALE_TIME,
+                createdAt = FIXED_TIME,
+                note = null
+            )
+        )
+        database.operationDao().insertSaleLines(
+            listOf(
+                SaleLineEntity(
+                    id = lineId,
+                    workspaceId = WORKSPACE,
+                    operationId = operationId,
+                    productId = product.id,
+                    quantityMilli = 1_000L,
+                    unitPriceMinor = 200L,
+                    lineTotalMinor = 200L
+                )
+            )
+        )
+        database.stockMovementDao().insertAll(
+            listOf(
+                StockMovementEntity(
+                    id = "corrupt-sale-movement",
+                    workspaceId = WORKSPACE,
+                    productId = product.id,
+                    quantityDeltaMilli = -1_000L,
+                    quantityBeforeMilli = 4_000L,
+                    quantityAfterMilli = 3_000L,
+                    movementType = "SALE",
+                    sourceOperationId = operationId,
+                    sourceLineId = lineId,
+                    reversalOfMovementId = openingMovementId,
+                    idempotencyKey = "corrupt-sale-movement-key",
+                    occurredAt = SALE_TIME,
+                    createdAt = FIXED_TIME,
+                    note = "Corrupted sale ledger fixture"
+                )
+            )
+        )
+
+        val error = runCatching {
+            repository.cancelSale(WORKSPACE, operationId)
+        }.exceptionOrNull()
+
+        assertNotNull("Cancellation must reject a SALE movement already linked as a reversal", error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, operationId)?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE'",
+            bind = { it.bindText(1, operationId) }
+        ))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'",
+            bind = { it.bindText(1, operationId) }
+        ))
         assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
