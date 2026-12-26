@@ -77,6 +77,13 @@ class SaleRepository(
             require(line.quantityMilli > 0L && line.unitPriceMinor >= 0L && line.lineTotalMinor >= 0L) {
                 "Sale line contains an invalid quantity or amount."
             }
+            val expectedLineTotal = PurchaseMath.calculateLineTotal(
+                line.quantityMilli,
+                line.unitPriceMinor
+            )
+            require(line.lineTotalMinor == expectedLineTotal) {
+                "Sale line total does not match its quantity and unit price."
+            }
             Math.addExact(sum, line.lineTotalMinor)
         }
         require(total == sale.amountMinor) {
