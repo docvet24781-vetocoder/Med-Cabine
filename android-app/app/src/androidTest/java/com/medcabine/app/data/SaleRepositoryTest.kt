@@ -303,6 +303,37 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun saleLineDetailsRejectCorruptedLineArithmetic() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("broken-detail-financial")
+        seedStock(product.id, 2_000L)
+        val sale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 1_000L, 500L)),
+            requestId = "broken-detail-financial-request"
+        )
+
+        database.useWriterConnection { connection ->
+            connection.usePrepared("UPDATE sale_lines SET lineTotalMinor = ? WHERE operationId = ?") { statement ->
+                statement.bindLong(1, 499L)
+                statement.bindText(2, sale.id)
+                statement.step()
+            }
+        }
+
+        val detailsError = runCatching {
+            repository.getSaleLineDetails(WORKSPACE, sale.id)
+        }.exceptionOrNull()
+
+        assertNotNull(
+            "Sale details must reject a line total that disagrees with quantity and unit price.",
+            detailsError
+        )
+        assertEquals(false, database.operationDao().getById(WORKSPACE, sale.id)?.isVoided)
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    @Test
     fun saleCorrectionsRejectCorruptedFinancialSnapshotsWithoutMutations() = runBlocking {
         seedWorkspace()
         val cancelProduct = seedProduct("broken-financial-cancel")
