@@ -63,6 +63,9 @@ class InventoryRepository(
         val idempotencyKey = "stock-adjustment:$requestId"
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot adjust stock." }
                 val previousRequest = stockMovementDao.getByIdempotencyKey(workspaceId, idempotencyKey)
                 if (previousRequest != null) {
                     require(
