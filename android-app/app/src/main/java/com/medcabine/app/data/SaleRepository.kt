@@ -282,6 +282,9 @@ class SaleRepository(
         require(operationId.isNotBlank()) { "Sale is required." }
         return operationGate.withOperation {
             database.withWriterTransaction {
+                val workspace = database.workspaceDao().getById(workspaceId)
+                    ?: throw IllegalArgumentException("Workspace was not found.")
+                require(!workspace.isArchived) { "Archived workspaces cannot cancel sales." }
                 val sale = operationDao.getById(workspaceId, operationId)
                     ?: throw IllegalArgumentException("Sale was not found in this workspace.")
                 require(sale.operationType == OperationType.SALE.name) { "Only sales can be cancelled here." }
