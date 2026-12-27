@@ -344,20 +344,38 @@ class DatabaseOperationGateTest {
             val start = CompletableDeferred<Unit>()
             val resume = async(Dispatchers.Default) {
                 start.await()
-                runCatching { gate.resumeAfterAbortedQuiescence() }.isSuccess
+                runCatching { gate.resumeAfterAbortedQuiescence() }
             }
             val close = async(Dispatchers.Default) {
                 start.await()
-                runCatching { gate.markClosed() }.isSuccess
+                runCatching { gate.markClosed() }
             }
 
             start.complete(Unit)
             val outcomes = withTimeout(2_000) { listOf(resume.await(), close.await()) }
+            val resumeResult = outcomes[0]
+            val closeResult = outcomes[1]
 
-            assertEquals("exactly one terminal transition must win (iteration $iteration)", 1, outcomes.count { it })
-            val expectedState = if (outcomes[0]) {
+            assertEquals(
+                "exactly one terminal transition must win (iteration $iteration)",
+                1,
+                outcomes.count { it.isSuccess }
+            )
+            val expectedState = if (resumeResult.isSuccess) {
+                assertTrue(
+                    "close may lose only because resume already reopened the gate",
+                    closeResult.exceptionOrNull() is IllegalStateException &&
+                        closeResult.exceptionOrNull()?.message ==
+                        "Database session must be quiescing before close."
+                )
                 DatabaseOperationGate.State.OPEN
             } else {
+                assertTrue(
+                    "resume may lose only because close already closed the gate",
+                    resumeResult.exceptionOrNull() is IllegalStateException &&
+                        resumeResult.exceptionOrNull()?.message ==
+                        "Database session cannot resume from CLOSED."
+                )
                 DatabaseOperationGate.State.CLOSED
             }
             assertEquals(expectedState, gate.snapshot().state)
