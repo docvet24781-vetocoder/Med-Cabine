@@ -154,6 +154,35 @@ class GatedPagingSourceTest {
     }
 
     @Test
+    fun upstreamFatalErrorPropagatesAndReleasesSessionLease() = runBlocking {
+        val gate = DatabaseOperationGate(18L)
+        val expected = AssertionError("upstream fatal error")
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                throw expected
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+
+        val actual = runCatching {
+            source.load(
+                PagingSource.LoadParams.Refresh<Int>(
+                    key = null,
+                    loadSize = 1,
+                    placeholdersEnabled = false
+                )
+            )
+        }.exceptionOrNull()
+
+        assertTrue("fatal errors must propagate unchanged", actual === expected)
+        assertEquals(0, gate.snapshot().activeOperations)
+        withTimeout(1_000L) { gate.awaitQuiescence() }
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
     fun cancellingLoadReleasesSessionLease() = runBlocking {
         val gate = DatabaseOperationGate(12L)
         val started = CompletableDeferred<Unit>()
