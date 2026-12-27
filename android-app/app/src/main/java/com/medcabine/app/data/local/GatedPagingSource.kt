@@ -18,6 +18,13 @@ internal class GatedPagingSource<Key : Any, Value : Any>(
         registerInvalidatedCallback { upstream.invalidate() }
     }
 
+    // A wrapper must preserve the source's paging contract, not just its load results.
+    override val jumpingSupported: Boolean
+        get() = upstream.jumpingSupported
+
+    override val keyReuseSupported: Boolean
+        get() = upstream.keyReuseSupported
+
     override suspend fun load(params: LoadParams<Key>): LoadResult<Key, Value> =
         try {
             gate.withOperation { upstream.load(params) }
