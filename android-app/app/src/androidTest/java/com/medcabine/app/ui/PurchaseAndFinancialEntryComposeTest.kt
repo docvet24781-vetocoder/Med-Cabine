@@ -68,6 +68,7 @@ class PurchaseAndFinancialEntryComposeTest {
             productDao = database.productDao()
         ) { FIXED_TIME }
         product = catalogueRepository.createProduct(workspace.id, "Test Product", "piece")
+        Unit
     }
 
     @After
