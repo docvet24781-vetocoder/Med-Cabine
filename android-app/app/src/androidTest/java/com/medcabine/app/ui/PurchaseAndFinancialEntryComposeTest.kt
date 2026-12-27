@@ -1,0 +1,332 @@
+package com.medcabine.app.ui
+
+import android.content.Context
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.medcabine.app.R
+import com.medcabine.app.data.CatalogueRepository
+import com.medcabine.app.data.OperationRepository
+import com.medcabine.app.data.OperationType
+import com.medcabine.app.data.local.MedCabineDatabase
+import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PurchaseAndFinancialEntryComposeTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var context: Context
+    private lateinit var database: MedCabineDatabase
+    private lateinit var workspace: WorkspaceEntity
+    private lateinit var catalogueRepository: CatalogueRepository
+    private lateinit var operationRepository: OperationRepository
+    private lateinit var product: com.medcabine.app.data.local.ProductEntity
+
+    @Before
+    fun setUp() = runBlocking {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            MedCabineDatabase::class.java
+        ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
+
+        workspace = workspace("ui-main", "UI Main", "DZD")
+        database.workspaceDao().insert(workspace)
+        catalogueRepository = CatalogueRepository(
+            database = database,
+            productDao = database.productDao(),
+            productCodeDao = database.productCodeDao()
+        ) { FIXED_TIME }
+        operationRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao()
+        ) { FIXED_TIME }
+        product = catalogueRepository.createProduct(workspace.id, "Test Product", "piece")
+    }
+
+    @After
+    fun tearDown() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContentView(FrameLayout(composeRule.activity))
+        }
+        composeRule.waitForIdle()
+        if (::database.isInitialized) database.close()
+    }
+
+    @Test
+    fun purchaseCannotBeSavedWithoutAtLeastOneLine() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.save_purchase))
+            .performScrollTo()
+            .assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun purchaseSearchFindsProductAndAddsItAsALine() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.search_product_or_code))
+            .performTextInput("Test Product")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Test Product").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.add)).performClick()
+
+        composeRule.onNodeWithText("Test Product").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.line_count, 1)).assertIsDisplayed()
+    }
+
+    @Test
+    fun purchaseRejectsAddingTheSameProductTwice() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.search_product_or_code))
+            .performTextInput("Test Product")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Test Product").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.add)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.search_product_or_code))
+            .performTextInput("Test Product")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Test Product").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.add)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.duplicate_purchase_product)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.line_count, 1)).assertIsDisplayed()
+    }
+
+    @Test
+    fun purchaseLineQuantityAndPriceDriveTheCalculatedTotalAndSaveValidation() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        addProductToPurchase()
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("2")
+        composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
+
+        composeRule.onNodeWithText(context.getString(R.string.save_purchase))
+            .performScrollTo()
+            .assertIsEnabled()
+        composeRule.onNodeWithText("10.00 DZD").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun invalidZeroPurchaseQuantityDisablesSaving() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        addProductToPurchase()
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("0")
+        composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
+
+        composeRule.onNodeWithText(context.getString(R.string.save_purchase))
+            .performScrollTo()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun successfulPurchasePersistsSupplierNotePriceHistoryAndStockReceipt() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        addProductToPurchase()
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("2")
+        composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
+        composeRule.onNodeWithText(context.getString(R.string.supplier_optional)).performTextInput("UI Supplier")
+        composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Invoice UI-01")
+        composeRule.onNodeWithText(context.getString(R.string.save_purchase))
+            .performScrollTo()
+            .performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking { operationRepository.observeOperations(workspace.id).first().isNotEmpty() }
+        }
+        val purchase = runBlocking {
+            operationRepository.observeOperations(workspace.id).first().single()
+        }
+        assertEquals(OperationType.PURCHASE.name, purchase.operationType)
+        assertEquals(1_000L, purchase.amountMinor)
+        assertEquals("UI Supplier", purchase.supplierName)
+        assertEquals("Invoice UI-01", purchase.note)
+        assertEquals(2_000L, runBlocking {
+            database.stockMovementDao().getBalance(workspace.id, product.id)
+        })
+        assertEquals(1, runBlocking {
+            database.readInt(
+                "SELECT COUNT(*) FROM price_history WHERE purchaseOperationId = ?",
+                bind = { it.bindText(1, purchase.id) }
+            )
+        })
+    }
+
+    @Test
+    fun archivedProductsAreNotOfferedForNewPurchaseLines() = runBlocking {
+        catalogueRepository.setProductArchived(workspace.id, product.id, true)
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.search_product_or_code))
+            .performTextInput("Test Product")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.no_matching_products)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.save_purchase))
+            .performScrollTo()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun expenseEntryPersistsAnExpenseWithTheEnteredAmountAndNote() {
+        val viewModel = OperationEntryViewModel(operationRepository)
+        composeRule.setContent {
+            OperationEntryScreen(workspace, listOf(workspace), viewModel) {}
+        }
+
+        composeRule.onNodeWithText(amountLabel()).performTextInput("12.50")
+        composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Fuel UI")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performScrollTo().performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking { operationRepository.observeOperations(workspace.id).first().isNotEmpty() }
+        }
+        val operation = runBlocking {
+            operationRepository.observeOperations(workspace.id).first().single()
+        }
+        assertEquals(OperationType.EXPENSE.name, operation.operationType)
+        assertEquals(1_250L, operation.amountMinor)
+        assertEquals("Fuel UI", operation.note)
+    }
+
+    @Test
+    fun incomeEntryPersistsIncomeWithoutCreatingAnExpense() {
+        val viewModel = OperationEntryViewModel(operationRepository)
+        composeRule.setContent {
+            OperationEntryScreen(workspace, listOf(workspace), viewModel) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.income_singular)).performClick()
+        composeRule.onNodeWithText(amountLabel()).performTextInput("30.00")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performScrollTo().performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking { operationRepository.observeOperations(workspace.id).first().isNotEmpty() }
+        }
+        val operation = runBlocking {
+            operationRepository.observeOperations(workspace.id).first().single()
+        }
+        assertEquals(OperationType.INCOME.name, operation.operationType)
+        assertEquals(3_000L, operation.amountMinor)
+    }
+
+    @Test
+    fun transferEntryOffersOnlyActiveSameCurrencyWorkspacesAndPersistsBothSides() = runBlocking {
+        val destination = workspace("ui-destination", "UI Destination", "DZD")
+        val foreignCurrency = workspace("ui-eur", "UI EUR", "EUR")
+        val archived = workspace("ui-archived", "UI Archived", "DZD").copy(isArchived = true)
+        database.workspaceDao().insert(destination)
+        database.workspaceDao().insert(foreignCurrency)
+        database.workspaceDao().insert(archived)
+
+        composeRule.setContent {
+            OperationEntryScreen(
+                workspace,
+                listOf(workspace, destination, foreignCurrency, archived),
+                OperationEntryViewModel(operationRepository)
+            ) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.transfer)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.amount_currency, workspace.currencyCode))
+            .performTextInput("7.50")
+        composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
+        composeRule.onNodeWithText(destination.name).assertIsDisplayed()
+        composeRule.onNodeWithText(foreignCurrency.name).assertDoesNotExist()
+        composeRule.onNodeWithText(archived.name).assertDoesNotExist()
+        composeRule.onNodeWithText(destination.name).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.save)).performScrollTo().performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id).first()
+                    .any { it.transferDirection == "OUTGOING" }
+            }
+        }
+        val sourceHistory = operationRepository.observeHistory(workspace.id).first()
+        val destinationHistory = operationRepository.observeHistory(destination.id).first()
+        assertEquals(1, sourceHistory.size)
+        assertEquals(1, destinationHistory.size)
+        assertEquals("OUTGOING", sourceHistory.single().transferDirection)
+        assertEquals("INCOMING", destinationHistory.single().transferDirection)
+        assertEquals(destination.name, sourceHistory.single().counterpartyWorkspaceName)
+        assertEquals(workspace.name, destinationHistory.single().counterpartyWorkspaceName)
+    }
+
+    private fun addProductToPurchase() {
+        composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.search_product_or_code))
+            .performTextInput("Test Product")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Test Product").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.add)).performClick()
+    }
+
+    private fun amountLabel(): String =
+        context.getString(R.string.amount_currency, workspace.currencyCode)
+
+    private fun workspace(id: String, name: String, currency: String) = WorkspaceEntity(
+        id = id,
+        name = name,
+        iconKey = "wallet",
+        colorKey = "green",
+        currencyCode = currency,
+        createdAt = FIXED_TIME,
+        updatedAt = FIXED_TIME
+    )
+
+    private companion object {
+        const val FIXED_TIME = 1_800_000_000_000L
+    }
+}
