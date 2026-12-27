@@ -206,8 +206,10 @@ class PurchaseAndFinancialEntryComposeTest {
     }
 
     @Test
-    fun archivedProductsAreNotOfferedForNewPurchaseLines() = runBlocking {
-        catalogueRepository.setProductArchived(workspace.id, product.id, true)
+    fun archivedProductsAreNotOfferedForNewPurchaseLines() {
+        runBlocking {
+            catalogueRepository.setProductArchived(workspace.id, product.id, true)
+        }
         composeRule.setContent {
             PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
         }
