@@ -100,4 +100,57 @@ class GatedPagingSourceTest {
         assertTrue("wrapper invalidation must invalidate the upstream source", upstream.invalid)
     }
 
+    @Test
+    fun upstreamLoadFailureReleasesSessionLease() = runBlocking {
+        val gate = DatabaseOperationGate(11L)
+        val expected = IllegalStateException("upstream load failed")
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                throw expected
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+
+        val result = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+        )
+
+        assertTrue(result is PagingSource.LoadResult.Error)
+        assertTrue((result as PagingSource.LoadResult.Error).throwable === expected)
+        assertEquals(0, gate.snapshot().activeOperations)
+        withTimeout(1_000L) { gate.awaitQuiescence() }
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
+    fun cancellingLoadReleasesSessionLease() = runBlocking {
+        val gate = DatabaseOperationGate(12L)
+        val started = CompletableDeferred<Unit>()
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                started.complete(Unit)
+                awaitCancellation()
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+        val loading = launch {
+            source.load(
+                PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+            )
+        }
+
+        started.await()
+        assertEquals(1, gate.snapshot().activeOperations)
+
+        loading.cancelAndJoin()
+
+        assertEquals(0, gate.snapshot().activeOperations)
+        withTimeout(1_000L) { gate.awaitQuiescence() }
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
 }
