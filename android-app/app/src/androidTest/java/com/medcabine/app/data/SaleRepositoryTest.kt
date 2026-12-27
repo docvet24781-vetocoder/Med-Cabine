@@ -305,6 +305,25 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun saleHistoryObservationCreatedBeforeQuiescenceIsRejectedWhenCollectedAfterward() = runBlocking {
+        seedWorkspace()
+        val history = repository.observeSales(WORKSPACE)
+
+        operationGate.awaitQuiescence()
+
+        val historyResult = runCatching { history.first() }
+
+        assertTrue(
+            "A sale-history Flow created before quiescence must not start a database observation afterward.",
+            historyResult.isFailure
+        )
+        assertTrue(
+            historyResult.exceptionOrNull()?.message.orEmpty().contains("not accepting new consumers")
+        )
+        assertEquals(0, operationGate.snapshot().activeLeases)
+    }
+
+    @Test
     fun saleLineDetailsReadIsRejectedAfterSessionQuiescenceBegins() = runBlocking {
         seedWorkspace()
         val product = seedProduct("sale-details-quiescence")
