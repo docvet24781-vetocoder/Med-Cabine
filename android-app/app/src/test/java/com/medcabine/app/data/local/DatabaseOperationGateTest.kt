@@ -589,4 +589,63 @@ class DatabaseOperationGateTest {
         assertEquals(DatabaseOperationGate.State.CLOSED, gate.snapshot().state)
     }
 
+
+    @Test
+    fun mixedOperationAndObservationAdmissionsShareOneAtomicQuiescenceBoundary() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 71L)
+        val start = CompletableDeferred<Unit>()
+        val acceptedLeases = java.util.concurrent.ConcurrentLinkedQueue<DatabaseOperationGate.Lease>()
+        val acceptedOperations = java.util.concurrent.atomic.AtomicInteger()
+        val acceptedObservations = java.util.concurrent.atomic.AtomicInteger()
+        val rejected = java.util.concurrent.atomic.AtomicInteger()
+
+        val admissions = (0 until 64).map { index ->
+            async(Dispatchers.Default) {
+                start.await()
+                try {
+                    val isOperation = index % 2 == 0
+                    val lease = if (isOperation) gate.acquireOperation() else gate.acquireObservation()
+                    acceptedLeases.add(lease)
+                    if (isOperation) acceptedOperations.incrementAndGet()
+                    else acceptedObservations.incrementAndGet()
+                } catch (_: IllegalStateException) {
+                    rejected.incrementAndGet()
+                }
+            }
+        }
+        val quiescence = async(Dispatchers.Default) {
+            start.await()
+            gate.awaitQuiescence()
+        }
+
+        start.complete(Unit)
+        withTimeout(2_000) { admissions.awaitAll() }
+
+        val accepted = acceptedOperations.get() + acceptedObservations.get()
+        assertEquals(64, accepted + rejected.get())
+        assertEquals(accepted, acceptedLeases.size)
+        assertEquals(acceptedOperations.get(), gate.snapshot().activeOperations)
+        assertEquals(acceptedObservations.get(), gate.snapshot().activeObservations)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+
+        acceptedLeases.forEach { it.close() }
+        withTimeout(2_000) { quiescence.await() }
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
+    fun invalidGenerationAndPrematureCloseAreRejectedWithoutChangingGateState() {
+        assertThrows(IllegalArgumentException::class.java) { DatabaseOperationGate(0L) }
+        assertThrows(IllegalArgumentException::class.java) { DatabaseOperationGate(-1L) }
+
+        val gate = DatabaseOperationGate(generation = 72L)
+        assertThrows(IllegalStateException::class.java) { gate.markClosed() }
+        assertEquals(DatabaseOperationGate.State.OPEN, gate.snapshot().state)
+        assertEquals(0, gate.snapshot().activeLeases)
+
+        gate.acquireOperation().close()
+        assertEquals(DatabaseOperationGate.State.OPEN, gate.snapshot().state)
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
 }
