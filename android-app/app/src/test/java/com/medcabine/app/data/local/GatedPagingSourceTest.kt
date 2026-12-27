@@ -47,4 +47,22 @@ class GatedPagingSourceTest {
         assertTrue(rejected is PagingSource.LoadResult.Error)
         assertEquals(0, gate.snapshot().activeLeases)
     }
+
+    @Test
+    fun wrapperPreservesUpstreamJumpAndKeyReuseCapabilities() {
+        val upstream = object : PagingSource<Int, String>() {
+            override val jumpingSupported: Boolean = true
+            override val keyReuseSupported: Boolean = true
+
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> =
+                LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+
+        val wrapped = GatedPagingSource(upstream, DatabaseOperationGate(8L))
+
+        assertTrue("jumping support must be preserved", wrapped.jumpingSupported)
+        assertTrue("key reuse support must be preserved", wrapped.keyReuseSupported)
+    }
 }
