@@ -268,4 +268,27 @@ class DatabaseOperationGateTest {
         assertEquals(0, gate.snapshot().activeLeases)
     }
 
+
+    @Test
+    fun cancellingOneQuiescenceWaiterDoesNotCancelOtherWaiters() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 15L)
+        val lease = gate.acquireOperation()
+        val firstWaiter = launch { gate.awaitQuiescence() }
+        val secondWaiter = async { gate.awaitQuiescence() }
+
+        withTimeout(1_000) {
+            while (gate.snapshot().state != DatabaseOperationGate.State.QUIESCING) yield()
+        }
+        firstWaiter.cancelAndJoin()
+
+        assertTrue("the remaining waiter must still be blocked by the active lease", !secondWaiter.isCompleted)
+        assertEquals(1, gate.snapshot().activeOperations)
+
+        lease.close()
+        withTimeout(1_000) { secondWaiter.await() }
+
+        assertEquals(0, gate.snapshot().activeLeases)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
 }
