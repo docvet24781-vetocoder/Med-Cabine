@@ -334,4 +334,35 @@ class DatabaseOperationGateTest {
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
     }
 
+
+    @Test
+    fun concurrentResumeAndCloseAllowExactlyOneTerminalTransition() = runBlocking {
+        repeat(32) { iteration ->
+            val gate = DatabaseOperationGate(generation = 17L + iteration)
+            gate.awaitQuiescence()
+
+            val start = CompletableDeferred<Unit>()
+            val resume = async(Dispatchers.Default) {
+                start.await()
+                runCatching { gate.resumeAfterAbortedQuiescence() }.isSuccess
+            }
+            val close = async(Dispatchers.Default) {
+                start.await()
+                runCatching { gate.markClosed() }.isSuccess
+            }
+
+            start.complete(Unit)
+            val outcomes = withTimeout(2_000) { listOf(resume.await(), close.await()) }
+
+            assertEquals("exactly one terminal transition must win (iteration $iteration)", 1, outcomes.count { it })
+            val expectedState = if (outcomes[0]) {
+                DatabaseOperationGate.State.OPEN
+            } else {
+                DatabaseOperationGate.State.CLOSED
+            }
+            assertEquals(expectedState, gate.snapshot().state)
+            assertEquals(0, gate.snapshot().activeLeases)
+        }
+    }
+
 }
