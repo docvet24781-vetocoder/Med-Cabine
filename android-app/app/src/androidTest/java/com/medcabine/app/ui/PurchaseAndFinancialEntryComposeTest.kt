@@ -3,7 +3,6 @@ package com.medcabine.app.ui
 import android.content.Context
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -143,7 +142,8 @@ class PurchaseAndFinancialEntryComposeTest {
         }
 
         addProductToPurchase()
-        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance().performTextInput("2")
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance()
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("2")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
         composeRule.onNodeWithText(context.getString(R.string.save_purchase))
@@ -159,7 +159,8 @@ class PurchaseAndFinancialEntryComposeTest {
         }
 
         addProductToPurchase()
-        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance().performTextInput("0")
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance()
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("0")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
         composeRule.onNodeWithText(context.getString(R.string.save_purchase))
@@ -286,8 +287,8 @@ class PurchaseAndFinancialEntryComposeTest {
             .performTextInput("7.50")
         composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
         composeRule.onNodeWithText(destination.name).assertIsDisplayed()
-        composeRule.onNodeWithText(foreignCurrency.name).assertDoesNotExist()
-        composeRule.onNodeWithText(archived.name).assertDoesNotExist()
+        assertTrue(composeRule.onAllNodesWithText(foreignCurrency.name).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText(archived.name).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText(destination.name).performClick()
         composeRule.onNodeWithText(context.getString(R.string.save)).performScrollTo().performClick()
 
@@ -297,7 +298,7 @@ class PurchaseAndFinancialEntryComposeTest {
                     .any { it.transferDirection == "OUTGOING" }
             }
         }
-        val sourceHistory = operationRepository.observeHistory(workspace.id).first()
+        val sourceHistory = operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first()
         val destinationHistory = operationRepository.observeHistory(destination.id, OperationHistoryFilter()).first()
         assertEquals(1, sourceHistory.size)
         assertEquals(1, destinationHistory.size)
