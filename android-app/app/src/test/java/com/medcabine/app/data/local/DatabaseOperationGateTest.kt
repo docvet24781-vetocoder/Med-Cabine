@@ -440,7 +440,7 @@ class DatabaseOperationGateTest {
         val gate = DatabaseOperationGate(generation = 66L)
         val collectorStarted = listOf(CompletableDeferred<Unit>(), CompletableDeferred<Unit>())
         val nextCollector = java.util.concurrent.atomic.AtomicInteger(0)
-        val guarded = gate.observe(flow {
+        val guarded = gate.observe(flow<Unit> {
             val index = nextCollector.getAndIncrement()
             collectorStarted[index].complete(Unit)
             awaitCancellation()
