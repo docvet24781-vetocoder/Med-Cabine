@@ -3,6 +3,7 @@ package com.medcabine.app.ui
 import android.content.Context
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -20,6 +22,7 @@ import com.medcabine.app.R
 import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.OperationRepository
 import com.medcabine.app.data.OperationType
+import com.medcabine.app.data.readInt
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.flow.first
@@ -139,7 +142,7 @@ class PurchaseAndFinancialEntryComposeTest {
         }
 
         addProductToPurchase()
-        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("2")
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance().performTextInput("2")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
         composeRule.onNodeWithText(context.getString(R.string.save_purchase))
@@ -155,7 +158,7 @@ class PurchaseAndFinancialEntryComposeTest {
         }
 
         addProductToPurchase()
-        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("0")
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance().performTextInput("0")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
         composeRule.onNodeWithText(context.getString(R.string.save_purchase))
