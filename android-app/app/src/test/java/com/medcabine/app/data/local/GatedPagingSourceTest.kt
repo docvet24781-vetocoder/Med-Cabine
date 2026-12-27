@@ -509,4 +509,77 @@ class GatedPagingSourceTest {
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
     }
 
+
+    @Test
+    fun upstreamInvalidResultIsReturnedUnchangedAndReleasesSessionLease() = runBlocking {
+        val gate = DatabaseOperationGate(71L)
+        val expected = PagingSource.LoadResult.Invalid<Int, String>()
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> = expected
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+
+        val actual = source.load(
+            PagingSource.LoadParams.Refresh<Int>(key = null, loadSize = 1, placeholdersEnabled = false)
+        )
+
+        assertTrue("Invalid must be forwarded unchanged for Paging to invalidate and retry", actual === expected)
+        assertEquals(0, gate.snapshot().activeOperations)
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
+    fun wrapperInvalidationDuringLoadDoesNotReleaseLeaseBeforeUpstreamCompletes() = runBlocking {
+        val gate = DatabaseOperationGate(72L)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                started.complete(Unit)
+                release.await()
+                return LoadResult.Page(data = listOf("row"), prevKey = null, nextKey = null)
+            }
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+        val loading = async {
+            source.load(
+                PagingSource.LoadParams.Refresh<Int>(key = null, loadSize = 1, placeholdersEnabled = false)
+            )
+        }
+
+        started.await()
+        assertEquals(1, gate.snapshot().activeOperations)
+        source.invalidate()
+        assertTrue("wrapper invalidation must propagate to upstream", upstream.invalid)
+        assertEquals("invalidation must not release an in-flight database lease", 1, gate.snapshot().activeOperations)
+
+        release.complete(Unit)
+        assertTrue(loading.await() is PagingSource.LoadResult.Page)
+        assertEquals(0, gate.snapshot().activeOperations)
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
+    fun refreshKeyFailurePropagatesUnchangedFromUpstream() {
+        val expected = IllegalStateException("refresh key failed")
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> =
+                LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = throw expected
+        }
+        val source = GatedPagingSource(upstream, DatabaseOperationGate(73L))
+        val state = PagingState<Int, String>(
+            pages = emptyList(),
+            anchorPosition = null,
+            config = androidx.paging.PagingConfig(pageSize = 10),
+            leadingPlaceholderCount = 0
+        )
+
+        val actual = runCatching { source.getRefreshKey(state) }.exceptionOrNull()
+
+        assertTrue("refresh-key failures must not be swallowed or replaced", actual === expected)
+    }
+
 }
