@@ -1,7 +1,9 @@
 package com.medcabine.app.data.local
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collect
@@ -286,6 +288,47 @@ class DatabaseOperationGateTest {
 
         lease.close()
         withTimeout(1_000) { secondWaiter.await() }
+
+        assertEquals(0, gate.snapshot().activeLeases)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
+
+    @Test
+    fun concurrentAdmissionAndQuiescenceHaveSingleAtomicBoundary() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 16L)
+        val start = CompletableDeferred<Unit>()
+        val acceptedLeases = java.util.concurrent.ConcurrentLinkedQueue<DatabaseOperationGate.Lease>()
+        val accepted = java.util.concurrent.atomic.AtomicInteger()
+        val rejected = java.util.concurrent.atomic.AtomicInteger()
+
+        val admissions = (0 until 64).map {
+            async(Dispatchers.Default) {
+                start.await()
+                try {
+                    val lease = gate.acquireOperation()
+                    acceptedLeases.add(lease)
+                    accepted.incrementAndGet()
+                } catch (_: IllegalStateException) {
+                    rejected.incrementAndGet()
+                }
+            }
+        }
+        val quiescence = async(Dispatchers.Default) {
+            start.await()
+            gate.awaitQuiescence()
+        }
+
+        start.complete(Unit)
+        withTimeout(2_000) { admissions.awaitAll() }
+
+        assertEquals(64, accepted.get() + rejected.get())
+        assertEquals(accepted.get(), acceptedLeases.size)
+        assertEquals(accepted.get(), gate.snapshot().activeOperations)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+
+        acceptedLeases.forEach { it.close() }
+        withTimeout(2_000) { quiescence.await() }
 
         assertEquals(0, gate.snapshot().activeLeases)
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
