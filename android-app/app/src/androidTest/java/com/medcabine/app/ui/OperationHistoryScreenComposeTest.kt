@@ -107,8 +107,10 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        // LazyColumn items may not be composed until the list is scrolled.
-        // performScrollTo uses the lazy-list semantics to materialize the target row.
+        // Wait for the Room-backed history Flow before asking LazyColumn to materialize the row.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag(historyRowTag).performScrollTo()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
@@ -1368,6 +1370,11 @@ class OperationHistoryScreenComposeTest {
                 "Combined supplier settlement"
             )
         }
+
+        val allocationDetails = runBlocking {
+            operationRepository.getPaymentAllocationDetails(workspace.id, payment.id)
+        }
+        assertEquals(listOf("Supplier Alpha", "Supplier Beta"), allocationDetails.map { it.supplierName })
 
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
         composeRule.setContent {
