@@ -289,10 +289,10 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag("operation-details-${transfer.sourceOperationId}")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        // Materialize the LazyColumn row before looking up its Details action.
+        // Waiting for a child inside an off-screen lazy item can never succeed.
+        composeRule.onNodeWithTag("operation-history-${transfer.sourceOperationId}")
+            .performScrollTo()
         composeRule.onNodeWithTag("operation-details-${transfer.sourceOperationId}")
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
@@ -448,10 +448,10 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag("operation-details-${originalTransfer.destinationOperationId}")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        // Materialize the destination row first; its Details button is not
+        // guaranteed to exist in the semantics tree while the lazy item is off-screen.
+        composeRule.onNodeWithTag("operation-history-${originalTransfer.destinationOperationId}")
+            .performScrollTo()
         composeRule.onNodeWithTag("operation-details-${originalTransfer.destinationOperationId}")
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
