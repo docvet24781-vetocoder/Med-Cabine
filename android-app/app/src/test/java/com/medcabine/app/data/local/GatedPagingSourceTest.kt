@@ -65,4 +65,35 @@ class GatedPagingSourceTest {
         assertTrue("jumping support must be preserved", wrapped.jumpingSupported)
         assertTrue("key reuse support must be preserved", wrapped.keyReuseSupported)
     }
+
+    @Test
+    fun upstreamInvalidationInvalidatesWrapper() {
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> =
+                LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val wrapped = GatedPagingSource(upstream, DatabaseOperationGate(9L))
+
+        upstream.invalidate()
+
+        assertTrue("upstream invalidation must invalidate the wrapper", wrapped.invalid)
+    }
+
+    @Test
+    fun wrapperInvalidationInvalidatesUpstream() {
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> =
+                LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val wrapped = GatedPagingSource(upstream, DatabaseOperationGate(10L))
+
+        wrapped.invalidate()
+
+        assertTrue("wrapper invalidation must invalidate the upstream source", upstream.invalid)
+    }
+
 }
