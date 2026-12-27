@@ -434,4 +434,79 @@ class GatedPagingSourceTest {
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
     }
 
+
+    @Test
+    fun quiescingGateRejectsPagingLoadBeforeUpstreamStartsWithoutLeakingLease() = runBlocking {
+        val gate = DatabaseOperationGate(22L)
+        gate.awaitQuiescence()
+        var upstreamStarts = 0
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                upstreamStarts++
+                return LoadResult.Page(data = listOf("must-not-load"), prevKey = null, nextKey = null)
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+
+        val result = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+        )
+
+        assertTrue(result is PagingSource.LoadResult.Error)
+        val failure = (result as PagingSource.LoadResult.Error).throwable
+        assertTrue(failure is IllegalStateException)
+        assertEquals(
+            "Database session is not accepting new consumers (QUIESCING).",
+            failure.message
+        )
+        assertEquals(0, upstreamStarts)
+        assertEquals(0, gate.snapshot().activeOperations)
+        assertEquals(0, gate.snapshot().activeLeases)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+
+        gate.resumeAfterAbortedQuiescence()
+        val retried = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+        )
+        assertTrue(retried is PagingSource.LoadResult.Page)
+        assertEquals(1, upstreamStarts)
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
+    fun successfulLoadForwardsExactParamsAndReturnsExactUpstreamResult() = runBlocking {
+        val gate = DatabaseOperationGate(23L)
+        lateinit var receivedParams: PagingSource.LoadParams<Int>
+        val expectedResult = PagingSource.LoadResult.Page<Int, String>(
+            data = listOf("unchanged"),
+            prevKey = null,
+            nextKey = null
+        )
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                receivedParams = params
+                return expectedResult
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+        val params = PagingSource.LoadParams.Refresh<Int>(
+            key = 7,
+            loadSize = 13,
+            placeholdersEnabled = true
+        )
+
+        val actual = source.load(params)
+
+        assertTrue("the exact LoadParams instance must reach upstream", receivedParams === params)
+        assertTrue("a successful upstream result must be returned unchanged", actual === expectedResult)
+        assertEquals(0, gate.snapshot().activeOperations)
+        assertEquals(0, gate.snapshot().activeLeases)
+        withTimeout(1_000L) { gate.awaitQuiescence() }
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
 }
