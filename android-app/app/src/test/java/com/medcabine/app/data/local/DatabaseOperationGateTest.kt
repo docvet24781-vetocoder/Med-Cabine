@@ -532,4 +532,61 @@ class DatabaseOperationGateTest {
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
     }
 
+
+    @Test
+    fun cancellingObservationDuringQuiescenceDrainsLeaseAndAllowsSafeResume() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 69L)
+        val collector = launch {
+            gate.observe(flow<Int> {
+                emit(1)
+                awaitCancellation()
+            }).collect()
+        }
+
+        withTimeout(1_000) {
+            while (gate.snapshot().activeObservations != 1) yield()
+        }
+        val quiescence = async { gate.awaitQuiescence() }
+        withTimeout(1_000) {
+            while (gate.snapshot().state != DatabaseOperationGate.State.QUIESCING) yield()
+        }
+
+        assertFalse(quiescence.isCompleted)
+        assertEquals(1, gate.snapshot().activeObservations)
+        collector.cancelAndJoin()
+        withTimeout(1_000) { quiescence.await() }
+
+        assertEquals(0, gate.snapshot().activeObservations)
+        assertEquals(0, gate.snapshot().activeLeases)
+        gate.resumeAfterAbortedQuiescence()
+        assertEquals(DatabaseOperationGate.State.OPEN, gate.snapshot().state)
+        gate.acquireObservation().close()
+    }
+
+    @Test
+    fun closedGateRejectsObservationBeforeUpstreamStartsAndRemainsClosed() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 70L)
+        gate.awaitQuiescence()
+        gate.markClosed()
+        var upstreamStarts = 0
+        val guarded = gate.observe(flow<Int> {
+            upstreamStarts++
+            emit(1)
+        })
+
+        val failure = runCatching { guarded.collect() }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals(
+            "Database session is not accepting new consumers (CLOSED).",
+            failure?.message
+        )
+        assertEquals(0, upstreamStarts)
+        assertEquals(DatabaseOperationGate.State.CLOSED, gate.snapshot().state)
+        assertEquals(0, gate.snapshot().activeObservations)
+        assertEquals(0, gate.snapshot().activeLeases)
+        withTimeout(1_000) { gate.awaitQuiescence() }
+        assertEquals(DatabaseOperationGate.State.CLOSED, gate.snapshot().state)
+    }
+
 }
