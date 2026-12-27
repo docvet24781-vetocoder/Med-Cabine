@@ -145,7 +145,6 @@ class PurchaseAndFinancialEntryComposeTest {
 
         addProductToPurchase()
         composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance()
-        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance()
         composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("2")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
@@ -176,6 +175,7 @@ class PurchaseAndFinancialEntryComposeTest {
         }
 
         addProductToPurchase()
+        composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextClearance()
         composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("2")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
         composeRule.onNodeWithText(context.getString(R.string.supplier_optional)).performTextInput("UI Supplier")
@@ -219,9 +219,8 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(context.getString(R.string.no_matching_products)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.save_purchase))
-            .performScrollTo()
-            .assertIsNotEnabled()
+        composeRule.onNodeWithText(context.getString(R.string.purchase_total)).performScrollTo()
+        composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsNotEnabled()
     }
 
     @Test
