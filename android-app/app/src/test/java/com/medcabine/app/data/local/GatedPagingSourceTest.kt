@@ -215,7 +215,7 @@ class GatedPagingSourceTest {
             override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
         }
         val source = GatedPagingSource(upstream, gate)
-        val params = PagingSource.LoadParams.Refresh(
+        val params = PagingSource.LoadParams.Refresh<Int>(
             key = null,
             loadSize = 1,
             placeholdersEnabled = false
