@@ -233,4 +233,39 @@ class DatabaseOperationGateTest {
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
     }
 
+    @Test
+    fun observationLeaseIsReleasedAfterNormalUpstreamCompletion() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 13L)
+        val observed = mutableListOf<Int>()
+        val guarded = gate.observe(flow {
+            emit(1)
+            emit(2)
+        })
+
+        assertEquals(0, gate.snapshot().activeObservations)
+        guarded.collect { observed += it }
+
+        assertEquals(listOf(1, 2), observed)
+        assertEquals(0, gate.snapshot().activeObservations)
+        withTimeout(1_000) { gate.awaitQuiescence() }
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
+    @Test
+    fun observationLeaseIsReleasedWhenUpstreamCollectionThrows() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 14L)
+        val expected = IllegalStateException("observation failed")
+        val guarded = gate.observe(flow<Int> {
+            emit(1)
+            throw expected
+        })
+
+        val actual = runCatching { guarded.collect() }.exceptionOrNull()
+
+        assertTrue("upstream exception must propagate unchanged", actual === expected)
+        assertEquals(0, gate.snapshot().activeObservations)
+        withTimeout(1_000) { gate.awaitQuiescence() }
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
 }
