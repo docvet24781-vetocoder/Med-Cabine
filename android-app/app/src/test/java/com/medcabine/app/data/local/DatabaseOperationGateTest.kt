@@ -336,6 +336,33 @@ class DatabaseOperationGateTest {
 
 
     @Test
+    fun concurrentCloseCallsReleaseOneLeaseExactlyOnceWhileQuiescenceWaits() = runBlocking {
+        repeat(32) { iteration ->
+            val gate = DatabaseOperationGate(generation = 64L + iteration)
+            val lease = gate.acquireOperation()
+            val start = CompletableDeferred<Unit>()
+
+            val closers = (0 until 64).map {
+                async(Dispatchers.Default) {
+                    start.await()
+                    repeat(32) { lease.close() }
+                }
+            }
+            val quiescence = async(Dispatchers.Default) {
+                start.await()
+                gate.awaitQuiescence()
+            }
+
+            start.complete(Unit)
+            withTimeout(2_000) { closers.awaitAll() }
+            withTimeout(2_000) { quiescence.await() }
+
+            assertEquals("one lease must be released exactly once (iteration $iteration)", 0, gate.snapshot().activeLeases)
+            assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+        }
+    }
+
+    @Test
     fun concurrentResumeAndCloseAllowExactlyOneTerminalTransition() = runBlocking {
         repeat(32) { iteration ->
             val gate = DatabaseOperationGate(generation = 17L + iteration)
