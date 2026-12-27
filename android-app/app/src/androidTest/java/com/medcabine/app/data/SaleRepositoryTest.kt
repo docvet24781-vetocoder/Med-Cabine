@@ -32,11 +32,13 @@ class SaleRepositoryTest {
         MedCabineDatabase::class.java
     ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
 
+    private val operationGate = DatabaseOperationGate(1L)
     private val repository = SaleRepository(
         database = database,
         operationDao = database.operationDao(),
         productDao = database.productDao(),
-        stockMovementDao = database.stockMovementDao()
+        stockMovementDao = database.stockMovementDao(),
+        operationGate = operationGate
     ) { FIXED_TIME }
 
     @After
@@ -300,6 +302,35 @@ class SaleRepositoryTest {
         ))
         assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, cancelProduct.id))
         assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, editProduct.id))
+    }
+
+    @Test
+    fun saleLineDetailsReadIsRejectedAfterSessionQuiescenceBegins() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("sale-details-quiescence")
+        seedStock(product.id, 2_000L)
+        val sale = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 1_000L, 500L)),
+            requestId = "sale-details-quiescence-request"
+        )
+
+        operationGate.awaitQuiescence()
+
+        val detailsResult = runCatching {
+            repository.getSaleLineDetails(WORKSPACE, sale.id)
+        }
+
+        assertTrue(
+            "Sale detail reads must be rejected once the database session starts quiescing.",
+            detailsResult.isFailure
+        )
+        assertTrue(
+            detailsResult.exceptionOrNull()?.message.orEmpty().contains("not accepting new consumers")
+        )
+        assertEquals(0, operationGate.snapshot().activeLeases)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, sale.id)?.isVoided)
+        assertEquals(1_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
     @Test
