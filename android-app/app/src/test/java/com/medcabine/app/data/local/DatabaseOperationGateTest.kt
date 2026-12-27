@@ -471,4 +471,39 @@ class DatabaseOperationGateTest {
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
     }
 
+
+    @Test
+    fun observationCollectionRejectsStaleGenerationAndQuiescingAdmissionBeforeUpstreamStarts() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 67L)
+        val upstreamStarts = java.util.concurrent.atomic.AtomicInteger(0)
+        val source = flow {
+            upstreamStarts.incrementAndGet()
+            emit(1)
+        }
+        val staleGenerationFlow = gate.observe(source, expectedGeneration = 68L)
+
+        val staleResult = runCatching { staleGenerationFlow.collect() }
+        assertTrue("stale observation generation must be rejected", staleResult.isFailure)
+        assertEquals(
+            "Stale database session generation: expected 67, received 68.",
+            staleResult.exceptionOrNull()?.message
+        )
+        assertEquals("stale collection must not start upstream", 0, upstreamStarts.get())
+        assertEquals(0, gate.snapshot().activeLeases)
+
+        gate.awaitQuiescence()
+        val admissionClosedFlow = gate.observe(source)
+        val closedAdmissionResult = runCatching { admissionClosedFlow.collect() }
+
+        assertTrue("quiescing gate must reject new observation collection", closedAdmissionResult.isFailure)
+        assertEquals(
+            "Database session is not accepting new consumers (QUIESCING).",
+            closedAdmissionResult.exceptionOrNull()?.message
+        )
+        assertEquals("rejected collection must not start upstream", 0, upstreamStarts.get())
+        assertEquals(0, gate.snapshot().activeObservations)
+        assertEquals(0, gate.snapshot().activeLeases)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
 }
