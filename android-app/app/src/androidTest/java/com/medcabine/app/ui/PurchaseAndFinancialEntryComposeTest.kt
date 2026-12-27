@@ -20,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.R
 import com.medcabine.app.data.CatalogueRepository
+import com.medcabine.app.data.OperationHistoryFilter
 import com.medcabine.app.data.OperationRepository
 import com.medcabine.app.data.OperationType
 import com.medcabine.app.data.readInt
@@ -292,12 +293,12 @@ class PurchaseAndFinancialEntryComposeTest {
 
         composeRule.waitUntil(5_000) {
             runBlocking {
-                operationRepository.observeHistory(workspace.id).first()
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first()
                     .any { it.transferDirection == "OUTGOING" }
             }
         }
         val sourceHistory = operationRepository.observeHistory(workspace.id).first()
-        val destinationHistory = operationRepository.observeHistory(destination.id).first()
+        val destinationHistory = operationRepository.observeHistory(destination.id, OperationHistoryFilter()).first()
         assertEquals(1, sourceHistory.size)
         assertEquals(1, destinationHistory.size)
         assertEquals("OUTGOING", sourceHistory.single().transferDirection)
