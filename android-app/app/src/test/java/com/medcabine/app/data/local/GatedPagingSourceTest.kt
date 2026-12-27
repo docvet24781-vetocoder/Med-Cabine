@@ -339,4 +339,99 @@ class GatedPagingSourceTest {
         assertEquals(0, gate.snapshot().activeLeases)
     }
 
+
+    @Test
+    fun upstreamLoadErrorResultIsPreservedAndReleasesSessionLease() = runBlocking {
+        val gate = DatabaseOperationGate(19L)
+        val expected = IllegalArgumentException("upstream returned an error result")
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> =
+                LoadResult.Error(expected)
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+
+        val result = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+        )
+
+        assertTrue(result is PagingSource.LoadResult.Error)
+        assertTrue(
+            "an upstream LoadResult.Error must be preserved without wrapping its cause",
+            (result as PagingSource.LoadResult.Error).throwable === expected
+        )
+        assertEquals(0, gate.snapshot().activeOperations)
+        withTimeout(1_000L) { gate.awaitQuiescence() }
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
+    fun closedGateRejectsPagingLoadBeforeUpstreamStartsAndReturnsError() = runBlocking {
+        val gate = DatabaseOperationGate(20L)
+        gate.awaitQuiescence()
+        gate.markClosed()
+        var upstreamStarts = 0
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                upstreamStarts++
+                return LoadResult.Page(data = listOf("must-not-load"), prevKey = null, nextKey = null)
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+
+        val result = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+        )
+
+        assertTrue(result is PagingSource.LoadResult.Error)
+        val failure = (result as PagingSource.LoadResult.Error).throwable
+        assertTrue(failure is IllegalStateException)
+        assertEquals(
+            "Database session is not accepting new consumers (CLOSED).",
+            failure.message
+        )
+        assertEquals(0, upstreamStarts)
+        assertEquals(DatabaseOperationGate.State.CLOSED, gate.snapshot().state)
+        assertEquals(0, gate.snapshot().activeLeases)
+        withTimeout(1_000L) { gate.awaitQuiescence() }
+        assertEquals(DatabaseOperationGate.State.CLOSED, gate.snapshot().state)
+    }
+
+    @Test
+    fun cancellingPagingLoadDuringQuiescenceReleasesLeaseAndUnblocksDrain() = runBlocking {
+        val gate = DatabaseOperationGate(21L)
+        val started = CompletableDeferred<Unit>()
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                started.complete(Unit)
+                awaitCancellation()
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+        val loading = launch {
+            source.load(
+                PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+            )
+        }
+
+        withTimeout(1_000L) { started.await() }
+        assertEquals(1, gate.snapshot().activeOperations)
+        val quiescence = async { gate.awaitQuiescence() }
+        withTimeout(1_000L) {
+            while (gate.snapshot().state != DatabaseOperationGate.State.QUIESCING) yield()
+        }
+        assertTrue("quiescence must wait for the active paging load", !quiescence.isCompleted)
+
+        loading.cancelAndJoin()
+        withTimeout(1_000L) { quiescence.await() }
+        assertEquals(0, gate.snapshot().activeOperations)
+        assertEquals(0, gate.snapshot().activeLeases)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
 }
