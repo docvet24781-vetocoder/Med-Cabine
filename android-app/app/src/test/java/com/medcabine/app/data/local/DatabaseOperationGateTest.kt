@@ -506,4 +506,30 @@ class DatabaseOperationGateTest {
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
     }
 
+
+    @Test
+    fun upstreamCancellationExceptionReleasesObservationLeaseAndPropagatesUnchanged() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 68L)
+        val expected = kotlinx.coroutines.CancellationException("upstream collection cancelled")
+        val guarded = gate.observe(flow<Int> {
+            emit(1)
+            throw expected
+        })
+        val observed = mutableListOf<Int>()
+
+        val actual = runCatching {
+            guarded.collect { value ->
+                observed += value
+                assertEquals(1, gate.snapshot().activeObservations)
+            }
+        }.exceptionOrNull()
+
+        assertEquals(listOf(1), observed)
+        assertTrue("upstream cancellation must propagate unchanged", actual === expected)
+        assertEquals(0, gate.snapshot().activeObservations)
+        assertEquals(0, gate.snapshot().activeLeases)
+        withTimeout(1_000) { gate.awaitQuiescence() }
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
 }
