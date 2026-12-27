@@ -197,4 +197,88 @@ class GatedPagingSourceTest {
         assertTrue("refresh state must be forwarded unchanged", receivedState === state)
     }
 
+
+    @Test
+    fun concurrentLoadsHoldIndependentLeasesUntilEachLoadCompletes() = runBlocking {
+        val gate = DatabaseOperationGate(15L)
+        val bothStarted = CompletableDeferred<Unit>()
+        val releases = listOf(CompletableDeferred<Unit>(), CompletableDeferred<Unit>())
+        val nextLoad = java.util.concurrent.atomic.AtomicInteger(0)
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                val index = nextLoad.getAndIncrement()
+                if (index == 1) bothStarted.complete(Unit)
+                releases[index].await()
+                return LoadResult.Page(data = listOf("row-$index"), prevKey = null, nextKey = null)
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+        val params = PagingSource.LoadParams.Refresh(
+            key = null,
+            loadSize = 1,
+            placeholdersEnabled = false
+        )
+        val first = async { source.load(params) }
+        val second = async { source.load(params) }
+
+        withTimeout(1_000L) { bothStarted.await() }
+        assertEquals(2, gate.snapshot().activeOperations)
+
+        val quiescence = async { gate.awaitQuiescence() }
+        yield()
+        assertTrue("quiescence must wait for both concurrent loads", !quiescence.isCompleted)
+
+        releases[0].complete(Unit)
+        assertTrue(first.await() is PagingSource.LoadResult.Page)
+        assertEquals(1, gate.snapshot().activeOperations)
+        assertTrue("one remaining load must keep the drain barrier pending", !quiescence.isCompleted)
+
+        releases[1].complete(Unit)
+        assertTrue(second.await() is PagingSource.LoadResult.Page)
+        withTimeout(1_000L) { quiescence.await() }
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
+    @Test
+    fun upstreamInvalidationDuringLoadDoesNotReleaseItsSessionLeaseEarly() = runBlocking {
+        val gate = DatabaseOperationGate(16L)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> {
+                started.complete(Unit)
+                release.await()
+                return LoadResult.Page(data = listOf("row"), prevKey = null, nextKey = null)
+            }
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        val source = GatedPagingSource(upstream, gate)
+        val loading = async {
+            source.load(
+                PagingSource.LoadParams.Refresh(key = null, loadSize = 1, placeholdersEnabled = false)
+            )
+        }
+
+        withTimeout(1_000L) { started.await() }
+        assertEquals(1, gate.snapshot().activeOperations)
+        upstream.invalidate()
+        assertTrue("upstream invalidation must propagate to the wrapper", source.invalid)
+        assertEquals(
+            "invalidating a paging source must not release an in-flight database lease",
+            1,
+            gate.snapshot().activeOperations
+        )
+
+        val quiescence = async { gate.awaitQuiescence() }
+        yield()
+        assertTrue("quiescence must still wait for the active database read", !quiescence.isCompleted)
+        release.complete(Unit)
+        assertTrue(loading.await() is PagingSource.LoadResult.Page)
+        withTimeout(1_000L) { quiescence.await() }
+        assertEquals(0, gate.snapshot().activeLeases)
+    }
+
 }
