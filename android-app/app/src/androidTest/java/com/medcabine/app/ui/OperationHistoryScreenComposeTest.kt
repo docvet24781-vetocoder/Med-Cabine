@@ -448,10 +448,14 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
-        // Materialize the destination row first; its Details button is not
-        // guaranteed to exist in the semantics tree while the lazy item is off-screen.
-        composeRule.onNodeWithTag("operation-history-${originalTransfer.destinationOperationId}")
-            .performScrollTo()
+        // The type-filter update and Room Flow emission are asynchronous. Wait
+        // for the destination row to enter the semantics tree before asking the
+        // LazyColumn to scroll it into composition (otherwise API 26 can race).
+        val destinationRowTag = "operation-history-${originalTransfer.destinationOperationId}"
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(destinationRowTag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(destinationRowTag).performScrollTo()
         composeRule.onNodeWithTag("operation-details-${originalTransfer.destinationOperationId}")
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
