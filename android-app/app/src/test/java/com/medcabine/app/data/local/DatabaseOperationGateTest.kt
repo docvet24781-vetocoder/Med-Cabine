@@ -410,4 +410,28 @@ class DatabaseOperationGateTest {
         }
     }
 
+
+    @Test
+    fun downstreamCollectorFailureReleasesObservationLeaseAndPropagatesUnchanged() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 65L)
+        val expected = IllegalStateException("downstream collector failed")
+        val guarded = gate.observe(flow {
+            emit(1)
+            emit(2)
+        })
+
+        val actual = runCatching {
+            guarded.collect {
+                assertEquals(1, gate.snapshot().activeObservations)
+                throw expected
+            }
+        }.exceptionOrNull()
+
+        assertTrue("downstream exception must propagate unchanged", actual === expected)
+        assertEquals(0, gate.snapshot().activeObservations)
+        assertEquals(0, gate.snapshot().activeLeases)
+        withTimeout(1_000) { gate.awaitQuiescence() }
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
 }
