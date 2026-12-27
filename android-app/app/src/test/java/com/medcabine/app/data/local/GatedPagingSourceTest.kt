@@ -153,4 +153,48 @@ class GatedPagingSourceTest {
         assertEquals(0, gate.snapshot().activeLeases)
     }
 
+
+    @Test
+    fun upstreamAlreadyInvalidatedBeforeWrappingImmediatelyInvalidatesWrapper() {
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> =
+                LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? = null
+        }
+        upstream.invalidate()
+
+        val wrapped = GatedPagingSource(upstream, DatabaseOperationGate(13L))
+
+        assertTrue(
+            "wrapping an already-invalidated source must not expose a valid wrapper",
+            wrapped.invalid
+        )
+    }
+
+    @Test
+    fun wrapperDelegatesRefreshKeyWithTheExactPagingState() {
+        var receivedState: PagingState<Int, String>? = null
+        val expectedKey = 42
+        val upstream = object : PagingSource<Int, String>() {
+            override suspend fun load(params: LoadParams<Int>): LoadResult<Int, String> =
+                LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+
+            override fun getRefreshKey(state: PagingState<Int, String>): Int? {
+                receivedState = state
+                return expectedKey
+            }
+        }
+        val wrapped = GatedPagingSource(upstream, DatabaseOperationGate(14L))
+        val state = PagingState<Int, String>(
+            pages = emptyList(),
+            anchorPosition = null,
+            config = androidx.paging.PagingConfig(pageSize = 10),
+            leadingPlaceholderCount = 0
+        )
+
+        assertEquals(expectedKey, wrapped.getRefreshKey(state))
+        assertTrue("refresh state must be forwarded unchanged", receivedState === state)
+    }
+
 }
