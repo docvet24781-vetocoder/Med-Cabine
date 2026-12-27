@@ -434,4 +434,41 @@ class DatabaseOperationGateTest {
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
     }
 
+
+    @Test
+    fun concurrentFlowCollectorsHoldIndependentObservationLeases() = runBlocking {
+        val gate = DatabaseOperationGate(generation = 66L)
+        val collectorStarted = listOf(CompletableDeferred<Unit>(), CompletableDeferred<Unit>())
+        val nextCollector = java.util.concurrent.atomic.AtomicInteger(0)
+        val guarded = gate.observe(flow {
+            val index = nextCollector.getAndIncrement()
+            collectorStarted[index].complete(Unit)
+            awaitCancellation()
+        })
+
+        val first = launch { guarded.collect() }
+        val second = launch { guarded.collect() }
+        withTimeout(1_000) {
+            collectorStarted.forEach { it.await() }
+        }
+
+        assertEquals(2, gate.snapshot().activeObservations)
+        val quiescence = async { gate.awaitQuiescence() }
+        yield()
+        assertFalse("quiescence must wait for both independent collectors", quiescence.isCompleted)
+
+        first.cancelAndJoin()
+        assertEquals(
+            "cancelling one collector must release only its own lease",
+            1,
+            gate.snapshot().activeObservations
+        )
+        assertFalse("the remaining collector must keep quiescence pending", quiescence.isCompleted)
+
+        second.cancelAndJoin()
+        withTimeout(1_000) { quiescence.await() }
+        assertEquals(0, gate.snapshot().activeLeases)
+        assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
+    }
+
 }
