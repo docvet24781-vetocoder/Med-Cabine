@@ -23,6 +23,17 @@ class PurchaseViewModel(
             limit = 30
         )
 
+    fun createProduct(
+        workspaceId: String,
+        name: String,
+        unit: String,
+        onResult: (Result<ProductEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { catalogueRepository.createProduct(workspaceId, name, unit) })
+        }
+    }
+
     fun lookupProductByCode(
         workspaceId: String,
         code: String,
