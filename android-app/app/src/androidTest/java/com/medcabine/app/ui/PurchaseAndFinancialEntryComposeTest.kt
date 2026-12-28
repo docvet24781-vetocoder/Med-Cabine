@@ -234,7 +234,8 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(context.getString(R.string.no_matching_products)).assertIsDisplayed()
-        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText(context.getString(R.string.save_purchase)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsNotEnabled()
     }
 
