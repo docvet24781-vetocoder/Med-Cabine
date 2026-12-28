@@ -453,7 +453,7 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = destinationWorkspace, viewModel = viewModel, onBack = {})
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
+        composeRule.onNodeWithTag("history-filter-transfers").performScrollTo().performClick()
         // The type-filter update and Room Flow emission are asynchronous. Wait
         // for the destination row to enter the semantics tree before asking the
         // LazyColumn to scroll it into composition (otherwise API 26 can race).
@@ -680,7 +680,7 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
+        composeRule.onNodeWithTag("history-filter-payments").performScrollTo().performClick()
         val detailsLabel = context.getString(R.string.details)
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
@@ -1540,7 +1540,7 @@ class OperationHistoryScreenComposeTest {
             composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isEmpty()
         }
-        composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isEmpty()
         )
@@ -1605,7 +1605,7 @@ class OperationHistoryScreenComposeTest {
             .performScrollToNode(hasTestTag("operation-history-" + runBlocking {
                 operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().single { it.note == "Second visible record" }.id
             }))
-        composeRule.onNodeWithText("Second visible record").assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-note-" + runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().single { it.note == "Second visible record" }.id }).assertIsDisplayed()
         assertEquals(2, runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().size })
     }
 
@@ -1655,7 +1655,7 @@ class OperationHistoryScreenComposeTest {
             operationRepository.recordPurchase(workspace.id, listOf(PurchaseLineDraft(product.id, 1_000L, 750L)), FIXED_TIME + 1L, "Filtered purchase", "Filter supplier").id
         }
         launchHistoryScreen()
-        composeRule.onNodeWithText(context.getString(R.string.purchases)).performClick()
+        composeRule.onNodeWithTag("history-filter-purchases").performScrollTo().performClick()
         composeRule.waitUntil(15_000) {
             runBlocking {
                 operationRepository.observeHistory(workspace.id, OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.PURCHASE))
