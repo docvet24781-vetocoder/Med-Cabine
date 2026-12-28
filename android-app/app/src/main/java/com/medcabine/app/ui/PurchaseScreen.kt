@@ -82,6 +82,10 @@ fun PurchaseScreen(
     var feedback by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     var pendingDeleteProductId by remember { mutableStateOf<String?>(null) }
+    var showCreateProductDialog by rememberSaveable(workspace.id) { mutableStateOf(false) }
+    var newProductName by rememberSaveable(workspace.id) { mutableStateOf("") }
+    var newProductUnit by rememberSaveable(workspace.id) { mutableStateOf(context.getString(R.string.default_unit)) }
+    var isCreatingProduct by remember { mutableStateOf(false) }
     var purchaseRequestId by rememberSaveable(workspace.id) { mutableStateOf(UUID.randomUUID().toString()) }
     val lines = remember(workspace.id) { mutableStateListOf<PurchaseLineUi>() }
 
@@ -191,6 +195,17 @@ fun PurchaseScreen(
                         label = { Text(stringResource(R.string.search_product_or_code)) },
                         singleLine = true
                     )
+                }
+                item {
+                    OutlinedButton(
+                        onClick = {
+                            newProductName = productQuery.trim()
+                            newProductUnit = context.getString(R.string.default_unit)
+                            showCreateProductDialog = true
+                        },
+                        enabled = productQuery.isNotBlank() && !isSaving && !isCreatingProduct,
+                        modifier = Modifier.fillMaxWidth().testTag("purchase_create_product")
+                    ) { Text(stringResource(R.string.create_product_from_purchase)) }
                 }
                 if (products.isEmpty()) {
                     item {
@@ -353,6 +368,55 @@ fun PurchaseScreen(
                 }
             }
         }
+    }
+
+    if (showCreateProductDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isCreatingProduct) showCreateProductDialog = false },
+            title = { Text(stringResource(R.string.add_product)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.create_product_from_purchase_message))
+                    OutlinedTextField(
+                        value = newProductName,
+                        onValueChange = { newProductName = it.take(120) },
+                        label = { Text(stringResource(R.string.product_name)) },
+                        singleLine = true,
+                        modifier = Modifier.testTag("purchase_new_product_name")
+                    )
+                    OutlinedTextField(
+                        value = newProductUnit,
+                        onValueChange = { newProductUnit = it.take(30) },
+                        label = { Text(stringResource(R.string.unit)) },
+                        singleLine = true,
+                        modifier = Modifier.testTag("purchase_new_product_unit")
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isCreatingProduct = true
+                        viewModel.createProduct(workspace.id, newProductName, newProductUnit) { result ->
+                            isCreatingProduct = false
+                            result.onSuccess { product ->
+                                showCreateProductDialog = false
+                                addProduct(product)
+                            }.onFailure {
+                                feedback = context.getString(R.string.create_product_error)
+                            }
+                        }
+                    },
+                    enabled = newProductName.isNotBlank() && !isCreatingProduct,
+                    modifier = Modifier.testTag("purchase_create_product_confirm")
+                ) { Text(if (isCreatingProduct) stringResource(R.string.saving) else stringResource(R.string.add_product)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateProductDialog = false }, enabled = !isCreatingProduct) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 
     pendingDeleteProductId?.let { productId ->
