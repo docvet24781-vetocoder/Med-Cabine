@@ -84,6 +84,8 @@
     <string name="purchased_products">المنتجات المشتراة</string>
     <string name="line_count">%1$d سطر</string>
     <string name="delete">حذف</string>
+    <string name="purchase_line_delete_title">حذف هذا السطر من الشراء؟</string>
+    <string name="purchase_line_delete_message">هل تريد حذف %1$s من عملية الشراء؟ لن يُسجل أي تغيير قبل حفظ عملية الشراء.</string>
     <string name="quantity">الكمية</string>
     <string name="unit_price">سعر الوحدة</string>
     <string name="note_optional">ملاحظة (اختيارية)</string>
