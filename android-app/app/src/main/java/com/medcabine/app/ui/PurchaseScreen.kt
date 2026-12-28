@@ -81,6 +81,7 @@ fun PurchaseScreen(
     var note by rememberSaveable(workspace.id) { mutableStateOf("") }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+    var pendingDeleteProductId by remember { mutableStateOf<String?>(null) }
     var purchaseRequestId by rememberSaveable(workspace.id) { mutableStateOf(UUID.randomUUID().toString()) }
     val lines = remember(workspace.id) { mutableStateListOf<PurchaseLineUi>() }
 
@@ -251,7 +252,11 @@ fun PurchaseScreen(
                                     Text(line.product.name, fontWeight = FontWeight.SemiBold)
                                     Text(stringResource(R.string.unit_value, line.product.unit), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = { lines.removeAt(index) }, enabled = !isSaving) { Text(stringResource(R.string.delete)) }
+                                TextButton(
+                                    onClick = { pendingDeleteProductId = line.product.id },
+                                    enabled = !isSaving,
+                                    modifier = Modifier.testTag("purchase_line_delete_${line.product.id}")
+                                ) { Text(stringResource(R.string.delete)) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedTextField(
@@ -348,6 +353,32 @@ fun PurchaseScreen(
                 }
             }
         }
+    }
+
+    pendingDeleteProductId?.let { productId ->
+        val pendingLine = lines.firstOrNull { it.product.id == productId }
+        AlertDialog(
+            onDismissRequest = { pendingDeleteProductId = null },
+            title = { Text(stringResource(R.string.purchase_line_delete_title)) },
+            text = {
+                Text(stringResource(
+                    R.string.purchase_line_delete_message,
+                    pendingLine?.product?.name.orEmpty()
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val index = lines.indexOfFirst { it.product.id == productId }
+                    if (index >= 0) lines.removeAt(index)
+                    pendingDeleteProductId = null
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteProductId = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 
     if (showScanner) {
