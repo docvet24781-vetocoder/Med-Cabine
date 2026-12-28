@@ -120,7 +120,37 @@ class PurchaseAndFinancialEntryComposeTest {
             catalogueRepository.observeCatalogue(workspace.id, "New purchase product").first()
                 .single { it.name == "New purchase product" }
         }
-        assertEquals("unit", savedProduct.unit)
+        assertEquals(context.getString(R.string.default_unit), savedProduct.unit)
+    }
+
+    @Test
+    fun createProductActionIsDisabledUntilANameIsEntered() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
+        composeRule.onNodeWithTag("purchase_create_product").assertIsNotEnabled()
+        assertTrue(runBlocking { catalogueRepository.observeCatalogue(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun cancellingInlineProductCreationDoesNotChangeCatalogueOrPurchaseLines() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.search_product_or_code))
+            .performTextInput("Cancelled product")
+        composeRule.onNodeWithTag("purchase_create_product").performClick()
+        composeRule.onNodeWithTag("purchase_new_product_name").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+
+        assertTrue(runBlocking {
+            catalogueRepository.observeCatalogue(workspace.id, "Cancelled product").first().isEmpty()
+        })
+        composeRule.onNodeWithText(context.getString(R.string.line_count, 0)).assertIsDisplayed()
     }
 
     @Test
