@@ -325,6 +325,9 @@ class DatabaseOperationGateTest {
         assertEquals(64, accepted.get() + rejected.get())
         assertEquals(accepted.get(), acceptedLeases.size)
         assertEquals(accepted.get(), gate.snapshot().activeOperations)
+        withTimeout(2_000) {
+            while (gate.snapshot().state != DatabaseOperationGate.State.QUIESCING) yield()
+        }
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
 
         acceptedLeases.forEach { it.close() }
