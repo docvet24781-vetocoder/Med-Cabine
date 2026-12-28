@@ -367,16 +367,77 @@ class BackupArchiveCodecTest {
         "databaseSha256=$digest"
     ).joinToString("\n", postfix = "\n").toByteArray()
 
-    private fun zipWithEntries(vararg entries: Pair<String, ByteArray>): ByteArray =
-        ByteArrayOutputStream().also { output ->
-            ZipOutputStream(output).use { zip ->
-                entries.forEach { (name, bytes) ->
-                    zip.putNextEntry(ZipEntry(name))
-                    zip.write(bytes)
-                    zip.closeEntry()
-                }
-            }
+    private fun zipWithEntries(vararg entries: Pair<String, ByteArray>): ByteArray {
+        // Build ZIP records directly: ZipOutputStream rejects duplicate names before
+        // the archive reaches BackupArchiveCodec, preventing duplicate-entry coverage.
+        val localRecords = ByteArrayOutputStream()
+        val centralRecords = ByteArrayOutputStream()
+        val localOffsets = mutableListOf<Int>()
+
+        entries.forEach { (name, bytes) ->
+            val nameBytes = name.toByteArray(Charsets.UTF_8)
+            val crc = java.util.zip.CRC32().apply { update(bytes) }.value.toInt()
+            localOffsets += localRecords.size()
+            localRecords.writeZipInt(0x04034b50)
+            localRecords.writeZipShort(20)
+            localRecords.writeZipShort(0)
+            localRecords.writeZipShort(0)
+            localRecords.writeZipShort(0)
+            localRecords.writeZipShort(0)
+            localRecords.writeZipInt(crc)
+            localRecords.writeZipInt(bytes.size)
+            localRecords.writeZipInt(bytes.size)
+            localRecords.writeZipShort(nameBytes.size)
+            localRecords.writeZipShort(0)
+            localRecords.write(nameBytes)
+            localRecords.write(bytes)
+
+            centralRecords.writeZipInt(0x02014b50)
+            centralRecords.writeZipShort(20)
+            centralRecords.writeZipShort(20)
+            centralRecords.writeZipShort(0)
+            centralRecords.writeZipShort(0)
+            centralRecords.writeZipShort(0)
+            centralRecords.writeZipShort(0)
+            centralRecords.writeZipInt(crc)
+            centralRecords.writeZipInt(bytes.size)
+            centralRecords.writeZipInt(bytes.size)
+            centralRecords.writeZipShort(nameBytes.size)
+            centralRecords.writeZipShort(0)
+            centralRecords.writeZipShort(0)
+            centralRecords.writeZipShort(0)
+            centralRecords.writeZipShort(0)
+            centralRecords.writeZipInt(0)
+            centralRecords.writeZipInt(localOffsets.last())
+            centralRecords.write(nameBytes)
+        }
+
+        return ByteArrayOutputStream().also { output ->
+            val localBytes = localRecords.toByteArray()
+            val centralBytes = centralRecords.toByteArray()
+            output.write(localBytes)
+            val centralOffset = localBytes.size
+            output.write(centralBytes)
+            output.writeZipInt(0x06054b50)
+            output.writeZipShort(0)
+            output.writeZipShort(0)
+            output.writeZipShort(entries.size)
+            output.writeZipShort(entries.size)
+            output.writeZipInt(centralBytes.size)
+            output.writeZipInt(centralOffset)
+            output.writeZipShort(0)
         }.toByteArray()
+    }
+
+    private fun ByteArrayOutputStream.writeZipShort(value: Int) {
+        write(value and 0xff)
+        write((value ushr 8) and 0xff)
+    }
+
+    private fun ByteArrayOutputStream.writeZipInt(value: Int) {
+        writeZipShort(value and 0xffff)
+        writeZipShort((value ushr 16) and 0xffff)
+    }
 
     private fun archiveWithManifest(
         digest: String,
