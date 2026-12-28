@@ -367,11 +367,14 @@ fun PurchaseScreen(
                 ))
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val index = lines.indexOfFirst { it.product.id == productId }
-                    if (index >= 0) lines.removeAt(index)
-                    pendingDeleteProductId = null
-                }) { Text(stringResource(R.string.delete)) }
+                TextButton(
+                    onClick = {
+                        val index = lines.indexOfFirst { it.product.id == productId }
+                        if (index >= 0) lines.removeAt(index)
+                        pendingDeleteProductId = null
+                    },
+                    modifier = Modifier.testTag("purchase_line_delete_confirm")
+                ) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteProductId = null }) {
