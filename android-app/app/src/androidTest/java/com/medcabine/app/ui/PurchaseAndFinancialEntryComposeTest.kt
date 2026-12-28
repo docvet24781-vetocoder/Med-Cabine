@@ -114,6 +114,28 @@ class PurchaseAndFinancialEntryComposeTest {
     }
 
     @Test
+    fun removingPurchaseLineRequiresExplicitConfirmation() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        addProductToPurchase()
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText(context.getString(R.string.line_count, 1)))
+        composeRule.onNodeWithTag("purchase_line_delete_${product.id}").performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.purchase_line_delete_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.line_count, 1)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.line_count, 1)).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("purchase_line_delete_${product.id}").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.line_count, 0)).assertIsDisplayed()
+    }
+
+    @Test
     fun purchaseRejectsAddingTheSameProductTwice() {
         composeRule.setContent {
             PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
