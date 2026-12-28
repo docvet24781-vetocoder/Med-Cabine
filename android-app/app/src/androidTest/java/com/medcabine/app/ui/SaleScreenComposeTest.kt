@@ -358,6 +358,8 @@ class SaleScreenComposeTest {
             1,
             composeRule.onAllNodesWithTag("sale-quantity-${product.id}").fetchSemanticsNodes().size
         )
+        composeRule.onNodeWithTag("sale-screen-list")
+            .performScrollToNode(hasTestTag("sale-confirm-button"))
         composeRule.onNodeWithTag("sale-confirm-button").assertIsNotEnabled()
     }
 
