@@ -89,7 +89,8 @@ class PurchaseAndFinancialEntryComposeTest {
             PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
         }
 
-        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText(context.getString(R.string.save_purchase)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsNotEnabled()
         assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
     }
@@ -153,9 +154,12 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("2")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
-        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText("10.00 DZD"))
+        composeRule.onNodeWithText("10.00 DZD").assertIsDisplayed()
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText(context.getString(R.string.save_purchase)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsEnabled()
-        composeRule.onNodeWithText("10.00 DZD").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -169,7 +173,8 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("0")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
-        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText(context.getString(R.string.save_purchase)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsNotEnabled()
     }
 
@@ -185,8 +190,11 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
         composeRule.onNodeWithText(context.getString(R.string.supplier_optional)).performTextInput("UI Supplier")
         composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Invoice UI-01")
-        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText("10.00 DZD"))
         composeRule.onNodeWithText("10.00 DZD").assertIsDisplayed()
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText(context.getString(R.string.save_purchase)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsEnabled()
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).performClick()
 
