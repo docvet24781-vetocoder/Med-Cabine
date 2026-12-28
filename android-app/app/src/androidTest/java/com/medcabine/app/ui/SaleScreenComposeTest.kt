@@ -3,6 +3,7 @@ package com.medcabine.app.ui
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -298,6 +299,128 @@ class SaleScreenComposeTest {
             database.stockMovementDao().getBySourceOperation(workspace.id, replacement.id)
                 .count { it.movementType == "SALE" }
         })
+    }
+
+
+    @Test
+    fun emptySaleCannotBeSubmitted() {
+        launchSaleScreen()
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("sale-confirm-button").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("sale-confirm-button").assertIsNotEnabled()
+        assertTrue(runBlocking { saleRepository.observeSales(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun zeroQuantityAndInvalidPriceKeepSaleSubmissionDisabled() {
+        launchSaleScreen()
+        addProductToSale()
+
+        composeRule.onNodeWithTag("sale-quantity-${product.id}")
+            .performScrollTo().performTextClearance().performTextInput("0")
+        composeRule.onNodeWithTag("sale-unit-price-${product.id}")
+            .performScrollTo().performTextInput("2.50")
+        composeRule.onNodeWithTag("sale-confirm-button").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("sale-quantity-${product.id}")
+            .performScrollTo().performTextClearance().performTextInput("1")
+        composeRule.onNodeWithTag("sale-unit-price-${product.id}")
+            .performScrollTo().performTextClearance().performTextInput("not-a-price")
+        composeRule.onNodeWithTag("sale-confirm-button").assertIsNotEnabled()
+        assertTrue(runBlocking { saleRepository.observeSales(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun addingSameProductTwiceShowsDuplicateFeedbackWithoutDuplicatingSaleLine() {
+        launchSaleScreen()
+        addProductToSale()
+
+        composeRule.onNodeWithText(context.getString(R.string.sale_product_search))
+            .performTextInput("Sale UI product")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("sale-product-result-${product.id}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("sale-product-result-${product.id}").performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.sale_duplicate_product))
+            .assertIsDisplayed()
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithTag("sale-quantity-${product.id}").fetchSemanticsNodes().size
+        )
+        composeRule.onNodeWithTag("sale-confirm-button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun deletingSaleLineRequiresConfirmationAndCancelKeepsTheLine() {
+        launchSaleScreen()
+        addProductToSale()
+
+        composeRule.onNodeWithText(context.getString(R.string.delete)).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.sale_remove_line_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        composeRule.onNodeWithTag("sale-quantity-${product.id}").assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.delete)).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.sale_remove_line_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            composeRule.onAllNodesWithTag("sale-quantity-${product.id}").fetchSemanticsNodes().isEmpty()
+        )
+        composeRule.onNodeWithTag("sale-confirm-button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun dismissingSaleConfirmationDoesNotCreateOperationOrConsumeStock() {
+        launchSaleScreen()
+        addProductToSale()
+        composeRule.onNodeWithTag("sale-unit-price-${product.id}")
+            .performScrollTo().performTextInput("2.50")
+        composeRule.onNodeWithTag("sale-confirm-button").performScrollTo().performClick()
+
+        composeRule.onNodeWithTag("sale-confirm-dialog-title", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(runBlocking { saleRepository.observeSales(workspace.id).first().isEmpty() })
+        assertEquals(5_000L, runBlocking { database.stockMovementDao().getBalance(workspace.id, product.id) })
+        composeRule.onNodeWithTag("sale-confirm-button").assertIsEnabled()
+    }
+
+    private fun launchSaleScreen() {
+        val catalogueRepository = CatalogueRepository(
+            database = database,
+            productDao = database.productDao(),
+            productCodeDao = database.productCodeDao()
+        ) { FIXED_TIME }
+        composeRule.setContent {
+            SaleScreen(
+                workspace = workspace,
+                viewModel = SaleViewModel(catalogueRepository, saleRepository),
+                onBack = {}
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("sale-confirm-button").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun addProductToSale() {
+        composeRule.onNodeWithText(context.getString(R.string.sale_product_search))
+            .performTextInput("Sale UI product")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("sale-product-result-${product.id}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("sale-product-result-${product.id}").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("sale-quantity-${product.id}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private companion object {
