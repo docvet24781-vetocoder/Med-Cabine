@@ -161,6 +161,165 @@ class ProductCodeRepositoryTest {
         assertNull(repository.findProductByCode("w1", "must-not-cross"))
     }
 
+
+    @Test
+    fun rejectsBlankCodeWithoutWriting() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+
+        val error = runCatching {
+            repository.addCode("w1", "p1", "   ", "QR_CODE")
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(repository.observeCodes("w1", "p1").first().isEmpty())
+    }
+
+    @Test
+    fun rejectsOversizedCodeWithoutWriting() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+
+        val error = runCatching {
+            repository.addCode(
+                "w1",
+                "p1",
+                "x".repeat(ProductCodePolicy.MAX_CODE_LENGTH + 1),
+                "QR_CODE"
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(repository.observeCodes("w1", "p1").first().isEmpty())
+    }
+
+    @Test
+    fun rejectsUnsupportedFormatWithoutWriting() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+
+        val error = runCatching {
+            repository.addCode("w1", "p1", "valid-value", "NOT_A_REAL_FORMAT")
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(repository.observeCodes("w1", "p1").first().isEmpty())
+    }
+
+    @Test
+    fun rejectsBlankWorkspaceWhenAddingCode() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+
+        val error = runCatching {
+            repository.addCode(" ", "p1", "valid-value", "QR_CODE")
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(repository.observeCodes("w1", "p1").first().isEmpty())
+    }
+
+    @Test
+    fun rejectsArchivedProductWithoutWritingCode() = runBlocking {
+        seedWorkspace("w1")
+        database.productDao().insertProduct(
+            ProductEntity(
+                id = "archived",
+                workspaceId = "w1",
+                name = "Archived product",
+                internalCode = null,
+                unit = "piece",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME,
+                isArchived = true
+            )
+        )
+
+        val error = runCatching {
+            repository.addCode("w1", "archived", "archived-code", "QR_CODE")
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertNull(repository.findProductByCode("w1", "archived-code"))
+        assertTrue(repository.observeCodes("w1", "archived").first().isEmpty())
+    }
+
+    @Test
+    fun lookupReturnsNullForUnknownCode() = runBlocking {
+        seedWorkspace("w1")
+
+        assertNull(repository.findProductByCode("w1", "not-present"))
+    }
+
+    @Test
+    fun removingOneCodeKeepsOtherCodesForSameProduct() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        val first = repository.addCode("w1", "p1", "first-code", "CODE_128")
+        val second = repository.addCode("w1", "p1", "second-code", "QR_CODE")
+
+        assertTrue(repository.removeCode("w1", first.id))
+        val remaining = repository.observeCodes("w1", "p1").first()
+
+        assertEquals(listOf(second.id), remaining.map { it.id })
+        assertNull(repository.findProductByCode("w1", "first-code"))
+        assertEquals(second.id, repository.findProductByCode("w1", "second-code")?.id)
+    }
+
+    @Test
+    fun removedCodeCanBeAssignedAgain() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        seedProduct("w1", "p2")
+        val original = repository.addCode("w1", "p1", "reusable-code", "QR_CODE")
+
+        assertTrue(repository.removeCode("w1", original.id))
+        val replacement = repository.addCode("w1", "p2", "reusable-code", "QR_CODE")
+
+        assertEquals("p2", repository.findProductByCode("w1", "reusable-code")?.productId)
+        assertTrue(original.id != replacement.id)
+    }
+
+    @Test
+    fun observeCodesOrdersByCreationTime() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        var clock = FIXED_TIME
+        val timedRepository = ProductCodeRepository(database.productCodeDao()) { clock++ }
+
+        val later = timedRepository.addCode("w1", "p1", "later-code", "QR_CODE")
+        val earlier = ProductCodeEntity(
+            id = "earlier-code-id",
+            workspaceId = "w1",
+            productId = "p1",
+            value = "earlier-code",
+            format = "EAN_13",
+            createdAt = FIXED_TIME - 10
+        )
+        database.productCodeDao().addToProduct(earlier)
+
+        assertEquals(
+            listOf(earlier.id, later.id),
+            timedRepository.observeCodes("w1", "p1").first().map { it.id }
+        )
+    }
+
+    @Test
+    fun sameProductCannotReceiveSameCodeTwice() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        repository.addCode("w1", "p1", "same-product-code", "QR_CODE")
+
+        val error = runCatching {
+            repository.addCode("w1", "p1", "same-product-code", "QR_CODE")
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(1, repository.observeCodes("w1", "p1").first().size)
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
