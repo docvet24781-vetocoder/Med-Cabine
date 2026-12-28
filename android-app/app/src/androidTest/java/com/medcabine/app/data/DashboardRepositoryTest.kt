@@ -8,11 +8,16 @@ import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.WorkspaceEntity
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -167,11 +172,10 @@ class DashboardRepositoryTest {
     fun dashboardPublishesNewMonthlyOperationToExistingCollector() = runBlocking {
         seedWorkspace(SOURCE)
         val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
-        val updated = async(start = CoroutineStart.UNDISPATCHED) {
-            repository.observeDashboard(SOURCE, monthCount = 3, now = date).drop(1).first()
+        val updated = awaitDashboardUpdate(date) {
+            insert(SOURCE, "EXPENSE", 4_500, date)
         }
-        insert(SOURCE, "EXPENSE", 4_500, date)
-        assertEquals(4_500L, updated.await().currentMonth.expenseAmountMinor)
+        assertEquals(4_500L, updated.currentMonth.expenseAmountMinor)
     }
 
     @Test
@@ -179,11 +183,10 @@ class DashboardRepositoryTest {
         seedWorkspace(SOURCE)
         val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
         val expense = insert(SOURCE, "EXPENSE", 4_500, date)
-        val updated = async(start = CoroutineStart.UNDISPATCHED) {
-            repository.observeDashboard(SOURCE, monthCount = 3, now = date).drop(1).first()
+        val updated = awaitDashboardUpdate(date) {
+            database.operationDao().setVoided(SOURCE, expense.id, true)
         }
-        database.operationDao().setVoided(SOURCE, expense.id, true)
-        assertEquals(0L, updated.await().currentMonth.expenseAmountMinor)
+        assertEquals(0L, updated.currentMonth.expenseAmountMinor)
     }
 
     @Test
@@ -213,6 +216,28 @@ class DashboardRepositoryTest {
 
         val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
         assertEquals(3_000L, result.outstandingPurchaseBalanceMinor)
+    }
+
+    private suspend fun awaitDashboardUpdate(
+        date: Long,
+        update: suspend () -> Unit
+    ): DashboardSnapshot {
+        val updates = Channel<DashboardSnapshot>(Channel.UNLIMITED)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val collector = scope.launch {
+            repository.observeDashboard(SOURCE, monthCount = 3, now = date).collect {
+                updates.send(it)
+            }
+        }
+        try {
+            withTimeout(10_000) { updates.receive() }
+            update()
+            return withTimeout(10_000) { updates.receive() }
+        } finally {
+            collector.cancelAndJoin()
+            scope.coroutineContext[SupervisorJob]?.cancel()
+            updates.close()
+        }
     }
 
     private suspend fun insert(
