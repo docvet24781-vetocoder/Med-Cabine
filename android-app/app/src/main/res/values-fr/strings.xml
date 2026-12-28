@@ -210,6 +210,8 @@
     <string name="archive_product_error">Impossible d’archiver le produit.</string>
     <string name="product_added_to_catalogue">Le produit « %1$s » a été ajouté au catalogue.</string>
     <string name="create_product_error">Impossible de créer le produit.</string>
+    <string name="create_product_from_purchase">Créer un produit</string>
+    <string name="create_product_from_purchase_message">Le produit sera enregistré dans le catalogue et ajouté à cet achat.</string>
     <string name="duplicate_purchase_product">Ce produit figure déjà dans l’achat. Modifiez sa quantité sur la ligne existante.</string>
     <string name="hide_products">Masquer les produits</string>
     <string name="add_purchase_line">Ajouter une ligne</string>
