@@ -319,15 +319,19 @@ class SaleScreenComposeTest {
         addProductToSale()
 
         composeRule.onNodeWithTag("sale-quantity-${product.id}")
-            .performScrollTo().performTextClearance().performTextInput("0")
+            .performScrollTo().performTextClearance()
+            .performTextInput("0")
         composeRule.onNodeWithTag("sale-unit-price-${product.id}")
-            .performScrollTo().performTextInput("2.50")
+            .performScrollTo()
+            .performTextInput("2.50")
         composeRule.onNodeWithTag("sale-confirm-button").assertIsNotEnabled()
 
         composeRule.onNodeWithTag("sale-quantity-${product.id}")
-            .performScrollTo().performTextClearance().performTextInput("1")
+            .performScrollTo().performTextClearance()
+            .performTextInput("1")
         composeRule.onNodeWithTag("sale-unit-price-${product.id}")
-            .performScrollTo().performTextClearance().performTextInput("not-a-price")
+            .performScrollTo().performTextClearance()
+            .performTextInput("not-a-price")
         composeRule.onNodeWithTag("sale-confirm-button").assertIsNotEnabled()
         assertTrue(runBlocking { saleRepository.observeSales(workspace.id).first().isEmpty() })
     }
@@ -379,7 +383,8 @@ class SaleScreenComposeTest {
         launchSaleScreen()
         addProductToSale()
         composeRule.onNodeWithTag("sale-unit-price-${product.id}")
-            .performScrollTo().performTextInput("2.50")
+            .performScrollTo()
+            .performTextInput("2.50")
         composeRule.onNodeWithTag("sale-confirm-button").performScrollTo().performClick()
 
         composeRule.onNodeWithTag("sale-confirm-dialog-title", useUnmergedTree = true).assertIsDisplayed()
