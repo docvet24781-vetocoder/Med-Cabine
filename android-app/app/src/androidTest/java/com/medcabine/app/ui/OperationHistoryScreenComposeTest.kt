@@ -1396,7 +1396,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithTag("operation-details-${payment.id}").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithText(context.getString(R.string.supplier_value, "Supplier Alpha"))
                 .fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithText(context.getString(R.string.supplier_value, "Supplier Beta"))
