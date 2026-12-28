@@ -137,6 +137,8 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithTag("purchase_list")
             .performScrollToNode(hasText(context.getString(R.string.duplicate_purchase_product)))
         composeRule.onNodeWithText(context.getString(R.string.duplicate_purchase_product)).assertIsDisplayed()
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText(context.getString(R.string.line_count, 1)))
         composeRule.onNodeWithText(context.getString(R.string.line_count, 1)).assertIsDisplayed()
     }
 
@@ -184,9 +186,11 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.supplier_optional)).performTextInput("UI Supplier")
         composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Invoice UI-01")
         composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
+        composeRule.onNodeWithText("10.00 DZD").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsEnabled()
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).performClick()
 
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(10_000) {
             runBlocking { operationRepository.observeOperations(workspace.id).first().isNotEmpty() }
         }
         val purchase = runBlocking {
