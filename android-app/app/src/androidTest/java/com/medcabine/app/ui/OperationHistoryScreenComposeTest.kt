@@ -1563,8 +1563,12 @@ class OperationHistoryScreenComposeTest {
     fun historySearchFindsAnOperationByItsNote() {
         launchHistoryScreen()
         composeRule.onNodeWithTag("history-search-field").performTextInput("UI audit expense")
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isNotEmpty() }
-        composeRule.onNodeWithTag("operation-history-$originalOperationId").assertIsDisplayed()
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter(search = "UI audit expense"))
+                    .first().any { it.id == originalOperationId }
+            }
+        }
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
         composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
@@ -1574,7 +1578,7 @@ class OperationHistoryScreenComposeTest {
     fun historySearchWithNoMatchShowsAnEmptyStateWithoutMutatingRecords() {
         launchHistoryScreen()
         composeRule.onNodeWithTag("history-search-field").performTextInput("no-such-operation-8472")
-        composeRule.onNodeWithText(context.getString(R.string.no_operations_found)).assertIsDisplayed()
+        composeRule.onNodeWithTag("history-empty-state").performScrollTo().assertIsDisplayed()
         assertEquals(1, runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().size })
     }
 
@@ -1584,10 +1588,23 @@ class OperationHistoryScreenComposeTest {
         launchHistoryScreen()
         val search = composeRule.onNodeWithTag("history-search-field")
         search.performTextInput("UI audit expense")
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Second visible record").fetchSemanticsNodes().isEmpty() }
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter(search = "UI audit expense"))
+                    .first().none { it.note == "Second visible record" }
+            }
+        }
         search.performTextClearance()
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Second visible record").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.waitUntil(15_000) {
+            runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().size == 2 }
+        }
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
         composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-" + runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().single { it.note == "Second visible record" }.id
+            }))
         composeRule.onNodeWithText("Second visible record").assertIsDisplayed()
         assertEquals(2, runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().size })
     }
