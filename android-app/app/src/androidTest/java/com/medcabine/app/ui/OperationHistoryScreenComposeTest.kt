@@ -1530,7 +1530,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(context.getString(R.string.expense)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.expenses)).performClick()
 
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty() &&
