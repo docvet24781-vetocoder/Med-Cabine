@@ -6,11 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextClearance
 import androidx.room.Room
@@ -86,7 +89,7 @@ class PurchaseAndFinancialEntryComposeTest {
             PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.purchase_total)).performScrollTo()
+        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsNotEnabled()
         assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
     }
@@ -131,9 +134,9 @@ class PurchaseAndFinancialEntryComposeTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.add)).performClick()
 
-        composeRule.onNodeWithText(context.getString(R.string.duplicate_purchase_product))
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag("purchase_list")
+            .performScrollToNode(hasText(context.getString(R.string.duplicate_purchase_product)))
+        composeRule.onNodeWithText(context.getString(R.string.duplicate_purchase_product)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.line_count, 1)).assertIsDisplayed()
     }
 
