@@ -118,7 +118,7 @@ class PaymentAllocationValidationTest {
         val payment = repository.recordPayment(SOURCE, purchase.id, 2_000L, OCCURRED_AT + 1)
         assertEquals(2_000L, payment.amountMinor)
         assertEquals(2_000L, database.operationDao().allocatedAmount(purchase.id))
-        assertEquals(0L, repository.observePurchaseBalances(SOURCE).first().single().outstandingAmountMinor)
+        assertTrue(repository.observePurchaseBalances(SOURCE).first().isEmpty())
     }
 
     @Test
