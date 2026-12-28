@@ -77,7 +77,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                     multiNote = ""
                     feedback = null
                     showMultiPaymentDialog = true
-                }, modifier = Modifier.fillMaxWidth()) {
+                }, modifier = Modifier.fillMaxWidth().testTag("payment-multiple-open")) {
                     Text(stringResource(R.string.payment_multiple_selected, selectedPurchaseIds.size))
                 }
             }
@@ -93,6 +93,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                         if (multiSelectionEnabled && p.outstandingAmountMinor > 0L) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                                 Checkbox(
+                                    modifier = Modifier.testTag("payment-select-${p.purchaseOperationId}"),
                                     checked = p.purchaseOperationId in selectedPurchaseIds,
                                     onCheckedChange = { checked ->
                                         selectedPurchaseIds = if (checked) selectedPurchaseIds + p.purchaseOperationId
@@ -144,6 +145,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                     Text(stringResource(R.string.payment_multiple_hint, selectedPurchases.size,
                         MoneyAmount.formatMinorUnits(selectedOutstanding) + " " + workspace.currencyCode))
                     OutlinedTextField(multiAmount, { multiAmount = it.take(24) },
+                        modifier = Modifier.testTag("payment-multiple-amount"),
                         label = { Text(stringResource(R.string.amount_paid)) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(multiNote, { multiNote = it.take(2_000) },

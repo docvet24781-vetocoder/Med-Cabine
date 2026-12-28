@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
@@ -153,9 +155,10 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        // LazyColumn items may not be composed until the list is scrolled.
-        // performScrollTo uses the lazy-list semantics to materialize the target row.
-        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        // Drive the LazyColumn's own scroll semantics so an off-screen keyed row
+        // is materialized before the details action is queried.
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()

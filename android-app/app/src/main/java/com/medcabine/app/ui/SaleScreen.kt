@@ -215,6 +215,9 @@ fun SaleScreen(
                     Text(stringResource(R.string.sale_scan_code))
                 }
             }
+            feedback?.let { message ->
+                item { Text(message, modifier = Modifier.testTag("sale-feedback"), color = if (feedbackIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             if (showProductResults && products.isNotEmpty()) {
                 items(products, key = { "sale-product-" + it.id }) { product ->
                     Card(
@@ -245,7 +248,7 @@ fun SaleScreen(
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(line.product.name, fontWeight = FontWeight.SemiBold)
-                                TextButton(onClick = { pendingDeleteProductId = line.product.id; showDeleteLineConfirm = true }) { Text(stringResource(R.string.delete)) }
+                                TextButton(modifier = Modifier.testTag("sale-remove-line-${line.product.id}"), onClick = { pendingDeleteProductId = line.product.id; showDeleteLineConfirm = true }) { Text(stringResource(R.string.delete)) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
@@ -334,7 +337,6 @@ fun SaleScreen(
                     }
                 }
             }
-            feedback?.let { item { Text(it, color = if (feedbackIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
             item {
                 Text(stringResource(R.string.sale_history_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
@@ -455,7 +457,7 @@ fun SaleScreen(
             title = { Text(stringResource(R.string.sale_remove_line_title)) },
             text = { Text(stringResource(R.string.sale_remove_line_message)) },
             confirmButton = {
-                Button(onClick = {
+                Button(modifier = Modifier.testTag("sale-remove-line-confirm"), onClick = {
                     val productId = pendingDeleteProductId
                     if (productId != null) {
                         val index = lines.indexOfFirst { it.product.id == productId }

@@ -352,8 +352,8 @@ class SaleScreenComposeTest {
         }
         composeRule.onNodeWithTag("sale-product-result-${product.id}").performClick()
 
-        composeRule.onNodeWithText(context.getString(R.string.sale_duplicate_product))
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag("sale-feedback").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.sale_duplicate_product)).assertIsDisplayed()
         assertEquals(
             1,
             composeRule.onAllNodesWithTag("sale-quantity-${product.id}").fetchSemanticsNodes().size
@@ -366,14 +366,14 @@ class SaleScreenComposeTest {
         launchSaleScreen()
         addProductToSale()
 
-        composeRule.onNodeWithText(context.getString(R.string.delete)).performScrollTo().performClick()
+        composeRule.onNodeWithTag("sale-remove-line-${product.id}").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.sale_remove_line_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
         composeRule.onNodeWithTag("sale-quantity-${product.id}").assertIsDisplayed()
 
-        composeRule.onNodeWithText(context.getString(R.string.delete)).performScrollTo().performClick()
+        composeRule.onNodeWithTag("sale-remove-line-${product.id}").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.sale_remove_line_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
+        composeRule.onNodeWithTag("sale-remove-line-confirm").performClick()
         composeRule.waitForIdle()
         assertTrue(
             composeRule.onAllNodesWithTag("sale-quantity-${product.id}").fetchSemanticsNodes().isEmpty()
