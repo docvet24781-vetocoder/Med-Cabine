@@ -84,6 +84,8 @@
     <string name="purchased_products">Produits achetés</string>
     <string name="line_count">%1$d ligne(s)</string>
     <string name="delete">Supprimer</string>
+    <string name="purchase_line_delete_title">Supprimer cette ligne d’achat ?</string>
+    <string name="purchase_line_delete_message">Supprimer %1$s de cet achat ? Aucun changement ne sera enregistré avant la validation de l’achat.</string>
     <string name="quantity">Quantité</string>
     <string name="unit_price">Prix unitaire</string>
     <string name="note_optional">Note (facultative)</string>
