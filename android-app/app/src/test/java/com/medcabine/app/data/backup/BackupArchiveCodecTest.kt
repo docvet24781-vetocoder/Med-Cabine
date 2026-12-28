@@ -141,17 +141,257 @@ class BackupArchiveCodecTest {
         assertFalse(input.closed)
     }
 
+
+    @Test
+    fun rejectsArchiveWithoutManifest() {
+        val archive = zipWithEntries("database.sqlite" to "database payload".toByteArray())
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("missing-manifest"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsArchiveWithoutDatabaseEntry() {
+        val archive = zipWithEntries(
+            "manifest.properties" to validManifest(sha256("database payload".toByteArray()))
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("missing-database"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsDuplicateDatabaseEntries() {
+        val database = "database payload".toByteArray()
+        val archive = zipWithEntries(
+            "manifest.properties" to validManifest(sha256(database)),
+            "database.sqlite" to database,
+            "database.sqlite" to database
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("duplicate-entry"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsDirectoryEntriesEvenWhenRequiredFilesArePresent() {
+        val database = "database payload".toByteArray()
+        val archive = zipWithEntries(
+            "manifest.properties" to validManifest(sha256(database)),
+            "database.sqlite" to database,
+            "nested/" to ByteArray(0)
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("directory-entry"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsMalformedManifestPropertyLine() {
+        val database = "database payload".toByteArray()
+        val archive = archiveWithManifest(
+            sha256(database),
+            "database payload",
+            extraManifestLines = listOf("malformed-property-line")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("malformed-manifest"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsManifestMissingRequiredProperty() {
+        val database = "database payload".toByteArray()
+        val manifest = validManifest(sha256(database))
+            .toString(Charsets.UTF_8)
+            .lineSequence()
+            .filterNot { it.startsWith("createdAtEpochMillis=") }
+            .joinToString("\n", postfix = "\n")
+            .toByteArray()
+        val archive = zipWithEntries(
+            "manifest.properties" to manifest,
+            "database.sqlite" to database
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("missing-manifest-key"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsBlankManifestValues() {
+        val database = "database payload".toByteArray()
+        val archive = archiveWithManifest(
+            sha256(database),
+            "database payload",
+            appVersion = ""
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("blank-manifest-value"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsUnsupportedArchiveFormatVersion() {
+        val database = "database payload".toByteArray()
+        val archive = archiveWithManifest(
+            sha256(database),
+            "database payload",
+            formatVersion = 2
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("unsupported-format"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsNonPositiveArchiveSchemaVersion() {
+        val database = "database payload".toByteArray()
+        val archive = archiveWithManifest(
+            sha256(database),
+            "database payload",
+            schemaVersion = 0
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("invalid-schema"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsInvalidApplicationVersionMetadata() {
+        val database = "database payload".toByteArray()
+        val archive = archiveWithManifest(
+            sha256(database),
+            "database payload",
+            appVersion = "../invalid"
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("invalid-app-version"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsNonPositiveArchiveCreationTimestamp() {
+        val database = "database payload".toByteArray()
+        val archive = archiveWithManifest(
+            sha256(database),
+            "database payload",
+            createdAtEpochMillis = 0L
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("invalid-timestamp"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsMalformedSha256MetadataBeforeExtractionCompletes() {
+        val archive = archiveWithManifest(
+            "not-a-sha256-digest",
+            "database payload"
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("malformed-digest"),
+                7
+            )
+        }
+    }
+
+    @Test
+    fun rejectsNonPositiveSupportedSchemaVersion() {
+        val archive = byteArrayOf(1, 2, 3)
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupArchiveCodec.validateAndExtract(
+                ByteArrayInputStream(archive),
+                temporaryFolder.newFolder("invalid-supported-schema"),
+                0
+            )
+        }
+    }
+
+    private fun validManifest(
+        digest: String,
+        formatVersion: Int = 1,
+        schemaVersion: Int = 7,
+        appVersion: String = "0.1.0",
+        createdAtEpochMillis: Long = 1_800_000_000_000L
+    ): ByteArray = listOf(
+        "formatVersion=$formatVersion",
+        "schemaVersion=$schemaVersion",
+        "appVersion=$appVersion",
+        "createdAtEpochMillis=$createdAtEpochMillis",
+        "databaseSha256=$digest"
+    ).joinToString("\n", postfix = "\n").toByteArray()
+
+    private fun zipWithEntries(vararg entries: Pair<String, ByteArray>): ByteArray =
+        ByteArrayOutputStream().also { output ->
+            ZipOutputStream(output).use { zip ->
+                entries.forEach { (name, bytes) ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+
     private fun archiveWithManifest(
         digest: String,
         databaseText: String,
         schemaVersion: Int = 7,
+        appVersion: String = "0.1.0",
+        createdAtEpochMillis: Long = 1_800_000_000_000L,
+        formatVersion: Int = 1,
         extraManifestLines: List<String> = emptyList()
     ): ByteArray {
         val manifest = buildList {
-            add("formatVersion=1")
+            add("formatVersion=$formatVersion")
             add("schemaVersion=$schemaVersion")
-            add("appVersion=0.1.0")
-            add("createdAtEpochMillis=1800000000000")
+            add("appVersion=$appVersion")
+            add("createdAtEpochMillis=$createdAtEpochMillis")
             add("databaseSha256=$digest")
             addAll(extraManifestLines)
         }.joinToString("\n", postfix = "\n").toByteArray()
