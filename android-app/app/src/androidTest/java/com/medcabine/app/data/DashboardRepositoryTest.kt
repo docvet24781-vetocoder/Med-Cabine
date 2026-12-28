@@ -16,6 +16,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -173,7 +174,7 @@ class DashboardRepositoryTest {
     fun dashboardPublishesNewMonthlyOperationToExistingCollector() = runBlocking {
         seedWorkspace(SOURCE)
         val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
-        val updated = awaitDashboardUpdate(date) {
+        val updated = awaitDashboardUpdate(date, expectedExpenseAmountMinor = 4_500) {
             insert(SOURCE, "EXPENSE", 4_500, date)
         }
         assertEquals(4_500L, updated.currentMonth.expenseAmountMinor)
@@ -184,7 +185,7 @@ class DashboardRepositoryTest {
         seedWorkspace(SOURCE)
         val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
         val expense = insert(SOURCE, "EXPENSE", 4_500, date)
-        val updated = awaitDashboardUpdate(date) {
+        val updated = awaitDashboardUpdate(date, expectedExpenseAmountMinor = 0) {
             database.operationDao().setVoided(SOURCE, expense.id, true)
         }
         assertEquals(0L, updated.currentMonth.expenseAmountMinor)
@@ -221,6 +222,7 @@ class DashboardRepositoryTest {
 
     private suspend fun awaitDashboardUpdate(
         date: Long,
+        expectedExpenseAmountMinor: Long,
         update: suspend () -> Unit
     ): DashboardSnapshot {
         val updates = Channel<DashboardSnapshot>(Channel.UNLIMITED)
@@ -233,7 +235,11 @@ class DashboardRepositoryTest {
         try {
             withTimeout(10_000) { updates.receive() }
             update()
-            return withTimeout(10_000) { updates.receive() }
+            return withTimeout(10_000) {
+                updates.receiveAsFlow().first {
+                    it.currentMonth.expenseAmountMinor == expectedExpenseAmountMinor
+                }
+            }
         } finally {
             collector.cancelAndJoin()
             scope.cancel()
