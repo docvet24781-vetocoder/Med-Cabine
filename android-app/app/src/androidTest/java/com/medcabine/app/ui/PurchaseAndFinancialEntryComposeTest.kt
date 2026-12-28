@@ -96,6 +96,34 @@ class PurchaseAndFinancialEntryComposeTest {
     }
 
     @Test
+    fun productCanBeCreatedFromPurchaseAndIsSavedToCatalogue() {
+        composeRule.setContent {
+            PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.search_product_or_code))
+            .performTextInput("New purchase product")
+        composeRule.onNodeWithTag("purchase_create_product").performClick()
+        composeRule.onNodeWithTag("purchase_new_product_name").assertIsDisplayed()
+        composeRule.onNodeWithTag("purchase_create_product_confirm").performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                catalogueRepository.observeCatalogue(workspace.id, "New purchase product").first()
+                    .any { it.name == "New purchase product" }
+            }
+        }
+        composeRule.onNodeWithText("New purchase product").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.line_count, 1)).assertIsDisplayed()
+        val savedProduct = runBlocking {
+            catalogueRepository.observeCatalogue(workspace.id, "New purchase product").first()
+                .single { it.name == "New purchase product" }
+        }
+        assertEquals("unit", savedProduct.unit)
+    }
+
+    @Test
     fun purchaseSearchFindsProductAndAddsItAsALine() {
         composeRule.setContent {
             PurchaseScreen(workspace, PurchaseViewModel(catalogueRepository, operationRepository)) {}
