@@ -147,7 +147,7 @@ fun OperationHistoryScreen(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it.take(100); offset = 0 },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("history-search-field"),
                     label = { Text(stringResource(R.string.history_search_hint)) },
                     singleLine = true
                 )
@@ -155,17 +155,17 @@ fun OperationHistoryScreen(
             item {
                 Text(stringResource(R.string.type), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = selectedType == null, onClick = { selectedType = null; offset = 0 }, label = { Text(stringResource(R.string.all_types)) })
-                    FilterChip(selected = selectedType == OperationType.PURCHASE, onClick = { selectedType = OperationType.PURCHASE; offset = 0 }, label = { Text(stringResource(R.string.purchases)) })
+                    FilterChip(modifier = Modifier.testTag("history-filter-all"), selected = selectedType == null, onClick = { selectedType = null; offset = 0 }, label = { Text(stringResource(R.string.all_types)) })
+                    FilterChip(modifier = Modifier.testTag("history-filter-purchases"), selected = selectedType == OperationType.PURCHASE, onClick = { selectedType = OperationType.PURCHASE; offset = 0 }, label = { Text(stringResource(R.string.purchases)) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = selectedType == OperationType.EXPENSE, onClick = { selectedType = OperationType.EXPENSE; offset = 0 }, label = { Text(stringResource(R.string.expenses)) })
-                    FilterChip(selected = selectedType == OperationType.INCOME, onClick = { selectedType = OperationType.INCOME; offset = 0 }, label = { Text(stringResource(R.string.income)) })
+                    FilterChip(modifier = Modifier.testTag("history-filter-expenses"), selected = selectedType == OperationType.EXPENSE, onClick = { selectedType = OperationType.EXPENSE; offset = 0 }, label = { Text(stringResource(R.string.expenses)) })
+                    FilterChip(modifier = Modifier.testTag("history-filter-income"), selected = selectedType == OperationType.INCOME, onClick = { selectedType = OperationType.INCOME; offset = 0 }, label = { Text(stringResource(R.string.income)) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = selectedType == OperationType.PAYMENT, onClick = { selectedType = OperationType.PAYMENT; offset = 0 }, label = { Text(stringResource(R.string.payments_label)) })
-                    FilterChip(selected = selectedType == OperationType.TRANSFER, onClick = { selectedType = OperationType.TRANSFER; offset = 0 }, label = { Text(stringResource(R.string.transfers)) })
-                    FilterChip(selected = selectedType == OperationType.SALE, onClick = { selectedType = OperationType.SALE; offset = 0 }, label = { Text(stringResource(R.string.sale_title)) })
+                    FilterChip(modifier = Modifier.testTag("history-filter-payments"), selected = selectedType == OperationType.PAYMENT, onClick = { selectedType = OperationType.PAYMENT; offset = 0 }, label = { Text(stringResource(R.string.payments_label)) })
+                    FilterChip(modifier = Modifier.testTag("history-filter-transfers"), selected = selectedType == OperationType.TRANSFER, onClick = { selectedType = OperationType.TRANSFER; offset = 0 }, label = { Text(stringResource(R.string.transfers)) })
+                    FilterChip(modifier = Modifier.testTag("history-filter-sales"), selected = selectedType == OperationType.SALE, onClick = { selectedType = OperationType.SALE; offset = 0 }, label = { Text(stringResource(R.string.sale_title)) })
                 }
             }
             item {
