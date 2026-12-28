@@ -101,6 +101,57 @@ class ProductDetailScreenCodeFeedbackTest {
         assertTrue(repository.observeProductCodes(workspace.id, target.id).first().isEmpty())
     }
 
+
+    @Test
+    fun manualQrIdentifierIsSavedAndShownInProductDetails() = runBlocking {
+        val repository = CatalogueRepository(
+            database = database,
+            productDao = database.productDao(),
+            productCodeDao = database.productCodeDao()
+        ) { FIXED_TIME }
+        val target = repository.createProduct(
+            workspaceId = workspace.id,
+            rawName = "QR target product",
+            rawUnit = "unit"
+        )
+        val viewModel = CatalogueViewModel(repository)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val addLabel = context.getString(R.string.add)
+        val codeLabel = context.getString(R.string.barcode_or_qr)
+        val qrValue = "https://example.invalid/item/qr-001"
+        val formatLabel = context.getString(R.string.format_value, "UNKNOWN")
+
+        composeRule.setContent {
+            ProductDetailScreen(
+                workspace = workspace,
+                product = target,
+                viewModel = viewModel,
+                onBack = {}
+            )
+        }
+
+        composeRule.onNodeWithText(addLabel).performClick()
+        composeRule.onNodeWithText(codeLabel).performTextInput(qrValue)
+        composeRule.onNodeWithText(formatLabel).performClick()
+        composeRule.onNodeWithText("QR_CODE").performClick()
+        composeRule.onAllNodesWithText(addLabel).fetchSemanticsNodes()
+        composeRule.onAllNodesWithText(addLabel).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runBlocking {
+                repository.observeProductCodes(workspace.id, target.id).first()
+                    .any { it.value == qrValue && it.format == "QR_CODE" }
+            }
+        }
+        composeRule.onNodeWithText(qrValue).assertIsDisplayed()
+        assertTrue(
+            repository.observeProductCodes(workspace.id, target.id).first()
+                .any { it.value == qrValue && it.format == "QR_CODE" }
+        )
+    }
+
     private companion object {
         const val FIXED_TIME = 1_800_000_000_000L
     }
