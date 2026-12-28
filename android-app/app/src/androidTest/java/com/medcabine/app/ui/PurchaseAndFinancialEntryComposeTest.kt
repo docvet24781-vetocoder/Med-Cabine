@@ -151,7 +151,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("2")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
-        composeRule.onNodeWithText(context.getString(R.string.purchase_total)).performScrollTo()
+        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsEnabled()
         composeRule.onNodeWithText("10.00 DZD").performScrollTo().assertIsDisplayed()
     }
@@ -167,7 +167,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.quantity)).performTextInput("0")
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
 
-        composeRule.onNodeWithText(context.getString(R.string.purchase_total)).performScrollTo()
+        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsNotEnabled()
     }
 
@@ -183,7 +183,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.unit_price)).performTextInput("5.00")
         composeRule.onNodeWithText(context.getString(R.string.supplier_optional)).performTextInput("UI Supplier")
         composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Invoice UI-01")
-        composeRule.onNodeWithText(context.getString(R.string.purchase_total)).performScrollTo()
+        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).performClick()
 
         composeRule.waitUntil(5_000) {
@@ -222,7 +222,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(context.getString(R.string.no_matching_products)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.purchase_total)).performScrollTo()
+        composeRule.onNodeWithTag("purchase_list").performScrollToNode(hasText(context.getString(R.string.purchase_total)))
         composeRule.onNodeWithText(context.getString(R.string.save_purchase)).assertIsNotEnabled()
     }
 
