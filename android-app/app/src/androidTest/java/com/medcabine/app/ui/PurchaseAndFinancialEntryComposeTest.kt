@@ -131,7 +131,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.line_count, 1)).assertIsDisplayed()
 
         composeRule.onNodeWithTag("purchase_line_delete_${product.id}").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
+        composeRule.onNodeWithTag("purchase_line_delete_confirm").performClick()
         composeRule.onNodeWithText(context.getString(R.string.line_count, 0)).assertIsDisplayed()
     }
 
