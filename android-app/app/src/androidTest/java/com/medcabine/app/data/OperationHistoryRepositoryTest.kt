@@ -182,6 +182,148 @@ class OperationHistoryRepositoryTest {
         assertEquals(listOf(300L), secondPage.map { it.amountMinor })
     }
 
+    @Test
+    fun historyRejectsBlankWorkspaceId() {
+        val error = runCatching {
+            repository.observeHistory("  ", OperationHistoryFilter())
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun historyRejectsZeroPageSize() {
+        val error = runCatching {
+            repository.observeHistory(SOURCE, OperationHistoryFilter(limit = 0))
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun historyRejectsPageSizeAboveOneHundred() {
+        val error = runCatching {
+            repository.observeHistory(SOURCE, OperationHistoryFilter(limit = 101))
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun historyRejectsNegativeOffset() {
+        val error = runCatching {
+            repository.observeHistory(SOURCE, OperationHistoryFilter(offset = -1))
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun historyRejectsSearchLongerThanOneHundredCharacters() {
+        val error = runCatching {
+            repository.observeHistory(SOURCE, OperationHistoryFilter(search = "x".repeat(101)))
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun historyRejectsEndDateEarlierThanStartDate() {
+        val error = runCatching {
+            repository.observeHistory(
+                SOURCE,
+                OperationHistoryFilter(fromInclusive = OCCURRED_AT + 2, toExclusive = OCCURRED_AT + 1)
+            )
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun historySearchTrimsQueryAndMatchesNotesWithoutCaseSensitivity() = runBlocking {
+        seedWorkspace(SOURCE)
+        repository.recordExpense(SOURCE, 500L, OCCURRED_AT, "Veterinary Supplies")
+        repository.recordIncome(SOURCE, 700L, OCCURRED_AT + 1, "Consulting")
+
+        val rows = repository.observeHistory(
+            SOURCE,
+            OperationHistoryFilter(search = "  vEtErInArY  ")
+        ).first()
+
+        assertEquals(1, rows.size)
+        assertEquals("Veterinary Supplies", rows.single().note)
+    }
+
+    @Test
+    fun historySortsByOccurrenceDateAscending() = runBlocking {
+        seedWorkspace(SOURCE)
+        repository.recordExpense(SOURCE, 300L, OCCURRED_AT + 30, "Later")
+        repository.recordExpense(SOURCE, 100L, OCCURRED_AT + 10, "Earlier")
+        repository.recordExpense(SOURCE, 200L, OCCURRED_AT + 20, "Middle")
+
+        val rows = repository.observeHistory(
+            SOURCE,
+            OperationHistoryFilter(sortOrder = OperationHistorySort.DATE_ASC)
+        ).first()
+
+        assertEquals(listOf("Earlier", "Middle", "Later"), rows.map { it.note })
+    }
+
+    @Test
+    fun historySortsByAmountDescending() = runBlocking {
+        seedWorkspace(SOURCE)
+        repository.recordExpense(SOURCE, 100L, OCCURRED_AT, "Small")
+        repository.recordExpense(SOURCE, 900L, OCCURRED_AT + 1, "Large")
+        repository.recordExpense(SOURCE, 500L, OCCURRED_AT + 2, "Medium")
+
+        val rows = repository.observeHistory(
+            SOURCE,
+            OperationHistoryFilter(sortOrder = OperationHistorySort.AMOUNT_DESC)
+        ).first()
+
+        assertEquals(listOf(900L, 500L, 100L), rows.map { it.amountMinor })
+    }
+
+    @Test
+    fun historyUsesStableIdTieBreakForEqualAmountAndOccurrenceTime() = runBlocking {
+        seedWorkspace(SOURCE)
+        val first = repository.recordExpense(SOURCE, 500L, OCCURRED_AT, "Equal A")
+        val second = repository.recordExpense(SOURCE, 500L, OCCURRED_AT, "Equal B")
+        val third = repository.recordExpense(SOURCE, 500L, OCCURRED_AT, "Equal C")
+
+        val rows = repository.observeHistory(
+            SOURCE,
+            OperationHistoryFilter(sortOrder = OperationHistorySort.AMOUNT_ASC)
+        ).first()
+
+        assertEquals(listOf(first.id, second.id, third.id).sorted(), rows.map { it.id })
+    }
+
+    @Test
+    fun transferHistorySearchFindsCounterpartyWorkspaceName() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(DESTINATION)
+        seedWorkspace(OTHER)
+        repository.recordTransfer(SOURCE, DESTINATION, 1_250L, OCCURRED_AT, "Internal transfer")
+        repository.recordExpense(SOURCE, 250L, OCCURRED_AT + 1, "Unrelated expense")
+
+        val rows = repository.observeHistory(
+            SOURCE,
+            OperationHistoryFilter(search = DESTINATION.uppercase())
+        ).first()
+
+        assertEquals(1, rows.size)
+        assertEquals("OUTGOING", rows.single().transferDirection)
+        assertEquals(DESTINATION, rows.single().counterpartyWorkspaceName)
+    }
+
+    @Test
+    fun historyPageBeyondAvailableRowsReturnsEmptyList() = runBlocking {
+        seedWorkspace(SOURCE)
+        repository.recordExpense(SOURCE, 100L, OCCURRED_AT, "Only row")
+
+        val rows = repository.observeHistory(
+            SOURCE,
+            OperationHistoryFilter(limit = 10, offset = 10)
+        ).first()
+
+        assertTrue(rows.isEmpty())
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
