@@ -2,6 +2,7 @@ package com.medcabine.app.ui
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
 import android.widget.FrameLayout
@@ -10,8 +11,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -1566,8 +1565,8 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.history_search_hint)).performTextInput("UI audit expense")
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("operation-history-$originalOperationId").assertIsDisplayed()
-        composeRule.onNode(hasTestTag("operation-history-$originalOperationId") and hasText("UI audit expense"))
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-history-$originalOperationId")
+            .assertTextContains("UI audit expense")
     }
 
     @Test
