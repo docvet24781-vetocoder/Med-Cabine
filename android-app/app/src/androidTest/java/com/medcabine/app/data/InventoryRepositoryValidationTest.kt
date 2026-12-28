@@ -7,7 +7,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -101,8 +105,11 @@ class InventoryRepositoryValidationTest {
         val changed = seedProduct("changed", "Changed", WORKSPACE)
         seedProduct("untouched", "Untouched", WORKSPACE)
 
+        val emissions = async(start = CoroutineStart.UNDISPATCHED) {
+            repository.observeBalances(WORKSPACE).take(2).toList()
+        }
         repository.adjustStock(WORKSPACE, changed.id, 1_250L, "Counted stock", "balance-flow-1")
-        val rows = repository.observeBalances(WORKSPACE).first()
+        val rows = emissions.await().last()
 
         assertEquals(2, rows.size)
         assertEquals(1_250L, rows.single { it.productId == changed.id }.quantityMilli)
@@ -188,9 +195,11 @@ class InventoryRepositoryValidationTest {
     fun movementHistoryFlowPublishesNewAdjustment() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("history-flow", "History flow", WORKSPACE)
+        val emissions = async(start = CoroutineStart.UNDISPATCHED) {
+            repository.observeMovements(WORKSPACE, product.id).take(2).toList()
+        }
         repository.adjustStock(WORKSPACE, product.id, 450L, "New count", "history-flow-1")
-
-        val rows = repository.observeMovements(WORKSPACE, product.id).first()
+        val rows = emissions.await().last()
 
         assertEquals(1, rows.size)
         assertEquals(450L, rows.single().quantityDeltaMilli)
