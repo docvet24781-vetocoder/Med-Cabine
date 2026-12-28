@@ -1558,6 +1558,99 @@ class OperationHistoryScreenComposeTest {
         )
     }
 
+    @Test
+    fun historySearchFindsAnOperationByItsNote() {
+        launchHistoryScreen()
+        composeRule.onNodeWithText(context.getString(R.string.history_search_hint)).performTextInput("UI audit expense")
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("operation-history-$originalOperationId").assertIsDisplayed()
+        composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
+    }
+
+    @Test
+    fun historySearchWithNoMatchShowsAnEmptyStateWithoutMutatingRecords() {
+        launchHistoryScreen()
+        composeRule.onNodeWithText(context.getString(R.string.history_search_hint)).performTextInput("no-such-operation-8472")
+        composeRule.onNodeWithText(context.getString(R.string.no_operations_found)).assertIsDisplayed()
+        assertEquals(1, runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().size })
+    }
+
+    @Test
+    fun clearingHistorySearchRestoresAllMatchingOperations() {
+        runBlocking { operationRepository.recordIncome(workspace.id, 2_500L, FIXED_TIME + 1L, "Second visible record") }
+        launchHistoryScreen()
+        val search = composeRule.onNodeWithText(context.getString(R.string.history_search_hint))
+        search.performTextInput("UI audit expense")
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Second visible record").fetchSemanticsNodes().isEmpty() }
+        search.performTextClearance()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Second visible record").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
+        composeRule.onNodeWithText("Second visible record").assertIsDisplayed()
+        assertEquals(2, runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().size })
+    }
+
+    @Test
+    fun incomeFilterDisplaysIncomeAndHidesExpenseRows() {
+        val incomeId = runBlocking { operationRepository.recordIncome(workspace.id, 3_000L, FIXED_TIME + 1L, "Income only row").id }
+        launchHistoryScreen()
+        composeRule.onNodeWithText(context.getString(R.string.income)).performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("operation-history-$incomeId").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("operation-history-$incomeId").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun transferFilterShowsOnlyTheOutgoingSideInTheSourceWorkspace() {
+        val destination = workspace.copy(id = "history-filter-destination", name = "History filter destination")
+        val transfer = runBlocking {
+            database.workspaceDao().insert(destination)
+            operationRepository.recordTransfer(workspace.id, destination.id, 1_500L, FIXED_TIME + 1L, "Filter transfer")
+        }
+        launchHistoryScreen()
+        composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-${transfer.sourceOperationId}").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("operation-history-${transfer.sourceOperationId}").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun purchaseFilterShowsPurchaseAndHidesExpenseRows() {
+        val purchaseId = runBlocking {
+            val product = ProductEntity("history-filter-purchase-product", workspace.id, "History filter product", null, "unité", null, null, FIXED_TIME, FIXED_TIME)
+            database.productDao().insertProduct(product)
+            operationRepository.recordPurchase(workspace.id, listOf(PurchaseLineDraft(product.id, 1_000L, 750L)), FIXED_TIME + 1L, "Filtered purchase", "Filter supplier").id
+        }
+        launchHistoryScreen()
+        composeRule.onNodeWithText(context.getString(R.string.purchases)).performClick()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$purchaseId").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("operation-history-$purchaseId").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun paymentFilterShowsPaymentInsteadOfItsPurchaseOrExpense() {
+        val paymentId = runBlocking {
+            val product = ProductEntity("history-filter-payment-product", workspace.id, "History filter payment product", null, "unité", null, null, FIXED_TIME, FIXED_TIME)
+            database.productDao().insertProduct(product)
+            val purchase = operationRepository.recordPurchase(workspace.id, listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)), FIXED_TIME + 1L, "Payment filter purchase")
+            operationRepository.recordPayment(workspace.id, purchase.id, 1_000L, FIXED_TIME + 2L, "Payment filter record").id
+        }
+        launchHistoryScreen()
+        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$paymentId").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("operation-history-$paymentId").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun launchHistoryScreen() {
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent { OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {}) }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isNotEmpty() }
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
