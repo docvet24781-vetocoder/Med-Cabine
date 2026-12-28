@@ -7,11 +7,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,16 +106,25 @@ class InventoryRepositoryValidationTest {
         seedWorkspace(WORKSPACE)
         val changed = seedProduct("changed", "Changed", WORKSPACE)
         seedProduct("untouched", "Untouched", WORKSPACE)
-
-        val emissions = async(start = CoroutineStart.UNDISPATCHED) {
-            repository.observeBalances(WORKSPACE).take(2).toList()
+        val emissions = Channel<List<com.medcabine.app.data.local.StockBalanceRow>>(Channel.UNLIMITED)
+        val collector = launch(Dispatchers.IO) {
+            repository.observeBalances(WORKSPACE).collect { emissions.send(it) }
         }
-        repository.adjustStock(WORKSPACE, changed.id, 1_250L, "Counted stock", "balance-flow-1")
-        val rows = emissions.await().last()
+        try {
+            val initial = withTimeout(10_000) { emissions.receive() }
+            assertEquals(2, initial.size)
+            assertEquals(0L, initial.single { it.productId == changed.id }.quantityMilli)
 
-        assertEquals(2, rows.size)
-        assertEquals(1_250L, rows.single { it.productId == changed.id }.quantityMilli)
-        assertEquals(0L, rows.single { it.productId == "untouched" }.quantityMilli)
+            repository.adjustStock(WORKSPACE, changed.id, 1_250L, "Counted stock", "balance-flow-1")
+            val rows = withTimeout(10_000) { emissions.receive() }
+
+            assertEquals(2, rows.size)
+            assertEquals(1_250L, rows.single { it.productId == changed.id }.quantityMilli)
+            assertEquals(0L, rows.single { it.productId == "untouched" }.quantityMilli)
+        } finally {
+            collector.cancelAndJoin()
+            emissions.close()
+        }
     }
 
     @Test
@@ -195,15 +206,24 @@ class InventoryRepositoryValidationTest {
     fun movementHistoryFlowPublishesNewAdjustment() = runBlocking {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("history-flow", "History flow", WORKSPACE)
-        val emissions = async(start = CoroutineStart.UNDISPATCHED) {
-            repository.observeMovements(WORKSPACE, product.id).take(2).toList()
+        val emissions = Channel<List<StockMovementEntity>>(Channel.UNLIMITED)
+        val collector = launch(Dispatchers.IO) {
+            repository.observeMovements(WORKSPACE, product.id).collect { emissions.send(it) }
         }
-        repository.adjustStock(WORKSPACE, product.id, 450L, "New count", "history-flow-1")
-        val rows = emissions.await().last()
+        try {
+            val initial = withTimeout(10_000) { emissions.receive() }
+            assertTrue(initial.isEmpty())
 
-        assertEquals(1, rows.size)
-        assertEquals(450L, rows.single().quantityDeltaMilli)
-        assertEquals(450L, rows.single().quantityAfterMilli)
+            repository.adjustStock(WORKSPACE, product.id, 450L, "New count", "history-flow-1")
+            val rows = withTimeout(10_000) { emissions.receive() }
+
+            assertEquals(1, rows.size)
+            assertEquals(450L, rows.single().quantityDeltaMilli)
+            assertEquals(450L, rows.single().quantityAfterMilli)
+        } finally {
+            collector.cancelAndJoin()
+            emissions.close()
+        }
     }
 
     @Test
