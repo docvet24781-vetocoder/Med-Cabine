@@ -8,6 +8,9 @@ import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -92,6 +95,124 @@ class DashboardRepositoryTest {
         assertEquals(listOf("2026-10", "2026-11", "2026-12"), result.months.map { it.month.toString() })
         assertEquals(listOf(1_000L, 2_000L, 0L), result.months.map { it.incomeAmountMinor })
         assertTrue(result.months.all { it.purchaseAmountMinor == 0L })
+    }
+
+    @Test
+    fun dashboardRejectsBlankWorkspaceId() {
+        assertTrue(runCatching { repository.observeDashboard("   ") }.isFailure)
+    }
+
+    @Test
+    fun dashboardRejectsMonthCountBelowMinimum() {
+        assertTrue(runCatching { repository.observeDashboard(SOURCE, monthCount = 2) }.isFailure)
+    }
+
+    @Test
+    fun dashboardRejectsMonthCountAboveMaximum() {
+        assertTrue(runCatching { repository.observeDashboard(SOURCE, monthCount = 25) }.isFailure)
+    }
+
+    @Test
+    fun dashboardAcceptsMinimumThreeMonthWindow() = runBlocking {
+        seedWorkspace(SOURCE)
+        val result = repository.observeDashboard(
+            SOURCE, monthCount = DashboardRepository.MIN_MONTH_COUNT,
+            now = Instant.parse("2026-12-15T12:00:00Z").toEpochMilli()
+        ).first()
+        assertEquals(3, result.months.size)
+        assertEquals(listOf("2026-10", "2026-11", "2026-12"), result.months.map { it.month.toString() })
+    }
+
+    @Test
+    fun dashboardAcceptsMaximumTwentyFourMonthWindowInChronologicalOrder() = runBlocking {
+        seedWorkspace(SOURCE)
+        val result = repository.observeDashboard(
+            SOURCE, monthCount = DashboardRepository.MAX_MONTH_COUNT,
+            now = Instant.parse("2026-12-15T12:00:00Z").toEpochMilli()
+        ).first()
+        assertEquals(24, result.months.size)
+        assertEquals("2025-01", result.months.first().month.toString())
+        assertEquals("2026-12", result.months.last().month.toString())
+        assertTrue(result.months.zipWithNext().all { (a, b) -> a.month < b.month })
+    }
+
+    @Test
+    fun monthlyTotalsExcludeOperationAtExclusiveNextMonthBoundary() = runBlocking {
+        seedWorkspace(SOURCE)
+        val decemberEnd = Instant.parse("2026-12-31T23:59:59Z").toEpochMilli()
+        val januaryStart = Instant.parse("2027-01-01T00:00:00Z").toEpochMilli()
+        insert(SOURCE, "INCOME", 1_000, decemberEnd)
+        insert(SOURCE, "INCOME", 9_000, januaryStart)
+
+        val result = repository.observeDashboard(
+            SOURCE, monthCount = 3,
+            now = Instant.parse("2026-12-15T12:00:00Z").toEpochMilli()
+        ).first()
+        assertEquals(listOf(0L, 0L, 1_000L), result.months.map { it.incomeAmountMinor })
+    }
+
+    @Test
+    fun monthlyTotalsExcludeOperationsAfterTheDashboardCurrentMonth() = runBlocking {
+        seedWorkspace(SOURCE)
+        val december = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val january = Instant.parse("2027-01-10T12:00:00Z").toEpochMilli()
+        insert(SOURCE, "SALE", 2_000, december)
+        insert(SOURCE, "SALE", 8_000, january)
+
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = december).first()
+        assertEquals(2_000L, result.currentMonth.saleAmountMinor)
+    }
+
+    @Test
+    fun dashboardPublishesNewMonthlyOperationToExistingCollector() = runBlocking {
+        seedWorkspace(SOURCE)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val updated = async(start = CoroutineStart.UNDISPATCHED) {
+            repository.observeDashboard(SOURCE, monthCount = 3, now = date).drop(1).first()
+        }
+        insert(SOURCE, "EXPENSE", 4_500, date)
+        assertEquals(4_500L, updated.await().currentMonth.expenseAmountMinor)
+    }
+
+    @Test
+    fun dashboardPublishesVoidedOperationRemovalToExistingCollector() = runBlocking {
+        seedWorkspace(SOURCE)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val expense = insert(SOURCE, "EXPENSE", 4_500, date)
+        val updated = async(start = CoroutineStart.UNDISPATCHED) {
+            repository.observeDashboard(SOURCE, monthCount = 3, now = date).drop(1).first()
+        }
+        database.operationDao().setVoided(SOURCE, expense.id, true)
+        assertEquals(0L, updated.await().currentMonth.expenseAmountMinor)
+    }
+
+    @Test
+    fun outstandingBalanceSumsRemainingAmountsAcrossMultiplePartiallyPaidPurchases() = runBlocking {
+        seedWorkspace(SOURCE)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val firstPurchase = insert(SOURCE, "PURCHASE", 10_000, date)
+        val secondPurchase = insert(SOURCE, "PURCHASE", 8_000, date + 1)
+        val payment = insert(SOURCE, "PAYMENT", 4_000, date + 2)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, payment.id, firstPurchase.id, 2_500L)
+        )
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, payment.id, secondPurchase.id, 1_500L)
+        )
+
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
+        assertEquals(14_000L, result.outstandingPurchaseBalanceMinor)
+    }
+
+    @Test
+    fun outstandingBalanceIgnoresVoidedPurchases() = runBlocking {
+        seedWorkspace(SOURCE)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        insert(SOURCE, "PURCHASE", 10_000, date, voided = true)
+        insert(SOURCE, "PURCHASE", 3_000, date + 1)
+
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
+        assertEquals(3_000L, result.outstandingPurchaseBalanceMinor)
     }
 
     private suspend fun insert(
