@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -153,7 +154,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                 }
             },
             confirmButton = {
-                Button(enabled = validMulti && !saving, onClick = {
+                Button(modifier = Modifier.testTag("payment-multiple-confirm"), enabled = validMulti && !saving, onClick = {
                     val submitted = parsedMulti ?: return@Button
                     saving = true
                     viewModel.recordMultiplePayment(
@@ -188,13 +189,13 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.balance_value, MoneyAmount.formatMinorUnits(p.outstandingAmountMinor) + " " + workspace.currencyCode))
-                    OutlinedTextField(amount, { amount = it.take(24) }, label = { Text(stringResource(R.string.amount_paid)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(amount, { amount = it.take(24) }, modifier = Modifier.testTag("payment-single-amount"), label = { Text(stringResource(R.string.amount_paid)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(note, { note = it.take(2_000) }, label = { Text(stringResource(R.string.note_optional)) }, minLines = 2)
                     if (parsed != null && parsed > p.outstandingAmountMinor) Text(stringResource(R.string.payment_exceeds_balance), color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
-                Button(enabled = valid && !saving, onClick = {
+                Button(modifier = Modifier.testTag("payment-single-confirm"), enabled = valid && !saving, onClick = {
                     val submitted = parsed ?: return@Button
                     saving = true
                     viewModel.recordPayment(workspace.id, p.purchaseOperationId, submitted, System.currentTimeMillis(), note) { result ->
@@ -206,7 +207,7 @@ fun PaymentScreen(workspace: WorkspaceEntity, viewModel: PaymentViewModel, onBac
                     }
                 }) { Text(if (saving) stringResource(R.string.saving) else stringResource(R.string.confirm)) }
             },
-            dismissButton = { TextButton(enabled = !saving, onClick = { selected = null }) { Text(stringResource(R.string.cancel)) } }
+            dismissButton = { TextButton(modifier = Modifier.testTag("payment-single-cancel"), enabled = !saving, onClick = { selected = null }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }
