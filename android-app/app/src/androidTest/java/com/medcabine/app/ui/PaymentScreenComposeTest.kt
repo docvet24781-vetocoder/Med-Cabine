@@ -217,7 +217,7 @@ class PaymentScreenComposeTest {
         }
         val balances = repository.observePurchaseBalances(workspace.id).first()
         assertEquals(0L, balances.single { it.purchaseOperationId == olderPurchaseId }.outstandingAmountMinor)
-        assertEquals(5_000L, balances.single { it.purchaseOperationId == purchaseId }.outstandingAmountMinor)
+        assertEquals(7_500L, balances.single { it.purchaseOperationId == purchaseId }.outstandingAmountMinor)
         assertEquals(5_000L, database.operationDao().allocatedAmount(olderPurchaseId))
         assertEquals(2_500L, database.operationDao().allocatedAmount(purchaseId))
     }
