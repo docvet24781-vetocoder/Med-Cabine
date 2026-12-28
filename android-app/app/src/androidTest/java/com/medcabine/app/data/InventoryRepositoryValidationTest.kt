@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
