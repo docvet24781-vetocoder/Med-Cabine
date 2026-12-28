@@ -192,7 +192,7 @@ fun OperationHistoryScreen(
                 item { Text(stringResource(R.string.correct_period_to_view), color = MaterialTheme.colorScheme.error) }
             } else if (rows.isEmpty()) {
                 item {
-                    Card(shape = RoundedCornerShape(18.dp)) {
+                    Card(modifier = Modifier.testTag("history-empty-state"), shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(18.dp)) {
                             Text(stringResource(R.string.no_operations_found), fontWeight = FontWeight.SemiBold)
                             Text(stringResource(R.string.change_search_or_filters), color = MaterialTheme.colorScheme.onSurfaceVariant)
