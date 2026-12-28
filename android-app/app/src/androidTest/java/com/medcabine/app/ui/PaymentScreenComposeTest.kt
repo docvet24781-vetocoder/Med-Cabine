@@ -141,7 +141,7 @@ class PaymentScreenComposeTest {
             .performScrollTo().performClick()
         composeRule.onNodeWithTag("payment-single-amount")
             .performTextClearance()
-            .performTextInput("25.00")
+        composeRule.onNodeWithTag("payment-single-amount").performTextInput("25.00")
         composeRule.onNodeWithTag("payment-single-confirm").performClick()
 
         composeRule.waitUntil(5_000) {
@@ -162,7 +162,7 @@ class PaymentScreenComposeTest {
             .performScrollTo().performClick()
         composeRule.onNodeWithTag("payment-single-amount")
             .performTextClearance()
-            .performTextInput("100.01")
+        composeRule.onNodeWithTag("payment-single-amount").performTextInput("100.01")
 
         composeRule.onNodeWithText(context.getString(R.string.payment_exceeds_balance)).assertIsDisplayed()
         composeRule.onNodeWithTag("payment-single-confirm").assertIsNotEnabled()
@@ -205,7 +205,7 @@ class PaymentScreenComposeTest {
         composeRule.onNodeWithTag("payment-multiple-open").performClick()
         composeRule.onNodeWithTag("payment-multiple-amount")
             .performTextClearance()
-            .performTextInput("75.00")
+        composeRule.onNodeWithTag("payment-multiple-amount").performTextInput("75.00")
         composeRule.onNodeWithTag("payment-multiple-confirm").performClick()
 
         composeRule.waitUntil(5_000) {
