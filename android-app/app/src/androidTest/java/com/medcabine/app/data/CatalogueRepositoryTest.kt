@@ -419,6 +419,157 @@ class CatalogueRepositoryTest {
         assertEquals("ARCHIVE-PROTECTED-CODE", codes.single().value)
     }
 
+
+    @Test
+    fun createProductNormalizesWhitespaceAndDefaultsBlankUnit() = runBlocking {
+        seedWorkspace()
+
+        val product = repository.createProduct(
+            WORKSPACE_ID,
+            "  Produit   avec    espaces  ",
+            "   "
+        )
+
+        assertEquals("Produit avec espaces", product.name)
+        assertEquals("unité", product.unit)
+        assertEquals(1, repository.observeProducts(WORKSPACE_ID).first().size)
+    }
+
+    @Test
+    fun createProductRejectsNameBeyondPolicyLimitWithoutPartialWrite() = runBlocking {
+        seedWorkspace()
+        val error = runCatching {
+            repository.createProduct(
+                WORKSPACE_ID,
+                "N".repeat(ProductNamePolicy.MAX_LENGTH + 1),
+                "unité"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(repository.observeProducts(WORKSPACE_ID).first().isEmpty())
+    }
+
+    @Test
+    fun createProductRejectsUnitBeyondLimitWithoutPartialWrite() = runBlocking {
+        seedWorkspace()
+        val error = runCatching {
+            repository.createProduct(
+                WORKSPACE_ID,
+                "Produit unité trop longue",
+                "u".repeat(31)
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(repository.observeProducts(WORKSPACE_ID).first().isEmpty())
+    }
+
+    @Test
+    fun createProductRejectsUnknownWorkspaceWithoutWriting() = runBlocking {
+        val error = runCatching {
+            repository.createProduct("missing-workspace", "Produit orphelin", "unité")
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(repository.observeProducts("missing-workspace").first().isEmpty())
+    }
+
+    @Test
+    fun createProductRejectsArchivedWorkspaceWithoutWriting() = runBlocking {
+        seedWorkspace()
+        database.workspaceDao().archive(WORKSPACE_ID, FIXED_TIME)
+
+        val error = runCatching {
+            repository.createProduct(WORKSPACE_ID, "Produit interdit", "unité")
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(repository.observeProducts(WORKSPACE_ID).first().isEmpty())
+    }
+
+    @Test
+    fun updateProductRejectsUnknownProductWithoutWriting() = runBlocking {
+        seedWorkspace()
+
+        val error = runCatching {
+            repository.updateProduct(WORKSPACE_ID, "missing-product", "Nom modifié", "unité")
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(repository.observeProducts(WORKSPACE_ID).first().isEmpty())
+    }
+
+    @Test
+    fun updateProductRejectsProductFromAnotherWorkspaceWithoutMutation() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other-workspace")
+        val foreign = repository.createProduct("other-workspace", "Produit étranger", "boîte")
+
+        val error = runCatching {
+            repository.updateProduct(WORKSPACE_ID, foreign.id, "Nom détourné", "unité")
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(
+            "Produit étranger",
+            repository.getProduct("other-workspace", foreign.id)?.name
+        )
+        assertTrue(repository.observeProducts(WORKSPACE_ID).first().isEmpty())
+    }
+
+    @Test
+    fun updateProductRejectsArchivedProductWithoutChangingItsDetails() = runBlocking {
+        seedWorkspace()
+        val product = repository.createProduct(WORKSPACE_ID, "Produit archivé", "boîte")
+        repository.setProductArchived(WORKSPACE_ID, product.id, true)
+
+        val error = runCatching {
+            repository.updateProduct(WORKSPACE_ID, product.id, "Nom interdit", "unité")
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        val archived = repository.observeCatalogue(WORKSPACE_ID, includeArchived = true).first()
+        assertEquals(1, archived.size)
+        assertEquals("Produit archivé", archived.single().name)
+        assertEquals("boîte", archived.single().unit)
+        assertTrue(archived.single().isArchived)
+    }
+
+    @Test
+    fun archiveProductRejectsProductFromAnotherWorkspaceWithoutMutation() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other-workspace")
+        val foreign = repository.createProduct("other-workspace", "Produit étranger", "boîte")
+
+        val error = runCatching {
+            repository.setProductArchived(WORKSPACE_ID, foreign.id, true)
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(
+            false,
+            repository.getProduct("other-workspace", foreign.id)?.isArchived
+        )
+    }
+
+    @Test
+    fun removeProductCodeRejectsCodeOwnedByAnotherProductWithoutDeletingIt() = runBlocking {
+        seedWorkspace()
+        val owner = repository.createProduct(WORKSPACE_ID, "Produit propriétaire", "boîte")
+        val other = repository.createProduct(WORKSPACE_ID, "Autre produit", "boîte")
+        val code = repository.addProductCode(WORKSPACE_ID, owner.id, "OWNED-CODE-001", "CODE_128")
+
+        val error = runCatching {
+            repository.removeProductCode(WORKSPACE_ID, other.id, code.id)
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(code.id, repository.observeProductCodes(WORKSPACE_ID, owner.id).first().single().id)
+        assertTrue(repository.observeProductCodes(WORKSPACE_ID, other.id).first().isEmpty())
+        assertEquals(owner.id, repository.findByCode(WORKSPACE_ID, "OWNED-CODE-001")?.product?.id)
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE_ID) {
         database.workspaceDao().insert(
             WorkspaceEntity(
