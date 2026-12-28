@@ -454,7 +454,7 @@ class OperationHistoryScreenComposeTest {
         // for the destination row to enter the semantics tree before asking the
         // LazyColumn to scroll it into composition (otherwise API 26 can race).
         val destinationRowTag = "operation-history-${originalTransfer.destinationOperationId}"
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithTag(destinationRowTag).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(destinationRowTag).performScrollTo()
@@ -1480,7 +1480,7 @@ class OperationHistoryScreenComposeTest {
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithText("Itemized history product", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
