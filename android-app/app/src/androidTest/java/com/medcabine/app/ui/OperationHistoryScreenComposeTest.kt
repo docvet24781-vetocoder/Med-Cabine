@@ -1571,7 +1571,7 @@ class OperationHistoryScreenComposeTest {
         }
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
-        composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
     }
 
     @Test
@@ -1600,7 +1600,7 @@ class OperationHistoryScreenComposeTest {
         }
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
-        composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag("operation-history-" + runBlocking {
                 operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().single { it.note == "Second visible record" }.id
