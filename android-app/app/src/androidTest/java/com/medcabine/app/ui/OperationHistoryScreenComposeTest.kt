@@ -1512,6 +1512,49 @@ class OperationHistoryScreenComposeTest {
             .performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun selectingExpenseFilterHidesIncomeWithoutChangingStoredHistory() {
+        runBlocking {
+            operationRepository.recordIncome(
+                workspace.id,
+                2_500L,
+                FIXED_TIME + 1L,
+                "UI audit income"
+            )
+        }
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.expense)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isEmpty()
+        )
+
+        val allOperations = runBlocking {
+            operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first()
+        }
+        assertEquals(2, allOperations.size)
+        assertEquals(
+            1,
+            allOperations.count { it.operationType == com.medcabine.app.data.OperationType.EXPENSE.name }
+        )
+        assertEquals(
+            1,
+            allOperations.count { it.operationType == com.medcabine.app.data.OperationType.INCOME.name }
+        )
+    }
+
     private companion object {
         const val FIXED_TIME = 1_799_000_000_000L
     }
