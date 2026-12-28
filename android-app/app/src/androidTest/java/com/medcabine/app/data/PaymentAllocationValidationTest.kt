@@ -85,7 +85,7 @@ class PaymentAllocationValidationTest {
             OTHER, listOf(PurchaseLineDraft("other-product", 1_000L, 2_000L)), OCCURRED_AT
         )
         assertRejected { repository.recordPayment(SOURCE, foreignPurchase.id, 500L, OCCURRED_AT) }
-        assertEquals(1, operationCount(SOURCE))
+        assertEquals(0, operationCount(SOURCE))
         assertEquals(1, operationCount(OTHER))
     }
 
@@ -118,7 +118,10 @@ class PaymentAllocationValidationTest {
         val payment = repository.recordPayment(SOURCE, purchase.id, 2_000L, OCCURRED_AT + 1)
         assertEquals(2_000L, payment.amountMinor)
         assertEquals(2_000L, database.operationDao().allocatedAmount(purchase.id))
-        assertTrue(repository.observePurchaseBalances(SOURCE).first().isEmpty())
+        assertTrue(repository.observeOpenPurchaseBalances(SOURCE).first().isEmpty())
+        val settledBalance = repository.observePurchaseBalances(SOURCE).first().single()
+        assertEquals(2_000L, settledBalance.paidAmountMinor)
+        assertEquals(0L, settledBalance.outstandingAmountMinor)
     }
 
     @Test
