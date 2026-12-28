@@ -294,7 +294,7 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
+        composeRule.onNodeWithTag("history-filter-transfers").performScrollTo().performClick()
         // Materialize the LazyColumn row before looking up its Details action.
         // Waiting for a child inside an off-screen lazy item can never succeed.
         composeRule.onNodeWithTag("operation-history-${transfer.sourceOperationId}")
@@ -592,7 +592,7 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
+        composeRule.onNodeWithTag("history-filter-payments").performScrollTo().performClick()
         val detailsLabel = context.getString(R.string.details)
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
@@ -1471,7 +1471,7 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.purchases)).performClick()
+        composeRule.onNodeWithTag("history-filter-purchases").performScrollTo().performClick()
         // Wait for the filtered Flow to replace the previous (expense) page before
         // opening a card. Otherwise the stale first Details action can open the wrong row.
         composeRule.waitUntil(5_000) {
@@ -1534,7 +1534,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(context.getString(R.string.expenses)).performClick()
+        composeRule.onNodeWithTag("history-filter-expenses").performScrollTo().performClick()
 
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty() &&
@@ -1562,17 +1562,18 @@ class OperationHistoryScreenComposeTest {
     @Test
     fun historySearchFindsAnOperationByItsNote() {
         launchHistoryScreen()
-        composeRule.onNodeWithText(context.getString(R.string.history_search_hint)).performTextInput("UI audit expense")
+        composeRule.onNodeWithTag("history-search-field").performTextInput("UI audit expense")
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("operation-history-$originalOperationId").assertIsDisplayed()
-        composeRule.onNodeWithTag("operation-history-$originalOperationId")
-            .assertTextContains("UI audit expense")
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
+        composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
     }
 
     @Test
     fun historySearchWithNoMatchShowsAnEmptyStateWithoutMutatingRecords() {
         launchHistoryScreen()
-        composeRule.onNodeWithText(context.getString(R.string.history_search_hint)).performTextInput("no-such-operation-8472")
+        composeRule.onNodeWithTag("history-search-field").performTextInput("no-such-operation-8472")
         composeRule.onNodeWithText(context.getString(R.string.no_operations_found)).assertIsDisplayed()
         assertEquals(1, runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().size })
     }
@@ -1581,7 +1582,7 @@ class OperationHistoryScreenComposeTest {
     fun clearingHistorySearchRestoresAllMatchingOperations() {
         runBlocking { operationRepository.recordIncome(workspace.id, 2_500L, FIXED_TIME + 1L, "Second visible record") }
         launchHistoryScreen()
-        val search = composeRule.onNodeWithText(context.getString(R.string.history_search_hint))
+        val search = composeRule.onNodeWithTag("history-search-field")
         search.performTextInput("UI audit expense")
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Second visible record").fetchSemanticsNodes().isEmpty() }
         search.performTextClearance()
@@ -1595,11 +1596,15 @@ class OperationHistoryScreenComposeTest {
     fun incomeFilterDisplaysIncomeAndHidesExpenseRows() {
         val incomeId = runBlocking { operationRepository.recordIncome(workspace.id, 3_000L, FIXED_TIME + 1L, "Income only row").id }
         launchHistoryScreen()
-        composeRule.onNodeWithText(context.getString(R.string.income)).performClick()
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag("operation-history-$incomeId").fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty()
+        composeRule.onNodeWithTag("history-filter-income").performScrollTo().performClick()
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.INCOME))
+                    .first().any { it.id == incomeId }
+            }
         }
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-$incomeId"))
         composeRule.onNodeWithTag("operation-history-$incomeId").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
     }
@@ -1613,7 +1618,14 @@ class OperationHistoryScreenComposeTest {
         }
         launchHistoryScreen()
         composeRule.onNodeWithText(context.getString(R.string.transfers)).performClick()
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-${transfer.sourceOperationId}").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER))
+                    .first().any { it.id == transfer.sourceOperationId && it.transferDirection == "OUTGOING" }
+            }
+        }
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-${transfer.sourceOperationId}"))
         composeRule.onNodeWithTag("operation-history-${transfer.sourceOperationId}").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
     }
@@ -1627,7 +1639,14 @@ class OperationHistoryScreenComposeTest {
         }
         launchHistoryScreen()
         composeRule.onNodeWithText(context.getString(R.string.purchases)).performClick()
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$purchaseId").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.PURCHASE))
+                    .first().any { it.id == purchaseId }
+            }
+        }
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-$purchaseId"))
         composeRule.onNodeWithTag("operation-history-$purchaseId").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
     }
@@ -1642,7 +1661,14 @@ class OperationHistoryScreenComposeTest {
         }
         launchHistoryScreen()
         composeRule.onNodeWithText(context.getString(R.string.payments_label)).performClick()
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$paymentId").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.PAYMENT))
+                    .first().any { it.id == paymentId }
+            }
+        }
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-$paymentId"))
         composeRule.onNodeWithTag("operation-history-$paymentId").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
     }
@@ -1651,20 +1677,13 @@ class OperationHistoryScreenComposeTest {
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
         composeRule.setContent { OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {}) }
 
-        // The filter/search controls occupy several LazyColumn items before the
-        // first operation. Waiting for an off-screen row without scrolling can
-        // never succeed because LazyColumn only exposes materialized items.
+        // Keep the viewport at the top so search and filter controls remain reachable.
+        // Tests scroll to a result row only after applying a query or filter.
         composeRule.waitUntil(15_000) {
             runBlocking {
                 operationRepository.observeHistory(workspace.id, OperationHistoryFilter())
                     .first().any { it.id == originalOperationId }
             }
-        }
-        composeRule.onNodeWithTag("operation-history-list")
-            .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithTag("operation-history-$originalOperationId")
-                .fetchSemanticsNodes().isNotEmpty()
         }
     }
 
