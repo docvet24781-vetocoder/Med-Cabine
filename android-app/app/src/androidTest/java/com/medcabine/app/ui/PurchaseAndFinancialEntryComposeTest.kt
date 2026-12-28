@@ -438,21 +438,21 @@ class PurchaseAndFinancialEntryComposeTest {
     fun incomeSaveIsDisabledWhenAmountIsEmpty() {
         launchOperationEntry(kind = context.getString(R.string.income_singular))
         composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
-        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().size == 1 })
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
     }
 
     @Test
     fun incomeSaveIsDisabledForZeroAmount() {
         launchOperationEntry(kind = context.getString(R.string.income_singular), amount = "0")
         composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
-        assertEquals(1, runBlocking { operationRepository.observeOperations(workspace.id).first().size })
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
     }
 
     @Test
     fun incomeSaveIsDisabledForMalformedAmount() {
         launchOperationEntry(kind = context.getString(R.string.income_singular), amount = "abc")
         composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
-        assertEquals(1, runBlocking { operationRepository.observeOperations(workspace.id).first().size })
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
     }
 
     @Test
@@ -488,7 +488,7 @@ class PurchaseAndFinancialEntryComposeTest {
         launchOperationEntry(amount = "4.25")
         composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
         composeRule.waitUntil(5_000) {
-            runBlocking { operationRepository.observeOperations(workspace.id).first().size == 2 }
+            runBlocking { operationRepository.observeOperations(workspace.id).first().size == 1 }
         }
         val expenses = runBlocking {
             operationRepository.observeOperations(workspace.id).first()
