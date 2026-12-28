@@ -405,6 +405,117 @@ class PurchaseAndFinancialEntryComposeTest {
         assertEquals(workspace.name, destinationHistory.single().counterpartyWorkspaceName)
     }
 
+
+    @Test
+    fun expenseSaveIsDisabledWhenAmountIsEmpty() {
+        launchOperationEntry()
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().size == 0 })
+    }
+
+    @Test
+    fun expenseSaveIsDisabledForZeroAmount() {
+        launchOperationEntry(amount = "0")
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun expenseSaveIsDisabledForNegativeAmount() {
+        launchOperationEntry(amount = "-1.00")
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun expenseSaveIsDisabledForMalformedAmount() {
+        launchOperationEntry(amount = "not-a-number")
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun incomeSaveIsDisabledWhenAmountIsEmpty() {
+        launchOperationEntry(kind = context.getString(R.string.income_singular))
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().size == 1 })
+    }
+
+    @Test
+    fun incomeSaveIsDisabledForZeroAmount() {
+        launchOperationEntry(kind = context.getString(R.string.income_singular), amount = "0")
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertEquals(1, runBlocking { operationRepository.observeOperations(workspace.id).first().size })
+    }
+
+    @Test
+    fun incomeSaveIsDisabledForMalformedAmount() {
+        launchOperationEntry(kind = context.getString(R.string.income_singular), amount = "abc")
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertEquals(1, runBlocking { operationRepository.observeOperations(workspace.id).first().size })
+    }
+
+    @Test
+    fun transferSaveIsDisabledUntilAnEligibleDestinationIsSelected() {
+        val destination = workspace("entry-destination", "Entry destination", "DZD")
+        runBlocking { database.workspaceDao().insert(destination) }
+        launchOperationEntry(
+            kind = context.getString(R.string.transfer),
+            amount = "5.00",
+            workspaces = listOf(workspace, destination)
+        )
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun transferSaveIsDisabledForZeroAmountEvenWithDestinationSelected() {
+        val destination = workspace("entry-zero-destination", "Entry zero destination", "DZD")
+        runBlocking { database.workspaceDao().insert(destination) }
+        launchOperationEntry(
+            kind = context.getString(R.string.transfer),
+            amount = "0",
+            workspaces = listOf(workspace, destination)
+        )
+        composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
+        composeRule.onNodeWithText(destination.name).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun validExpenseWithoutOptionalNotePersistsExactlyOnce() {
+        launchOperationEntry(amount = "4.25")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        composeRule.waitUntil(5_000) {
+            runBlocking { operationRepository.observeOperations(workspace.id).first().size == 2 }
+        }
+        val expenses = runBlocking {
+            operationRepository.observeOperations(workspace.id).first()
+                .filter { it.operationType == OperationType.EXPENSE.name }
+        }
+        assertEquals(1, expenses.size)
+        assertEquals(425L, expenses.single().amountMinor)
+        assertTrue(expenses.single().note.isNullOrBlank())
+    }
+
+    private fun launchOperationEntry(
+        kind: String = context.getString(R.string.expense),
+        amount: String? = null,
+        workspaces: List<WorkspaceEntity> = listOf(workspace)
+    ) {
+        composeRule.setContent {
+            OperationEntryScreen(workspace, workspaces, OperationEntryViewModel(operationRepository)) {}
+        }
+        if (kind != context.getString(R.string.expense)) {
+            composeRule.onNodeWithText(kind).performClick()
+        }
+        if (amount != null) {
+            composeRule.onNodeWithText(amountLabel()).performTextInput(amount)
+        }
+        composeRule.onNodeWithText(context.getString(R.string.save)).performScrollTo()
+    }
+
     private fun addProductToPurchase() {
         composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.search_product_or_code))
