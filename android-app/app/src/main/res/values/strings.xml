@@ -84,6 +84,8 @@
     <string name="purchased_products">Purchased products</string>
     <string name="line_count">%1$d line(s)</string>
     <string name="delete">Delete</string>
+    <string name="purchase_line_delete_title">Remove this purchase line?</string>
+    <string name="purchase_line_delete_message">Remove %1$s from this purchase? Nothing will be recorded until you save the purchase.</string>
     <string name="quantity">Quantity</string>
     <string name="unit_price">Unit price</string>
     <string name="note_optional">Note (optional)</string>
