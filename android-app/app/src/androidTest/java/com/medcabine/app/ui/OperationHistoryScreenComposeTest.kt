@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -1564,7 +1566,8 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.history_search_hint)).performTextInput("UI audit expense")
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("operation-history-$originalOperationId").assertIsDisplayed()
-        composeRule.onNodeWithText("UI audit expense").assertIsDisplayed()
+        composeRule.onNode(hasTestTag("operation-history-$originalOperationId") and hasText("UI audit expense"))
+            .assertIsDisplayed()
     }
 
     @Test
@@ -1648,7 +1651,22 @@ class OperationHistoryScreenComposeTest {
     private fun launchHistoryScreen() {
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
         composeRule.setContent { OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {}) }
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isNotEmpty() }
+
+        // The filter/search controls occupy several LazyColumn items before the
+        // first operation. Waiting for an off-screen row without scrolling can
+        // never succeed because LazyColumn only exposes materialized items.
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter())
+                    .first().any { it.id == originalOperationId }
+            }
+        }
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithTag("operation-history-$originalOperationId")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private companion object {
