@@ -35,14 +35,14 @@ class InventoryRepositoryValidationTest {
     }
 
     @Test
-    fun balanceObservationRejectsBlankWorkspaceId() {
+    fun balanceObservationRejectsBlankWorkspaceId() = runBlocking {
         val error = runCatching { repository.observeBalances("  ") }.exceptionOrNull()
         assertNotNull(error)
         assertEquals(0, movementCount())
     }
 
     @Test
-    fun balanceObservationRejectsSearchLongerThanOneHundredCharacters() {
+    fun balanceObservationRejectsSearchLongerThanOneHundredCharacters() = runBlocking {
         val error = runCatching { repository.observeBalances(WORKSPACE, "x".repeat(101)) }.exceptionOrNull()
         assertNotNull(error)
         assertEquals(0, movementCount())
