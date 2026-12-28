@@ -131,7 +131,7 @@ class PurchaseAndFinancialEntryComposeTest {
 
         composeRule.onNodeWithText(context.getString(R.string.add_purchase_line)).performClick()
         composeRule.onNodeWithTag("purchase_create_product").assertIsNotEnabled()
-        assertTrue(runBlocking { catalogueRepository.observeCatalogue(workspace.id).first().isEmpty() })
+        assertTrue(runBlocking { catalogueRepository.observeCatalogue(workspace.id, "Should not exist").first().isEmpty() })
     }
 
     @Test
