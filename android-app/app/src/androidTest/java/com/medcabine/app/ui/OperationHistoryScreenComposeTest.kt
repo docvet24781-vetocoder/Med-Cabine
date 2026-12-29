@@ -156,10 +156,13 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        // Drive the LazyColumn's own scroll semantics so an off-screen keyed row
-        // is materialized before the details action is queried.
-        composeRule.onNodeWithTag("operation-history-list")
-            .performScrollToNode(hasTestTag(historyRowTag))
+        // Wait for the repository-backed row to reach Compose semantics before
+        // asking LazyColumn to scroll to it; querying an unmaterialized lazy item
+        // directly can race the first Flow emission on slower emulators.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
