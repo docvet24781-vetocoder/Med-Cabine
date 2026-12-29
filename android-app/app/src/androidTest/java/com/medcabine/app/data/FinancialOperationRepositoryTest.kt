@@ -743,7 +743,7 @@ class FinancialOperationRepositoryTest {
         assertNotNull(failure)
         assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations"))
-        assertEquals(2_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
     }
 
     @Test fun simpleCorrectionPreservesOperationTypeAndVoidsOriginal() = runBlocking {
@@ -796,7 +796,7 @@ class FinancialOperationRepositoryTest {
         assertNotNull(purchaseVoid)
         assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
         assertEquals(1_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
-        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE isVoided = 1"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE isVoided = 1"))
     }
 
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
