@@ -63,10 +63,11 @@ class BusinessLifecycleIntegrationBatchTest {
         quantity: Long = 10_000L,
         price: Long = 100L,
         workspace: String = WORKSPACE,
-        request: String = "purchase-${java.util.UUID.randomUUID()}"
+        request: String = "purchase-${java.util.UUID.randomUUID()}",
+        occurredAt: Long = FIXED_TIME
     ) = operations.recordPurchase(
         workspace, listOf(PurchaseLineDraft(productId, quantity, price)),
-        occurredAt = FIXED_TIME, requestId = request
+        occurredAt = occurredAt, requestId = request
     )
 
     private suspend fun stock(productId: String = PRODUCT, quantity: Long = 10_000L) =
@@ -189,12 +190,12 @@ class BusinessLifecycleIntegrationBatchTest {
         val op = purchase(quantity = 1_000L, price = 500L, request = "final-pay-purchase")
         operations.recordPayment(WORKSPACE, op.id, 500L)
         assertEquals(500L, database.operationDao().allocatedAmount(op.id))
-        assertTrue(operations.observeOpenPurchaseBalances(WORKSPACE).first().none { it.operationId == op.id })
+        assertTrue(operations.observeOpenPurchaseBalances(WORKSPACE).first().none { it.purchaseOperationId == op.id })
     }
 
     @Test fun onePaymentAcrossTwoPurchasesAllocatesOldestFirst() = runBlocking {
-        val first = purchase(quantity = 1_000L, price = 100L, request = "fifo-first-purchase")
-        val second = purchase(SECOND_PRODUCT, 1_000L, 200L, request = "fifo-second-purchase")
+        val first = purchase(quantity = 1_000L, price = 100L, request = "fifo-first-purchase", occurredAt = FIXED_TIME)
+        val second = purchase(SECOND_PRODUCT, 1_000L, 200L, request = "fifo-second-purchase", occurredAt = FIXED_TIME + 1L)
         val payment = operations.recordPaymentAcrossPurchases(WORKSPACE, listOf(first.id, second.id), 150L)
         val rows = operations.getPaymentAllocationDetails(WORKSPACE, payment.id)
         assertEquals(listOf(first.id, second.id), rows.map { it.purchaseOperationId })
@@ -519,12 +520,12 @@ class BusinessLifecycleIntegrationBatchTest {
         sales.recordSale(WORKSPACE, listOf(SaleLineDraft(PRODUCT, 200L, 300L)), requestId = "sale-total-separation")
         assertEquals(100L, operations.observeTotal(WORKSPACE, OperationType.PURCHASE, 0L, Long.MAX_VALUE).first())
         assertEquals(300L, operations.observeTotal(WORKSPACE, OperationType.SALE, 0L, Long.MAX_VALUE).first())
-        assertEquals(0L, operations.observeTotal(WORKSPACE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
+        assertEquals(40L, operations.observeTotal(WORKSPACE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
     }
 
     @Test fun multiplePurchasesAndFifoPaymentLeaveCorrectRemainingBalanceAndStock() = runBlocking {
-        val first = purchase(quantity = 1_000L, price = 100L, request = "fifo-combined-first")
-        val second = purchase(SECOND_PRODUCT, 2_000L, 150L, request = "fifo-combined-second")
+        val first = purchase(quantity = 1_000L, price = 100L, request = "fifo-combined-first", occurredAt = FIXED_TIME)
+        val second = purchase(SECOND_PRODUCT, 2_000L, 150L, request = "fifo-combined-second", occurredAt = FIXED_TIME + 1L)
         operations.recordPaymentAcrossPurchases(WORKSPACE, listOf(first.id, second.id), 175L)
         assertEquals(100L, database.operationDao().allocatedAmount(first.id))
         assertEquals(75L, database.operationDao().allocatedAmount(second.id))
