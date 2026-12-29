@@ -9,6 +9,9 @@ import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.PriceHistoryEntity
 import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.SaleLineEntity
+import com.medcabine.app.data.local.SaleRequestEntity
+import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.PurchaseLineEntity
 import com.medcabine.app.data.local.TransferEntity
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -154,6 +157,203 @@ class WorkspaceRelationalIntegrityTest {
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id = 'valid-transfer'"))
         assertEquals(0, database.readInt("SELECT COUNT(*) FROM workspace_transfers WHERE id LIKE 'invalid-%'"))
     }
+
+
+    @Test
+    fun saleLineCannotReferenceOperationFromAnotherWorkspace() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedWorkspace(WORKSPACE_B)
+        seedProduct("line-product-a", WORKSPACE_A)
+        database.operationDao().insert(operation("sale-operation-b", WORKSPACE_B, "SALE"))
+
+        val error = runCatching {
+            database.operationDao().insertSaleLines(
+                listOf(SaleLineEntity("line-cross-operation", WORKSPACE_A, "sale-operation-b", "line-product-a", 1_000L, 100L, 100L))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_lines WHERE id = 'line-cross-operation'"))
+    }
+
+    @Test
+    fun saleLineCannotReferenceProductFromAnotherWorkspace() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedWorkspace(WORKSPACE_B)
+        seedProduct("line-product-b", WORKSPACE_B)
+        database.operationDao().insert(operation("sale-operation-a", WORKSPACE_A, "SALE"))
+
+        val error = runCatching {
+            database.operationDao().insertSaleLines(
+                listOf(SaleLineEntity("line-cross-product", WORKSPACE_A, "sale-operation-a", "line-product-b", 1_000L, 100L, 100L))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_lines WHERE id = 'line-cross-product'"))
+    }
+
+    @Test
+    fun saleRequestCannotReferenceOperationFromAnotherWorkspace() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedWorkspace(WORKSPACE_B)
+        database.operationDao().insert(operation("request-operation-b", WORKSPACE_B, "SALE"))
+
+        val error = runCatching {
+            database.operationDao().insertSaleRequest(
+                SaleRequestEntity(WORKSPACE_A, "cross-workspace-request", "request-operation-b", "fingerprint", null)
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_requests WHERE requestId = 'cross-workspace-request'"))
+    }
+
+    @Test
+    fun oneSaleOperationCannotHaveTwoRequestAuditRecords() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        database.operationDao().insert(operation("single-request-operation", WORKSPACE_A, "SALE"))
+        database.operationDao().insertSaleRequest(
+            SaleRequestEntity(WORKSPACE_A, "first-request", "single-request-operation", "fingerprint-1", null)
+        )
+
+        val duplicate = runCatching {
+            database.operationDao().insertSaleRequest(
+                SaleRequestEntity(WORKSPACE_A, "second-request", "single-request-operation", "fingerprint-2", null)
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(duplicate)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM sale_requests WHERE workspaceId = '$WORKSPACE_A'"))
+    }
+
+    @Test
+    fun stockMovementCannotReferenceProductFromAnotherWorkspace() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedWorkspace(WORKSPACE_B)
+        seedProduct("movement-product-b", WORKSPACE_B)
+
+        val error = runCatching {
+            database.stockMovementDao().insertAll(
+                listOf(stockMovement("cross-product-movement", WORKSPACE_A, "movement-product-b"))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE id = 'cross-product-movement'"))
+    }
+
+    @Test
+    fun stockMovementCannotReferenceSourceOperationFromAnotherWorkspace() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedWorkspace(WORKSPACE_B)
+        seedProduct("movement-product-a", WORKSPACE_A)
+        database.operationDao().insert(operation("movement-source-b", WORKSPACE_B, "SALE"))
+
+        val error = runCatching {
+            database.stockMovementDao().insertAll(
+                listOf(stockMovement("cross-operation-movement", WORKSPACE_A, "movement-product-a", "movement-source-b"))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE id = 'cross-operation-movement'"))
+    }
+
+    @Test
+    fun stockMovementCannotReverseMovementFromAnotherWorkspace() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedWorkspace(WORKSPACE_B)
+        seedProduct("reversal-product-a", WORKSPACE_A)
+        seedProduct("reversal-product-b", WORKSPACE_B)
+        database.stockMovementDao().insertAll(
+            listOf(stockMovement("original-movement-b", WORKSPACE_B, "reversal-product-b"))
+        )
+
+        val error = runCatching {
+            database.stockMovementDao().insertAll(
+                listOf(stockMovement("cross-workspace-reversal", WORKSPACE_A, "reversal-product-a", reversalOfMovementId = "original-movement-b"))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE id = 'cross-workspace-reversal'"))
+    }
+
+    @Test
+    fun stockMovementRejectsUnknownProductWithoutWritingLedgerRow() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+
+        val error = runCatching {
+            database.stockMovementDao().insertAll(
+                listOf(stockMovement("unknown-product-movement", WORKSPACE_A, "missing-product"))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE id = 'unknown-product-movement'"))
+    }
+
+    @Test
+    fun stockMovementIdempotencyKeyIsUniqueWithinWorkspace() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedProduct("idempotency-product-a", WORKSPACE_A)
+        database.stockMovementDao().insertAll(
+            listOf(stockMovement("idempotency-first", WORKSPACE_A, "idempotency-product-a", idempotencyKey = "same-key"))
+        )
+
+        val duplicate = runCatching {
+            database.stockMovementDao().insertAll(
+                listOf(stockMovement("idempotency-second", WORKSPACE_A, "idempotency-product-a", idempotencyKey = "same-key"))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(duplicate)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE workspaceId = '$WORKSPACE_A' AND idempotencyKey = 'same-key'"))
+    }
+
+    @Test
+    fun stockMovementIdempotencyKeyCanBeReusedInAnotherWorkspace() = runBlocking {
+        seedWorkspace(WORKSPACE_A)
+        seedWorkspace(WORKSPACE_B)
+        seedProduct("idempotency-product-a2", WORKSPACE_A)
+        seedProduct("idempotency-product-b2", WORKSPACE_B)
+
+        database.stockMovementDao().insertAll(
+            listOf(
+                stockMovement("idempotency-workspace-a", WORKSPACE_A, "idempotency-product-a2", idempotencyKey = "shared-key"),
+                stockMovement("idempotency-workspace-b", WORKSPACE_B, "idempotency-product-b2", idempotencyKey = "shared-key")
+            )
+        )
+
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE idempotencyKey = 'shared-key'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE workspaceId = '$WORKSPACE_A' AND idempotencyKey = 'shared-key'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE workspaceId = '$WORKSPACE_B' AND idempotencyKey = 'shared-key'"))
+    }
+
+    private fun stockMovement(
+        id: String,
+        workspaceId: String,
+        productId: String,
+        sourceOperationId: String? = null,
+        reversalOfMovementId: String? = null,
+        idempotencyKey: String = id
+    ) = StockMovementEntity(
+        id = id,
+        workspaceId = workspaceId,
+        productId = productId,
+        quantityDeltaMilli = 1_000L,
+        quantityBeforeMilli = 0L,
+        quantityAfterMilli = 1_000L,
+        movementType = "ADJUSTMENT",
+        sourceOperationId = sourceOperationId,
+        sourceLineId = null,
+        reversalOfMovementId = reversalOfMovementId,
+        idempotencyKey = idempotencyKey,
+        occurredAt = NOW,
+        createdAt = NOW,
+        note = null
+    )
 
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
