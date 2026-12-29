@@ -110,11 +110,16 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        // Wait for the Room-backed history Flow before asking LazyColumn to materialize the row.
+        // Confirm the record exists in Room first. LazyColumn exposes only composed
+        // items, so scroll the list to materialize an off-screen row before querying it.
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter())
+                    .first().any { it.id == originalOperationId }
+            }
         }
-        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
@@ -156,13 +161,16 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        // Wait for the repository-backed row to reach Compose semantics before
-        // asking LazyColumn to scroll to it; querying an unmaterialized lazy item
-        // directly can race the first Flow emission on slower emulators.
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
+        // Confirm the record exists in Room, then let LazyColumn compose the
+        // off-screen item through its supported scroll-to-node operation.
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter())
+                    .first().any { it.id == originalOperationId }
+            }
         }
-        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
