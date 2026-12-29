@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
+import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -271,6 +272,243 @@ class InventoryRepositoryTest {
             database.readInt(
                 "SELECT COUNT(*) FROM stock_movements WHERE workspaceId = ? AND movementType = 'ADJUSTMENT_OUT'",
                 bind = { it.bindText(1, WORKSPACE) }
+            )
+        )
+    }
+
+
+    @Test
+    fun balanceObservationRejectsBlankWorkspace() {
+        assertTrue(runCatching { repository.observeBalances(" ") }.isFailure)
+    }
+
+    @Test
+    fun balanceObservationRejectsQueryLongerThanPolicyLimit() {
+        assertTrue(runCatching { repository.observeBalances(WORKSPACE, "x".repeat(101)) }.isFailure)
+    }
+
+    @Test
+    fun movementHistoryRejectsBlankWorkspace() {
+        assertTrue(runCatching { repository.observeMovements(" ", "product") }.isFailure)
+    }
+
+    @Test
+    fun movementHistoryRejectsBlankProduct() {
+        assertTrue(runCatching { repository.observeMovements(WORKSPACE, " ") }.isFailure)
+    }
+
+    @Test
+    fun movementHistoryRejectsZeroLimit() {
+        assertTrue(runCatching { repository.observeMovements(WORKSPACE, "product", 0) }.isFailure)
+    }
+
+    @Test
+    fun movementHistoryRejectsLimitAboveOneHundred() {
+        assertTrue(runCatching { repository.observeMovements(WORKSPACE, "product", 101) }.isFailure)
+    }
+
+    @Test
+    fun archivedProductsAreExcludedFromStockBalances() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val active = seedProduct("active-balance", "Active balance", WORKSPACE)
+        val archived = seedProduct("archived-balance", "Archived balance", WORKSPACE)
+        database.productDao().setArchived(WORKSPACE, archived.id, true, FIXED_TIME)
+        repository.adjustStock(WORKSPACE, active.id, 500L, "Initial count", "active-count")
+        repository.adjustStock(WORKSPACE, archived.id, 700L, "Initial count", "archived-count")
+
+        val rows = repository.observeBalances(WORKSPACE).first()
+
+        assertEquals(listOf(active.id), rows.map { it.productId })
+        assertEquals(500L, rows.single().quantityMilli)
+    }
+
+    @Test
+    fun balanceSearchMatchesProductNameWithoutCaseSensitivity() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("name-search", "Vaccin Respiratoire", WORKSPACE)
+
+        val rows = repository.observeBalances(WORKSPACE, "RESPIRATOIRE").first()
+
+        assertEquals(listOf(product.id), rows.map { it.productId })
+    }
+
+    @Test
+    fun balanceSearchTrimsWhitespaceAroundQuery() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("trim-search", "Antibiotique", WORKSPACE)
+
+        val rows = repository.observeBalances(WORKSPACE, "  bioti  ").first()
+
+        assertEquals(listOf(product.id), rows.map { it.productId })
+    }
+
+    @Test
+    fun movementHistoryHonorsRequestedLimit() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("history-limit", "History limit", WORKSPACE)
+        insertMovement(product.id, "move-1", 100L, 0L, 100L, FIXED_TIME + 1)
+        insertMovement(product.id, "move-2", 200L, 100L, 300L, FIXED_TIME + 2)
+        insertMovement(product.id, "move-3", 300L, 300L, 600L, FIXED_TIME + 3)
+
+        val rows = repository.observeMovements(WORKSPACE, product.id, limit = 2).first()
+
+        assertEquals(2, rows.size)
+        assertEquals(listOf("move-3", "move-2"), rows.map { it.id })
+    }
+
+    @Test
+    fun movementHistoryOrdersNewestOccurrenceFirst() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("history-order", "History order", WORKSPACE)
+        insertMovement(product.id, "older", 100L, 0L, 100L, FIXED_TIME + 1)
+        insertMovement(product.id, "newer", 200L, 100L, 300L, FIXED_TIME + 2)
+
+        val rows = repository.observeMovements(WORKSPACE, product.id).first()
+
+        assertEquals(listOf("newer", "older"), rows.map { it.id })
+    }
+
+    @Test
+    fun adjustmentRejectsBlankWorkspaceWithoutLedgerWrites() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("blank-workspace", "Blank workspace", WORKSPACE)
+
+        val result = runCatching {
+            repository.adjustStock(" ", product.id, 100L, "Correction", "blank-workspace-request")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun adjustmentRejectsBlankProductWithoutLedgerWrites() = runBlocking {
+        seedWorkspace(WORKSPACE)
+
+        val result = runCatching {
+            repository.adjustStock(WORKSPACE, " ", 100L, "Correction", "blank-product-request")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun adjustmentRejectsZeroQuantityWithoutLedgerWrites() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("zero-adjustment", "Zero adjustment", WORKSPACE)
+
+        val result = runCatching {
+            repository.adjustStock(WORKSPACE, product.id, 0L, "Correction", "zero-adjustment-request")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun adjustmentRejectsBlankReasonWithoutLedgerWrites() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("blank-reason", "Blank reason", WORKSPACE)
+
+        val result = runCatching {
+            repository.adjustStock(WORKSPACE, product.id, 100L, "   ", "blank-reason-request")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun adjustmentRejectsReasonBeyondTwoThousandCharacters() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("long-reason", "Long reason", WORKSPACE)
+
+        val result = runCatching {
+            repository.adjustStock(WORKSPACE, product.id, 100L, "r".repeat(2_001), "long-reason-request")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun adjustmentRejectsBlankRequestIdWithoutLedgerWrites() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("blank-request", "Blank request", WORKSPACE)
+
+        val result = runCatching {
+            repository.adjustStock(WORKSPACE, product.id, 100L, "Correction", " ")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun adjustmentRejectsRequestIdBeyondOneHundredTwentyCharacters() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("long-request", "Long request", WORKSPACE)
+
+        val result = runCatching {
+            repository.adjustStock(WORKSPACE, product.id, 100L, "Correction", "r".repeat(121))
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun adjustmentRejectsUnknownWorkspaceWithoutLedgerWrites() = runBlocking {
+        val result = runCatching {
+            repository.adjustStock("missing-workspace", "missing-product", 100L, "Correction", "missing-workspace-request")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun adjustmentRejectsArchivedProductWithoutLedgerWrites() = runBlocking {
+        seedWorkspace(WORKSPACE)
+        val product = seedProduct("archived-product-adjust", "Archived product", WORKSPACE)
+        database.productDao().setArchived(WORKSPACE, product.id, true, FIXED_TIME)
+
+        val result = runCatching {
+            repository.adjustStock(WORKSPACE, product.id, 100L, "Correction", "archived-product-request")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(0L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+    }
+
+    private suspend fun insertMovement(
+        productId: String,
+        id: String,
+        delta: Long,
+        before: Long,
+        after: Long,
+        occurredAt: Long
+    ) {
+        database.stockMovementDao().insertAll(
+            listOf(
+                StockMovementEntity(
+                    id = id,
+                    workspaceId = WORKSPACE,
+                    productId = productId,
+                    quantityDeltaMilli = delta,
+                    quantityBeforeMilli = before,
+                    quantityAfterMilli = after,
+                    movementType = if (delta > 0L) "ADJUSTMENT_IN" else "ADJUSTMENT_OUT",
+                    sourceOperationId = null,
+                    sourceLineId = null,
+                    reversalOfMovementId = null,
+                    idempotencyKey = "test:$id",
+                    occurredAt = occurredAt,
+                    createdAt = occurredAt,
+                    note = "Test movement"
+                )
             )
         )
     }
