@@ -1,6 +1,8 @@
 package com.medcabine.app.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -8,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextClearance
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -125,6 +128,7 @@ class AppWorkspaceNavigationComposeTest {
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(name))
     }
 
     private fun openAndReturn(label: Int) {
@@ -183,6 +187,7 @@ class AppWorkspaceNavigationComposeTest {
         createWorkspace("First ${UUID.randomUUID()}")
         val second = "Second ${UUID.randomUUID()}"
         createWorkspace(second)
+        composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(second))
         composeRule.onNodeWithText(second).assertIsDisplayed()
         composeRule.onNodeWithText(text(R.string.active_workspace)).assertIsDisplayed()
     }
@@ -192,7 +197,8 @@ class AppWorkspaceNavigationComposeTest {
         val first = "Select A ${UUID.randomUUID()}"
         createWorkspace(first)
         createWorkspace("Select B ${UUID.randomUUID()}")
-        composeRule.onNodeWithText(first).performScrollTo().performClick()
+        composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(first))
+        composeRule.onNodeWithText(first).performClick()
         composeRule.onNodeWithText(first).assertIsDisplayed()
         composeRule.onNodeWithText(text(R.string.workspace_selected)).assertIsDisplayed()
     }
@@ -203,7 +209,8 @@ class AppWorkspaceNavigationComposeTest {
         createWorkspace(name)
         composeRule.waitForIdle()
         composeRule.onNodeWithText(name).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.your_workspaces)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(text(R.string.your_workspaces)))
+        composeRule.onNodeWithText(text(R.string.your_workspaces)).assertIsDisplayed()
     }
 
     @Test
