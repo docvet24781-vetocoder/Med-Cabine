@@ -312,9 +312,9 @@ class InventoryRepositoryTest {
         seedWorkspace(WORKSPACE)
         val active = seedProduct("active-balance", "Active balance", WORKSPACE)
         val archived = seedProduct("archived-balance", "Archived balance", WORKSPACE)
-        database.productDao().setArchived(WORKSPACE, archived.id, true, FIXED_TIME)
         repository.adjustStock(WORKSPACE, active.id, 500L, "Initial count", "active-count")
         repository.adjustStock(WORKSPACE, archived.id, 700L, "Initial count", "archived-count")
+        database.productDao().setArchived(WORKSPACE, archived.id, true, FIXED_TIME)
 
         val rows = repository.observeBalances(WORKSPACE).first()
 
