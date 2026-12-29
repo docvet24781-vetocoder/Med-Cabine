@@ -92,4 +92,121 @@ class BackupRestoreValidatorTest {
             stagingDirectory.deleteRecursively()
         }
     }
+    @Test
+    fun rejectsMissingExtractedDatabaseWithoutCreatingStagingCopy() = runBlocking {
+        val missing = File(context.cacheDir, "missing-restore-${UUID.randomUUID()}.sqlite")
+        val before = stagedDatabaseNames()
+        val error = runCatching { BackupRestoreValidator(context).validate(validatedBackup(missing)) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(before, stagedDatabaseNames())
+    }
+
+    @Test
+    fun rejectsEmptyExtractedDatabaseWithoutCreatingStagingCopy() = runBlocking {
+        val empty = File(context.cacheDir, "empty-restore-${UUID.randomUUID()}.sqlite").also { it.writeBytes(byteArrayOf()) }
+        val before = stagedDatabaseNames()
+        try {
+            val error = runCatching { BackupRestoreValidator(context).validate(validatedBackup(empty)) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertEquals(before, stagedDatabaseNames())
+        } finally { empty.delete() }
+    }
+
+    @Test
+    fun rejectsZeroBackupSchemaVersionBeforeCopyingDatabase() = runBlocking {
+        val source = invalidDatabaseFile(byteArrayOf(1, 2, 3))
+        val before = stagedDatabaseNames()
+        try {
+            val error = runCatching {
+                BackupRestoreValidator(context).validate(validatedBackup(source, schemaVersion = 0))
+            }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertTrue(error?.message.orEmpty().contains("schema version"))
+            assertEquals(before, stagedDatabaseNames())
+        } finally { source.delete() }
+    }
+
+    @Test
+    fun rejectsBackupSchemaNewerThanCurrentBeforeCopyingDatabase() = runBlocking {
+        val source = invalidDatabaseFile(byteArrayOf(1, 2, 3))
+        val before = stagedDatabaseNames()
+        try {
+            val error = runCatching {
+                BackupRestoreValidator(context).validate(
+                    validatedBackup(source, schemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION + 1)
+                )
+            }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertEquals(before, stagedDatabaseNames())
+        } finally { source.delete() }
+    }
+
+    @Test
+    fun rejectsNonSqliteExtractedFileAndRemovesPartialStagingCopy() = runBlocking {
+        val source = invalidDatabaseFile("not a sqlite database".toByteArray())
+        val before = stagedDatabaseNames()
+        try {
+            val error = runCatching { BackupRestoreValidator(context).validate(validatedBackup(source)) }.exceptionOrNull()
+            assertTrue("Expected Room to reject a non-SQLite restore source.", error != null)
+            assertEquals("Failed preflight must remove its temporary database and sidecars.", before, stagedDatabaseNames())
+            assertTrue("The extracted archive source must be preserved.", source.isFile)
+        } finally { source.delete() }
+    }
+
+    @Test
+    fun rejectsTruncatedSqliteHeaderAndCleansStagingCopy() = runBlocking {
+        val source = invalidDatabaseFile(byteArrayOf(0x53, 0x51, 0x4c, 0x69, 0x74, 0x65))
+        val before = stagedDatabaseNames()
+        try {
+            val error = runCatching { BackupRestoreValidator(context).validate(validatedBackup(source)) }.exceptionOrNull()
+            assertTrue(error != null)
+            assertEquals(before, stagedDatabaseNames())
+        } finally { source.delete() }
+    }
+
+    @Test
+    fun failedPreflightDoesNotDeleteOrModifyExtractedBackup() = runBlocking {
+        val bytes = "preserve-original-backup-bytes".toByteArray()
+        val source = invalidDatabaseFile(bytes)
+        try {
+            runCatching { BackupRestoreValidator(context).validate(validatedBackup(source)) }
+            assertTrue(source.isFile)
+            assertEquals(bytes.toList(), source.readBytes().toList())
+        } finally { source.delete() }
+    }
+
+    @Test
+    fun validatorRejectsDirectoryAsDatabaseSource() = runBlocking {
+        val directory = File(context.cacheDir, "restore-source-directory-${UUID.randomUUID()}").also { it.mkdirs() }
+        try {
+            val error = runCatching { BackupRestoreValidator(context).validate(validatedBackup(directory)) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+        } finally { directory.deleteRecursively() }
+    }
+
+    private fun validatedBackup(
+        file: File,
+        schemaVersion: Int = BackupRestoreValidator.CURRENT_SCHEMA_VERSION
+    ) = ValidatedBackup(
+        metadata = BackupMetadata(
+            formatVersion = BackupArchiveCodec.CURRENT_FORMAT_VERSION,
+            schemaVersion = schemaVersion,
+            appVersion = "1.0.0",
+            createdAtEpochMillis = 1_800_000_000_000L,
+            databaseSha256 = "0".repeat(64)
+        ),
+        databaseFile = file
+    )
+
+    private fun invalidDatabaseFile(bytes: ByteArray): File =
+        File(context.cacheDir, "invalid-restore-${UUID.randomUUID()}.sqlite").also { it.writeBytes(bytes) }
+
+    private fun stagedDatabaseNames(): Set<String> =
+        context.getDatabasePath("placeholder.db").parentFile
+            ?.listFiles()
+            ?.map { it.name }
+            ?.filter { it.startsWith("med-cabine-restore-preflight-") }
+            ?.toSet()
+            .orEmpty()
+
 }
