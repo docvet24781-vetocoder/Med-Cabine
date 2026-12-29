@@ -183,7 +183,7 @@ class BusinessLifecycleIntegrationBatchTest {
         val op = purchase(quantity = 1_000L, price = 500L, request = "partial-pay-purchase")
         val payment = operations.recordPayment(WORKSPACE, op.id, 125L)
         assertEquals(125L, payment.amountMinor)
-        assertEquals(375L, database.operationDao().allocatedAmount(op.id))
+        assertEquals(125L, database.operationDao().allocatedAmount(op.id))
     }
 
     @Test fun finalPaymentClosesPurchaseBalanceExactly() = runBlocking {
@@ -230,7 +230,7 @@ class BusinessLifecycleIntegrationBatchTest {
     }
 
     @Test fun fullyPaidPurchaseRejectsAnotherPayment() = runBlocking {
-        val op = purchase(quantity = 100L, price = 20L, request = "already-paid-purchase")
+        val op = purchase(quantity = 1_000L, price = 20L, request = "already-paid-purchase")
         operations.recordPayment(WORKSPACE, op.id, 20L)
         val error = runCatching { operations.recordPayment(WORKSPACE, op.id, 1L) }.exceptionOrNull()
         assertNotNull(error)
@@ -238,7 +238,7 @@ class BusinessLifecycleIntegrationBatchTest {
     }
 
     @Test fun voidingPaymentRestoresPurchaseOutstandingBalanceAndKeepsAuditRows() = runBlocking {
-        val op = purchase(quantity = 100L, price = 30L, request = "void-payment-purchase")
+        val op = purchase(quantity = 1_000L, price = 30L, request = "void-payment-purchase")
         val payment = operations.recordPayment(WORKSPACE, op.id, 10L)
         operations.voidLinkedOperation(WORKSPACE, payment.id)
         assertEquals(0L, database.operationDao().allocatedAmount(op.id))
@@ -246,7 +246,7 @@ class BusinessLifecycleIntegrationBatchTest {
     }
 
     @Test fun correctingPaymentReplacesAmountWithoutChangingPurchaseOrStock() = runBlocking {
-        val op = purchase(quantity = 100L, price = 100L, request = "correct-payment-purchase")
+        val op = purchase(quantity = 1_000L, price = 100L, request = "correct-payment-purchase")
         val payment = operations.recordPayment(WORKSPACE, op.id, 20L)
         val replacement = operations.updatePayment(WORKSPACE, payment.id, 35L, FIXED_TIME + 5L, "Corrected amount")
         assertEquals(35L, replacement.amountMinor)
@@ -450,7 +450,7 @@ class BusinessLifecycleIntegrationBatchTest {
     }
 
     @Test fun fullyPaidPurchaseCannotBeCancelledUntilPaymentIsVoided() = runBlocking {
-        val op = purchase(quantity = 500L, price = 200L, request = "paid-cancel-block")
+        val op = purchase(quantity = 1_000L, price = 200L, request = "paid-cancel-block")
         val payment = operations.recordPayment(WORKSPACE, op.id, 200L)
         val error = runCatching { operations.voidPurchase(WORKSPACE, op.id) }.exceptionOrNull()
         assertNotNull(error)
@@ -519,7 +519,7 @@ class BusinessLifecycleIntegrationBatchTest {
         operations.recordPayment(WORKSPACE, op.id, 40L)
         sales.recordSale(WORKSPACE, listOf(SaleLineDraft(PRODUCT, 200L, 300L)), requestId = "sale-total-separation")
         assertEquals(100L, operations.observeTotal(WORKSPACE, OperationType.PURCHASE, 0L, Long.MAX_VALUE).first())
-        assertEquals(300L, operations.observeTotal(WORKSPACE, OperationType.SALE, 0L, Long.MAX_VALUE).first())
+        assertEquals(60L, operations.observeTotal(WORKSPACE, OperationType.SALE, 0L, Long.MAX_VALUE).first())
         assertEquals(40L, operations.observeTotal(WORKSPACE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
     }
 
