@@ -3,7 +3,6 @@ package com.medcabine.app.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -12,8 +11,23 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextClearance
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.medcabine.app.MainActivity
 import com.medcabine.app.R
+import android.content.Context
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import com.medcabine.app.data.CatalogueRepository
+import com.medcabine.app.data.DashboardRepository
+import com.medcabine.app.data.InventoryRepository
+import com.medcabine.app.data.OperationRepository
+import com.medcabine.app.data.SaleRepository
+import com.medcabine.app.data.WorkspaceRepository
+import com.medcabine.app.data.local.DatabaseOperationGate
+import com.medcabine.app.data.local.MedCabineDatabase
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,9 +36,74 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class AppWorkspaceNavigationComposeTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val context get() = composeRule.activity
+    private lateinit var context: Context
+    private lateinit var database: MedCabineDatabase
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            MedCabineDatabase::class.java
+        ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
+
+        val gate = DatabaseOperationGate(1L)
+        val workspaceRepository = WorkspaceRepository(database.workspaceDao(), gate)
+        val catalogueRepository = CatalogueRepository(
+            database = database,
+            productDao = database.productDao(),
+            productCodeDao = database.productCodeDao(),
+            operationGate = gate
+        )
+        val operationRepository = OperationRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            operationGate = gate
+        )
+        val saleRepository = SaleRepository(
+            database = database,
+            operationDao = database.operationDao(),
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao(),
+            operationGate = gate
+        )
+        val dashboardRepository = DashboardRepository(
+            operationDao = database.operationDao(),
+            operationGate = gate
+        )
+        val inventoryRepository = InventoryRepository(
+            database = database,
+            productDao = database.productDao(),
+            stockMovementDao = database.stockMovementDao(),
+            operationGate = gate
+        )
+
+        composeRule.setContent {
+            MedCabineApp(
+                viewModel = WorkspaceViewModel(workspaceRepository),
+                catalogueViewModel = CatalogueViewModel(catalogueRepository),
+                purchaseViewModel = PurchaseViewModel(catalogueRepository, operationRepository),
+                paymentViewModel = PaymentViewModel(operationRepository),
+                operationEntryViewModel = OperationEntryViewModel(operationRepository),
+                operationHistoryViewModel = OperationHistoryViewModel(operationRepository, saleRepository),
+                dashboardViewModel = DashboardViewModel(dashboardRepository),
+                inventoryViewModel = InventoryViewModel(inventoryRepository),
+                saleViewModel = SaleViewModel(catalogueRepository, saleRepository)
+            )
+        }
+    }
+
+    @After
+    fun tearDown() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContentView(FrameLayout(composeRule.activity))
+        }
+        composeRule.waitForIdle()
+        if (::database.isInitialized) database.close()
+    }
 
     private fun text(id: Int) = context.getString(id)
 
