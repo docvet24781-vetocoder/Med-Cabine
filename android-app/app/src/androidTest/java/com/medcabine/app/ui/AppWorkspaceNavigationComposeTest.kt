@@ -30,7 +30,7 @@ class AppWorkspaceNavigationComposeTest {
 
     private fun waitForHome() {
         composeRule.waitUntil(20_000) {
-            composeRule.onAllNodes(hasText(text(R.string.greeting))).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Med-Cabine").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
