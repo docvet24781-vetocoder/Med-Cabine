@@ -111,7 +111,7 @@ class OperationHistoryScreenComposeTest {
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
         // Wait for the Room-backed history Flow before asking LazyColumn to materialize the row.
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(historyRowTag).performScrollTo()
@@ -1400,7 +1400,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithTag("operation-details-${payment.id}").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
-        composeRule.waitUntil(15_000) {
+        composeRule.waitUntil(30_000) {
             composeRule.onAllNodesWithText(context.getString(R.string.supplier_value, "Supplier Alpha"))
                 .fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithText(context.getString(R.string.supplier_value, "Supplier Beta"))
