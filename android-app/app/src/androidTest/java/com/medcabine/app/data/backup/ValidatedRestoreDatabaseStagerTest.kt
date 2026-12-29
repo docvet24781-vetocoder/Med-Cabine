@@ -187,6 +187,115 @@ class ValidatedRestoreDatabaseStagerTest {
         assertTrue(source.file.isFile)
     }
 
+    @Test
+    fun rejectsSourceWithShmSidecarWithoutCreatingCandidate() = runBlocking {
+        assertSourceSidecarRejected("-shm")
+    }
+
+    @Test
+    fun rejectsSourceWithJournalSidecarWithoutCreatingCandidate() = runBlocking {
+        assertSourceSidecarRejected("-journal")
+    }
+
+    @Test
+    fun rejectsSourceWithLockSidecarWithoutCreatingCandidate() = runBlocking {
+        assertSourceSidecarRejected(".lck")
+    }
+
+    @Test
+    fun refusesTemporaryFileCollisionWithoutReplacingExistingBytes() = runBlocking {
+        val source = createValidatedSource()
+        val operationId = UUID.randomUUID().toString()
+        val stagedName = ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId)
+        val temporary = File(context.getDatabasePath(stagedName).parentFile, "$stagedName.tmp")
+        val original = byteArrayOf(31, 32, 33)
+        temporary.writeBytes(original)
+        ownedDatabaseNames += stagedName
+
+        assertThrows(IOException::class.java) {
+            runBlocking { ValidatedRestoreDatabaseStager(context).stage(source, operationId) }
+        }
+
+        assertArrayEquals(original, temporary.readBytes())
+        assertFalse(context.getDatabasePath(stagedName).exists())
+        assertTrue(source.file.isFile)
+    }
+
+    @Test
+    fun failureBeforeCopyLeavesNoTemporaryOrCandidate() = runBlocking {
+        assertFailureAtCheckpoint(RestoreDatabaseStagingCheckpoint.BEFORE_COPY, published = false)
+    }
+
+    @Test
+    fun failureAfterAtomicPublicationPreservesCandidateForReconciliation() = runBlocking {
+        assertFailureAtCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_ATOMIC_PUBLICATION, published = true)
+    }
+
+    @Test
+    fun failureAfterTemporaryRemovalPreservesPublishedCandidate() = runBlocking {
+        assertFailureAtCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_TEMPORARY_REMOVAL, published = true)
+    }
+
+    @Test
+    fun failureAfterDirectoryFsyncPreservesPublishedCandidate() = runBlocking {
+        assertFailureAtCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_DIRECTORY_FSYNC, published = true)
+    }
+
+    @Test
+    fun failureBeforeReopenPreservesPublishedCandidate() = runBlocking {
+        assertFailureAtCheckpoint(RestoreDatabaseStagingCheckpoint.BEFORE_REOPEN, published = true)
+    }
+
+    @Test
+    fun failureAfterValidationPreservesPublishedCandidate() = runBlocking {
+        assertFailureAtCheckpoint(RestoreDatabaseStagingCheckpoint.AFTER_VALIDATION, published = true)
+    }
+
+    private suspend fun assertSourceSidecarRejected(suffix: String) {
+        val source = createValidatedSource()
+        val sidecar = File(source.file.absolutePath + suffix)
+        sidecar.writeBytes(byteArrayOf(7, 8, 9))
+        val operationId = UUID.randomUUID().toString()
+        val stagedName = ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId)
+        ownedDatabaseNames += stagedName
+
+        assertThrows(IOException::class.java) {
+            runBlocking { ValidatedRestoreDatabaseStager(context).stage(source, operationId) }
+        }
+
+        assertTrue(source.file.isFile)
+        assertTrue(sidecar.isFile)
+        assertFalse(context.getDatabasePath(stagedName).exists())
+    }
+
+    private suspend fun assertFailureAtCheckpoint(
+        checkpoint: RestoreDatabaseStagingCheckpoint,
+        published: Boolean
+    ) {
+        val source = createValidatedSource()
+        val sourceBytes = source.file.readBytes()
+        val operationId = UUID.randomUUID().toString()
+        val stagedName = ValidatedRestoreDatabaseStager.stagedDatabaseName(operationId)
+        ownedDatabaseNames += stagedName
+        val stagedFile = context.getDatabasePath(stagedName)
+        val temporary = File(stagedFile.parentFile, "$stagedName.tmp")
+        val stager = ValidatedRestoreDatabaseStager(
+            context,
+            RestoreDatabaseStagingFaultInjector { current ->
+                if (current == checkpoint) throw IOException("injected $checkpoint failure")
+            }
+        )
+
+        assertThrows(IOException::class.java) {
+            runBlocking { stager.stage(source, operationId) }
+        }
+
+        assertFalse("Temporary file must not remain after $checkpoint", temporary.exists())
+        assertEquals("Published-candidate ownership must be preserved after $checkpoint", published, stagedFile.isFile)
+        assertTrue(source.file.isFile)
+        assertArrayEquals(sourceBytes, source.file.readBytes())
+    }
+
     private suspend fun createValidatedSource(): ValidatedRestoreDatabase {
         val sourceName = "restore-stager-source-${UUID.randomUUID()}.db"
         ownedDatabaseNames += sourceName
