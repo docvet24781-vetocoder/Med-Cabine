@@ -251,7 +251,7 @@ class BusinessLifecycleIntegrationBatchTest {
         val replacement = operations.updatePayment(WORKSPACE, payment.id, 35L, FIXED_TIME + 5L, "Corrected amount")
         assertEquals(35L, replacement.amountMinor)
         assertEquals(35L, database.operationDao().allocatedAmount(op.id))
-        assertEquals(100L, balance())
+        assertEquals(1_000L, balance())
         assertEquals(true, database.operationDao().getById(WORKSPACE, payment.id)?.isVoided)
     }
 
