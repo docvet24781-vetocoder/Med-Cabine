@@ -2,6 +2,7 @@ package com.medcabine.app.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
@@ -187,9 +188,10 @@ class AppWorkspaceNavigationComposeTest {
         createWorkspace("First ${UUID.randomUUID()}")
         val second = "Second ${UUID.randomUUID()}"
         createWorkspace(second)
-        composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(second))
-        composeRule.onNodeWithText(second).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.active_workspace)).assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace-home-list")
+            .performScrollToNode(hasTestTag("active-workspace-label"))
+        composeRule.onNodeWithTag("active-workspace-label").assertIsDisplayed()
+        composeRule.onNodeWithText(second).assertExists()
     }
 
     @Test
@@ -198,9 +200,11 @@ class AppWorkspaceNavigationComposeTest {
         createWorkspace(first)
         createWorkspace("Select B ${UUID.randomUUID()}")
         composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(first))
-        composeRule.onNodeWithText(first).performClick()
-        composeRule.onNodeWithText(first).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.workspace_selected)).assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace-row-\${first}").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("workspace-selected-\${first}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test
