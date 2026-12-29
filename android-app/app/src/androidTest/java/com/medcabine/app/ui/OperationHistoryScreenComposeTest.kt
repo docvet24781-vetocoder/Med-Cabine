@@ -118,6 +118,9 @@ class OperationHistoryScreenComposeTest {
                     .first().any { it.id == originalOperationId }
             }
         }
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
