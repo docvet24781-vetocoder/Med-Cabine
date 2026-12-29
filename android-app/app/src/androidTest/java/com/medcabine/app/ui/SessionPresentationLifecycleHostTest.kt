@@ -180,6 +180,7 @@ class SessionPresentationLifecycleHostTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val activity = TestOwner()
             val host = SessionPresentationLifecycleHost()
+            activity.moveTo(Lifecycle.State.CREATED)
             activity.moveTo(Lifecycle.State.DESTROYED)
 
             host.attach(activity)
