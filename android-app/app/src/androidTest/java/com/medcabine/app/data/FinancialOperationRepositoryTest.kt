@@ -631,6 +631,174 @@ class FinancialOperationRepositoryTest {
         assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
     }
 
+
+    @Test fun expenseRejectsBlankWorkspaceWithoutWrites() = runBlocking {
+        val failure = runCatching { repository.recordExpense("   ", 500L, OCCURRED_AT) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+    }
+
+    @Test fun incomeRejectsUnknownWorkspaceWithoutWrites() = runBlocking {
+        val failure = runCatching { repository.recordIncome("missing-workspace", 500L, OCCURRED_AT) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+    }
+
+    @Test fun expenseRejectsNegativeAmountWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val failure = runCatching { repository.recordExpense(SOURCE, -1L, OCCURRED_AT) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+    }
+
+    @Test fun incomeRejectsZeroAmountWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val failure = runCatching { repository.recordIncome(SOURCE, 0L, OCCURRED_AT) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+    }
+
+    @Test fun expenseRejectsOversizedNoteWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val failure = runCatching {
+            repository.recordExpense(SOURCE, 500L, OCCURRED_AT, "x".repeat(2_001))
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+    }
+
+    @Test fun incomeTrimsNoteBeforePersisting() = runBlocking {
+        seedWorkspace(SOURCE)
+        val income = repository.recordIncome(SOURCE, 1_250L, OCCURRED_AT, "  Service payment  ")
+        assertEquals("Service payment", income.note)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE note = 'Service payment'"))
+    }
+
+    @Test fun expensePersistsExactAmountAndOccurrenceTimestamp() = runBlocking {
+        seedWorkspace(SOURCE)
+        val expense = repository.recordExpense(SOURCE, 7_325L, OCCURRED_AT + 321L, "Supplies")
+        assertEquals(OperationType.EXPENSE.name, expense.operationType)
+        assertEquals(7_325L, expense.amountMinor)
+        assertEquals(OCCURRED_AT + 321L, expense.occurredAt)
+        assertEquals(SOURCE, expense.workspaceId)
+    }
+
+    @Test fun incomePersistsExactAmountAndOccurrenceTimestamp() = runBlocking {
+        seedWorkspace(SOURCE)
+        val income = repository.recordIncome(SOURCE, 9_875L, OCCURRED_AT + 654L, "Service")
+        assertEquals(OperationType.INCOME.name, income.operationType)
+        assertEquals(9_875L, income.amountMinor)
+        assertEquals(OCCURRED_AT + 654L, income.occurredAt)
+        assertEquals(SOURCE, income.workspaceId)
+    }
+
+    @Test fun simpleCorrectionRejectsZeroAmountWithoutVoidingOriginal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val original = repository.recordExpense(SOURCE, 800L, OCCURRED_AT, "Original")
+        val failure = runCatching {
+            repository.updateSimpleOperation(SOURCE, original.id, 0L, OCCURRED_AT + 1L, "Invalid")
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(800L, repository.observeTotal(SOURCE, OperationType.EXPENSE, 0L, Long.MAX_VALUE).first())
+    }
+
+    @Test fun simpleCorrectionRejectsNonPositiveDateWithoutVoidingOriginal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val original = repository.recordIncome(SOURCE, 1_000L, OCCURRED_AT, "Original")
+        val failure = runCatching {
+            repository.updateSimpleOperation(SOURCE, original.id, 1_200L, 0L, "Invalid date")
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations"))
+    }
+
+    @Test fun simpleCorrectionRejectsOversizedNoteWithoutVoidingOriginal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val original = repository.recordExpense(SOURCE, 800L, OCCURRED_AT, "Original")
+        val failure = runCatching {
+            repository.updateSimpleOperation(SOURCE, original.id, 900L, OCCURRED_AT + 1L, "x".repeat(2_001))
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations"))
+    }
+
+    @Test fun simpleCorrectionRejectsPurchaseOperationWithoutMutation() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "simple-correction-purchase-product", workspaceId = SOURCE, name = "Product",
+            internalCode = null, unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        val failure = runCatching {
+            repository.updateSimpleOperation(SOURCE, purchase.id, 2_500L, OCCURRED_AT + 1L, "Not a simple operation")
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(2_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
+    }
+
+    @Test fun simpleCorrectionPreservesOperationTypeAndVoidsOriginal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val original = repository.recordIncome(SOURCE, 1_000L, OCCURRED_AT, "Original income")
+        val replacement = repository.updateSimpleOperation(
+            SOURCE, original.id, 1_450L, OCCURRED_AT + 10L, "Corrected income"
+        )
+        assertEquals(true, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(OperationType.INCOME.name, replacement.operationType)
+        assertEquals(1_450L, replacement.amountMinor)
+        assertEquals(OCCURRED_AT + 10L, replacement.occurredAt)
+        assertEquals(false, replacement.isVoided)
+        assertEquals(1_450L, repository.observeTotal(SOURCE, OperationType.INCOME, 0L, Long.MAX_VALUE).first())
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations"))
+    }
+
+    @Test fun voidSimpleOperationKeepsAuditRowAndExcludesItFromTotals() = runBlocking {
+        seedWorkspace(SOURCE)
+        val expense = repository.recordExpense(SOURCE, 1_250L, OCCURRED_AT, "Auditable expense")
+        val voided = repository.voidSimpleOperation(SOURCE, expense.id)
+        assertEquals(true, voided.isVoided)
+        assertEquals(true, database.operationDao().getById(SOURCE, expense.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE id = ?", bind = { it.bindText(1, expense.id) }))
+        assertEquals(0L, repository.observeTotal(SOURCE, OperationType.EXPENSE, 0L, Long.MAX_VALUE).first())
+    }
+
+    @Test fun voidSimpleOperationRejectsAlreadyVoidedAndPurchaseOperations() = runBlocking {
+        seedWorkspace(SOURCE)
+        val income = repository.recordIncome(SOURCE, 1_000L, OCCURRED_AT, "Income")
+        repository.voidSimpleOperation(SOURCE, income.id)
+        val repeatedVoid = runCatching {
+            repository.voidSimpleOperation(SOURCE, income.id)
+        }.exceptionOrNull()
+
+        val product = ProductEntity(
+            id = "void-simple-purchase-product", workspaceId = SOURCE, name = "Product",
+            internalCode = null, unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT + 1L
+        )
+        val purchaseVoid = runCatching {
+            repository.voidSimpleOperation(SOURCE, purchase.id)
+        }.exceptionOrNull()
+
+        assertNotNull(repeatedVoid)
+        assertNotNull(purchaseVoid)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(1_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE isVoided = 1"))
+    }
+
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
         database.workspaceDao().insert(WorkspaceEntity(id, id, "wallet", "green", currency, RECORDED_AT, RECORDED_AT))
     }
