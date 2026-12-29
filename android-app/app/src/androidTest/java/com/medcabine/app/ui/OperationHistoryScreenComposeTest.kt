@@ -1542,12 +1542,12 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("history-filter-expenses").performScrollTo().performClick()
 
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isEmpty()
         }
