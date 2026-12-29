@@ -316,7 +316,7 @@ private fun WorkspaceOverviewCard(
             modifier = Modifier.fillMaxWidth().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(stringResource(R.string.active_workspace), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(stringResource(R.string.active_workspace), modifier = Modifier.testTag("active-workspace-label"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text(workspace.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text(
                 stringResource(R.string.workspace_overview_description),
@@ -393,6 +393,7 @@ private fun WorkspaceOverviewCard(
 @Composable
 private fun WorkspaceRow(workspace: WorkspaceEntity, selected: Boolean, onSelect: () -> Unit) {
     Surface(
+        modifier = Modifier.testTag("workspace-row-\${workspace.name}"),
         onClick = onSelect,
         shape = RoundedCornerShape(18.dp),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
@@ -415,6 +416,7 @@ private fun WorkspaceRow(workspace: WorkspaceEntity, selected: Boolean, onSelect
                 Text(workspace.name, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (selected) stringResource(R.string.workspace_selected) else stringResource(R.string.open_workspace),
+                    modifier = if (selected) Modifier.testTag("workspace-selected-\${workspace.name}") else Modifier,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
