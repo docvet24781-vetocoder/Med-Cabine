@@ -116,7 +116,7 @@ class AppWorkspaceNavigationComposeTest {
     private fun createWorkspace(name: String = "Navigation ${UUID.randomUUID()}") {
         waitForHome()
         val createFirst = text(R.string.create_first_workspace)
-        val createAnother = text(R.string.create_another_workspace)
+        val createAnother = text(R.string.new_workspace)
         val firstVisible = composeRule.onAllNodesWithText(createFirst).fetchSemanticsNodes().isNotEmpty()
         if (firstVisible) composeRule.onNodeWithText(createFirst).performClick()
         else composeRule.onNodeWithText(createAnother).performScrollTo().performClick()
@@ -131,9 +131,15 @@ class AppWorkspaceNavigationComposeTest {
         val value = text(label)
         composeRule.onNodeWithText(value).performScrollTo().performClick()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText(text(R.string.back)).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(text(R.string.back)).fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithText(text(R.string.back_to_workspaces)).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(text(R.string.back)).performClick()
+        val backLabel = if (composeRule.onAllNodesWithText(text(R.string.back_to_workspaces)).fetchSemanticsNodes().isNotEmpty()) {
+            text(R.string.back_to_workspaces)
+        } else {
+            text(R.string.back)
+        }
+        composeRule.onNodeWithText(backLabel).performClick()
         waitForHome()
     }
 
@@ -197,7 +203,7 @@ class AppWorkspaceNavigationComposeTest {
         createWorkspace(name)
         composeRule.waitForIdle()
         composeRule.onNodeWithText(name).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.your_workspaces)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.your_workspaces)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
