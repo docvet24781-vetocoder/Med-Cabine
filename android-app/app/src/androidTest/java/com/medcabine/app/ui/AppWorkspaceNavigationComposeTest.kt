@@ -200,9 +200,9 @@ class AppWorkspaceNavigationComposeTest {
         createWorkspace(first)
         createWorkspace("Select B ${UUID.randomUUID()}")
         composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(first))
-        composeRule.onNodeWithTag("workspace-row-\${first}").performClick()
+        composeRule.onNodeWithTag("workspace-row-${first}").performClick()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag("workspace-selected-\${first}")
+            composeRule.onAllNodesWithTag("workspace-selected-${first}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
