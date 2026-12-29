@@ -1513,6 +1513,144 @@ class SaleRepositoryTest {
         assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+
+    @Test
+    fun saleDraftRejectsBlankWorkspaceWithoutWriting() = runBlocking {
+        val error = runCatching {
+            repository.saveSaleDraft("", "request", "", "", emptyList())
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsBlankRequestIdWithoutWriting() = runBlocking {
+        seedWorkspace()
+        val error = runCatching {
+            repository.saveSaleDraft(WORKSPACE, "  ", "Client", "Note", emptyList())
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsRequestIdBeyondPolicyLimitWithoutWriting() = runBlocking {
+        seedWorkspace()
+        val error = runCatching {
+            repository.saveSaleDraft(WORKSPACE, "r".repeat(121), "Client", "Note", emptyList())
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsCustomerNameBeyondPolicyLimitWithoutWriting() = runBlocking {
+        seedWorkspace()
+        val error = runCatching {
+            repository.saveSaleDraft(WORKSPACE, "request", "c".repeat(121), "", emptyList())
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsNoteBeyondPolicyLimitWithoutWriting() = runBlocking {
+        seedWorkspace()
+        val error = runCatching {
+            repository.saveSaleDraft(WORKSPACE, "request", "", "n".repeat(2_001), emptyList())
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsMoreThanTwoHundredLinesWithoutWriting() = runBlocking {
+        seedWorkspace()
+        val error = runCatching {
+            repository.saveSaleDraft(
+                WORKSPACE,
+                "request",
+                "",
+                "",
+                List(201) { index -> SaleDraftLineInput("product-$index", "1", "1") }
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsBlankProductIdentifierWithoutWriting() = runBlocking {
+        seedWorkspace()
+        val error = runCatching {
+            repository.saveSaleDraft(
+                WORKSPACE,
+                "request",
+                "",
+                "",
+                listOf(SaleDraftLineInput(" ", "1", "1"))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsQuantityTextBeyondPolicyLimitWithoutWriting() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("draft-long-quantity")
+        val error = runCatching {
+            repository.saveSaleDraft(
+                WORKSPACE,
+                "request",
+                "",
+                "",
+                listOf(SaleDraftLineInput(product.id, "1".repeat(25), "1"))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsUnitPriceTextBeyondPolicyLimitWithoutWriting() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("draft-long-price")
+        val error = runCatching {
+            repository.saveSaleDraft(
+                WORKSPACE,
+                "request",
+                "",
+                "",
+                listOf(SaleDraftLineInput(product.id, "1", "1".repeat(25)))
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
+    @Test
+    fun saleDraftRejectsArchivedWorkspaceWithoutWriting() = runBlocking {
+        database.workspaceDao().insert(
+            WorkspaceEntity(WORKSPACE, "Archived workspace", "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME, true)
+        )
+        val error = runCatching {
+            repository.saveSaleDraft(WORKSPACE, "request", "Client", "Note", emptyList())
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
         database.workspaceDao().insert(
             WorkspaceEntity(id, "Workspace " + id, "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
