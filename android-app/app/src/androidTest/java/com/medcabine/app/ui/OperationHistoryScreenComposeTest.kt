@@ -118,6 +118,11 @@ class OperationHistoryScreenComposeTest {
                     .first().any { it.id == originalOperationId }
             }
         }
+        // Wait for the lifecycle-collected LazyColumn to receive and compose the
+        // Room row; database visibility alone does not guarantee UI composition.
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
@@ -1275,7 +1280,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
 
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag("operation-edit-amount-error")
+        composeRule.onNodeWithTag("operation-edit-amount-error", useUnmergedTree = true)
             .assertTextContains(context.getString(R.string.operation_amount_invalid))
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, originalIncomeId)?.isVoided ?: true
