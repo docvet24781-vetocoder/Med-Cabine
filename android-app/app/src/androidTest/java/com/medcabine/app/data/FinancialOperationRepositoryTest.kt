@@ -11,6 +11,7 @@ import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.TransferEntity
+import com.medcabine.app.data.local.StockMovementEntity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -1145,6 +1146,156 @@ class FinancialOperationRepositoryTest {
         assertEquals(original, database.operationDao().getTransferForOperation(SOURCE, original.sourceOperationId))
         assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+    }
+
+
+    @Test fun recordPurchaseReplaysSameRequestWithoutDuplicatingStockOrLines() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("purchase-replay-product")
+        val draft = PurchaseLineDraft(product.id, 2_000L, 1_500L)
+        val first = repository.recordPurchase(SOURCE, listOf(draft), OCCURRED_AT, "same request", "Supplier", "purchase-replay-1")
+        val replay = repository.recordPurchase(SOURCE, listOf(draft), OCCURRED_AT, "same request", "Supplier", "purchase-replay-1")
+        assertEquals(first.id, replay.id)
+        assertEquals(3_000L, first.amountMinor)
+        assertEquals(2_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE id = ?", bind = { it.bindText(1, first.id) }))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM purchase_lines WHERE operationId = ?", bind = { it.bindText(1, first.id) }))
+        assertEquals(1, database.stockMovementDao().getBySourceOperation(SOURCE, first.id).size)
+    }
+
+    @Test fun recordPurchaseRejectsReusedRequestIdWithDifferentPayloadWithoutWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("purchase-request-conflict-product")
+        val first = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT, requestId = "purchase-request-conflict")
+        val failure = runCatching {
+            repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 2_000L, 1_000L)), OCCURRED_AT, requestId = "purchase-request-conflict")
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PURCHASE'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM purchase_requests"))
+        assertEquals(1_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(false, database.operationDao().getById(SOURCE, first.id)?.isVoided)
+    }
+
+    @Test fun recordPurchaseRejectsArchivedProductWithoutPartialWrites() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("archived-purchase-product", isArchived = true)
+        val failure = runCatching {
+            repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT)
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_requests"))
+    }
+
+    @Test fun recordPurchaseRejectsDuplicateProductLinesBeforeWritingAnything() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("duplicate-purchase-product")
+        val failure = runCatching {
+            repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L), PurchaseLineDraft(product.id, 2_000L, 1_000L)), OCCURRED_AT)
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+    }
+
+    @Test fun voidPurchaseReversesStockAndPreservesOriginalReceiptForAudit() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("void-purchase-stock-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 2_500L, 800L)), OCCURRED_AT)
+        val receipt = database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id).single()
+        val cancelled = repository.voidPurchase(SOURCE, purchase.id)
+        assertEquals(true, cancelled.isVoided)
+        assertEquals(true, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        val movements = database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id)
+        assertEquals(2, movements.size)
+        assertTrue(movements.any { it.id == receipt.id && it.movementType == "PURCHASE" })
+        val reversal = movements.single { it.movementType == "PURCHASE_REVERSAL" }
+        assertEquals(-2_500L, reversal.quantityDeltaMilli)
+        assertEquals(receipt.id, reversal.reversalOfMovementId)
+    }
+
+    @Test fun voidPurchaseRejectsActivePaymentWithoutChangingPurchaseOrStock() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("paid-purchase-cancel-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 2_000L, 1_000L)), OCCURRED_AT)
+        val payment = repository.recordPayment(SOURCE, purchase.id, 500L, OCCURRED_AT + 1L)
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(SOURCE, payment.id)?.isVoided)
+        assertEquals(2_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(1, database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id).size)
+        assertEquals(500L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+    }
+
+    @Test fun voidPurchaseRejectsWhenCurrentStockCannotCoverFullReversal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("insufficient-reversal-stock-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 2_000L, 1_000L)), OCCURRED_AT)
+        database.stockMovementDao().insertAll(listOf(StockMovementEntity(
+            id = "consumed-after-purchase", workspaceId = SOURCE, productId = product.id,
+            quantityDeltaMilli = -500L, quantityBeforeMilli = 2_000L, quantityAfterMilli = 1_500L,
+            movementType = "SALE", sourceOperationId = purchase.id, sourceLineId = null,
+            reversalOfMovementId = null, idempotencyKey = "test-consumption",
+            occurredAt = OCCURRED_AT + 1L, createdAt = RECORDED_AT + 1L, note = null
+        )))
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(1_500L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(2, database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id).size)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'PURCHASE_REVERSAL'"))
+    }
+
+    @Test fun voidPurchaseRejectsMissingStockReceiptWithoutVoidingPurchase() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("missing-receipt-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT)
+        database.openHelper.writableDatabase.execSQL("DELETE FROM stock_movements WHERE sourceOperationId = ?", arrayOf(purchase.id))
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'PURCHASE_REVERSAL'"))
+    }
+
+    @Test fun voidPurchaseRefreshesLatestPriceFromPreviousActivePurchase() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("latest-price-reversal-product")
+        val earlier = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT, requestId = "earlier-price-purchase")
+        val latest = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT + 1L, requestId = "latest-price-purchase")
+        assertEquals(2_000L, database.productDao().getProduct(SOURCE, product.id)?.latestPurchasePriceMinor)
+        repository.voidPurchase(SOURCE, latest.id)
+        assertEquals(1_000L, database.productDao().getProduct(SOURCE, product.id)?.latestPurchasePriceMinor)
+        assertEquals(false, database.operationDao().getById(SOURCE, earlier.id)?.isVoided)
+        assertEquals(true, database.operationDao().getById(SOURCE, latest.id)?.isVoided)
+    }
+
+    @Test fun purchaseLineDetailsReconcilePersistedLineTotals() = runBlocking {
+        seedWorkspace(SOURCE)
+        val productA = seedProduct("purchase-detail-product-a", name = "Product A")
+        val productB = seedProduct("purchase-detail-product-b", name = "Product B")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(productA.id, 2_000L, 1_500L), PurchaseLineDraft(productB.id, 1_000L, 2_000L)), OCCURRED_AT)
+        val details = repository.getPurchaseLineDetails(SOURCE, purchase.id)
+        assertEquals(2, details.size)
+        assertEquals(setOf(productA.id, productB.id), details.map { it.productId }.toSet())
+        assertEquals(5_000L, details.sumOf { it.lineTotalMinor })
+        assertEquals(purchase.amountMinor, details.sumOf { it.lineTotalMinor })
+    }
+
+    private suspend fun seedProduct(id: String, name: String = "Product", isArchived: Boolean = false): ProductEntity {
+        val product = ProductEntity(
+            id = id, workspaceId = SOURCE, name = name, internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT, isArchived = isArchived
+        )
+        database.productDao().insertProduct(product)
+        return product
     }
 
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
