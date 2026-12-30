@@ -200,7 +200,8 @@ class AppWorkspaceNavigationComposeTest {
         val first = "Select A ${UUID.randomUUID()}"
         createWorkspace(first)
         createWorkspace("Select B ${UUID.randomUUID()}")
-        composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(first))
+        composeRule.onNodeWithTag("workspace-home-list")
+            .performScrollToNode(hasTestTag("workspace-row-${first}"))
         composeRule.onNodeWithTag("workspace-row-${first}").performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("workspace-selected-${first}")
