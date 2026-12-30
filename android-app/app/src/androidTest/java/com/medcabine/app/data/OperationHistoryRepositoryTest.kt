@@ -154,6 +154,30 @@ class OperationHistoryRepositoryTest {
     }
 
     @Test
+    fun simpleOperationCorrectionRejectsZeroAndNegativeAmountsWithoutMutation() = runBlocking {
+        seedWorkspace(SOURCE)
+        val original = repository.recordExpense(SOURCE, 1_250L, OCCURRED_AT, "Protected expense")
+
+        val zeroError = runCatching {
+            repository.updateSimpleOperation(SOURCE, original.id, 0L, OCCURRED_AT + 1, "Zero correction")
+        }.exceptionOrNull()
+        val negativeError = runCatching {
+            repository.updateSimpleOperation(SOURCE, original.id, -1L, OCCURRED_AT + 2, "Negative correction")
+        }.exceptionOrNull()
+
+        assertTrue(zeroError is IllegalArgumentException)
+        assertTrue(negativeError is IllegalArgumentException)
+        val persisted = database.operationDao().getById(SOURCE, original.id)
+        assertTrue(persisted != null && !persisted.isVoided)
+        assertEquals(1_250L, persisted?.amountMinor)
+        assertEquals("Protected expense", persisted?.note)
+        val history = repository.observeHistory(SOURCE, OperationHistoryFilter()).first()
+        assertEquals(1, history.size)
+        assertEquals(original.id, history.single().id)
+        assertFalse(history.single().isVoided)
+    }
+
+    @Test
     fun historyUsesBoundedPagesAndExactAmountOrdering() = runBlocking {
         seedWorkspace(SOURCE)
         repository.recordExpense(SOURCE, 300L, OCCURRED_AT, "Third")
