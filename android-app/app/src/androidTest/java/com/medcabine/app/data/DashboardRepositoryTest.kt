@@ -220,6 +220,142 @@ class DashboardRepositoryTest {
         assertEquals(3_000L, result.outstandingPurchaseBalanceMinor)
     }
 
+
+    @Test
+    fun emptyWorkspaceDashboardReturnsZeroTotalsForEveryMonth() = runBlocking {
+        seedWorkspace(SOURCE)
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = NOW).first()
+        assertEquals(3, result.months.size)
+        assertTrue(result.months.all {
+            it.purchaseAmountMinor == 0L && it.expenseAmountMinor == 0L &&
+                it.incomeAmountMinor == 0L && it.paymentAmountMinor == 0L &&
+                it.saleAmountMinor == 0L
+        })
+        assertEquals(0L, result.outstandingPurchaseBalanceMinor)
+    }
+
+    @Test
+    fun defaultDashboardWindowContainsSixChronologicalMonths() = runBlocking {
+        seedWorkspace(SOURCE)
+        val result = repository.observeDashboard(SOURCE, now = NOW).first()
+        assertEquals(6, result.months.size)
+        assertEquals("2026-07", result.months.first().month.toString())
+        assertEquals("2026-12", result.months.last().month.toString())
+        assertTrue(result.months.zipWithNext().all { (a, b) -> a.month < b.month })
+    }
+
+    @Test
+    fun leapYearFebruaryOperationIsIncludedInFebruaryTotals() = runBlocking {
+        seedWorkspace(SOURCE)
+        val february29 = Instant.parse("2024-02-29T12:00:00Z").toEpochMilli()
+        val march1 = Instant.parse("2024-03-01T00:00:00Z").toEpochMilli()
+        insert(SOURCE, "INCOME", 2_900, february29)
+        insert(SOURCE, "INCOME", 3_100, march1)
+        val result = repository.observeDashboard(
+            SOURCE, monthCount = 3,
+            now = Instant.parse("2024-03-15T12:00:00Z").toEpochMilli()
+        ).first()
+        assertEquals(listOf("2024-01", "2024-02", "2024-03"), result.months.map { it.month.toString() })
+        assertEquals(2_900L, result.months[1].incomeAmountMinor)
+        assertEquals(3_100L, result.months[2].incomeAmountMinor)
+    }
+
+    @Test
+    fun firstInstantOfDashboardWindowIsIncluded() = runBlocking {
+        seedWorkspace(SOURCE)
+        val fromInclusive = Instant.parse("2026-10-01T00:00:00Z").toEpochMilli()
+        insert(SOURCE, "SALE", 1_111, fromInclusive)
+        val result = repository.observeDashboard(
+            SOURCE, monthCount = 3,
+            now = Instant.parse("2026-12-15T12:00:00Z").toEpochMilli()
+        ).first()
+        assertEquals(1_111L, result.months.first().saleAmountMinor)
+    }
+
+    @Test
+    fun instantImmediatelyBeforeDashboardWindowIsExcluded() = runBlocking {
+        seedWorkspace(SOURCE)
+        val beforeWindow = Instant.parse("2026-09-30T23:59:59.999Z").toEpochMilli()
+        val firstInstant = Instant.parse("2026-10-01T00:00:00Z").toEpochMilli()
+        insert(SOURCE, "SALE", 9_999, beforeWindow)
+        insert(SOURCE, "SALE", 1_000, firstInstant)
+        val result = repository.observeDashboard(
+            SOURCE, monthCount = 3,
+            now = Instant.parse("2026-12-15T12:00:00Z").toEpochMilli()
+        ).first()
+        assertEquals(1_000L, result.months.first().saleAmountMinor)
+    }
+
+    @Test
+    fun outstandingBalanceIgnoresAllocationFromNonPaymentOperation() = runBlocking {
+        seedWorkspace(SOURCE)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val purchase = insert(SOURCE, "PURCHASE", 10_000, date)
+        val expense = insert(SOURCE, "EXPENSE", 4_000, date + 1)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, expense.id, purchase.id, 4_000L)
+        )
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
+        assertEquals(10_000L, result.outstandingPurchaseBalanceMinor)
+    }
+
+    @Test
+    fun outstandingBalanceIgnoresPaymentAllocatedFromAnotherWorkspace() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val purchase = insert(SOURCE, "PURCHASE", 10_000, date)
+        val foreignPayment = insert(OTHER, "PAYMENT", 8_000, date + 1)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, foreignPayment.id, purchase.id, 8_000L)
+        )
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
+        assertEquals(10_000L, result.outstandingPurchaseBalanceMinor)
+    }
+
+    @Test
+    fun outstandingBalanceCombinesMultipleActivePaymentAllocations() = runBlocking {
+        seedWorkspace(SOURCE)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val purchase = insert(SOURCE, "PURCHASE", 10_000, date)
+        val firstPayment = insert(SOURCE, "PAYMENT", 2_000, date + 1)
+        val secondPayment = insert(SOURCE, "PAYMENT", 3_000, date + 2)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, firstPayment.id, purchase.id, 2_000L)
+        )
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, secondPayment.id, purchase.id, 3_000L)
+        )
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
+        assertEquals(5_000L, result.outstandingPurchaseBalanceMinor)
+    }
+
+    @Test
+    fun fullyAllocatedPurchaseContributesZeroOutstandingBalance() = runBlocking {
+        seedWorkspace(SOURCE)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val purchase = insert(SOURCE, "PURCHASE", 7_500, date)
+        val payment = insert(SOURCE, "PAYMENT", 7_500, date + 1)
+        database.operationDao().insertAllocation(
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, payment.id, purchase.id, 7_500L)
+        )
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
+        assertEquals(0L, result.outstandingPurchaseBalanceMinor)
+    }
+
+    @Test
+    fun dashboardDoesNotMixFinancialTotalsFromAnotherWorkspaceWithSameMonth() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        insert(SOURCE, "PURCHASE", 1_000, date)
+        insert(OTHER, "PURCHASE", 99_000, date)
+        insert(OTHER, "EXPENSE", 88_000, date)
+        val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
+        assertEquals(1_000L, result.currentMonth.purchaseAmountMinor)
+        assertEquals(0L, result.currentMonth.expenseAmountMinor)
+    }
+
     private suspend fun awaitDashboardUpdate(
         date: Long,
         expectedExpenseAmountMinor: Long,
