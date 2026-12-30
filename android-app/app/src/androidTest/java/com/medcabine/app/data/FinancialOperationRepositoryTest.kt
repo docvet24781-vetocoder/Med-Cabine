@@ -1256,7 +1256,7 @@ class FinancialOperationRepositoryTest {
         seedWorkspace(SOURCE)
         val product = seedProduct("missing-receipt-product")
         val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT)
-        database.openHelper.writableDatabase.execSQL("DELETE FROM stock_movements WHERE sourceOperationId = ?", arrayOf(purchase.id))
+        database.stockMovementDao().deleteBySourceOperation(SOURCE, purchase.id)
         val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
         assertNotNull(failure)
         assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
