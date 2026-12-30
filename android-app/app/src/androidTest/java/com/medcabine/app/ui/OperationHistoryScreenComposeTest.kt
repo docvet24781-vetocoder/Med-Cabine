@@ -175,9 +175,11 @@ class OperationHistoryScreenComposeTest {
                     .first().any { it.id == originalOperationId }
             }
         }
-        // The row is intentionally off-screen below the history filters. A lazy
-        // item is absent from the semantics tree until the list scrolls to it, so
-        // waiting for its tag before scrolling creates a deterministic timeout.
+        // Wait for the lifecycle-collected LazyColumn to receive and compose the
+        // Room row. Database visibility alone does not guarantee UI composition.
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
