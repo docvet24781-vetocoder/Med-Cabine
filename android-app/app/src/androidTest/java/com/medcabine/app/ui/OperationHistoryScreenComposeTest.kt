@@ -175,11 +175,9 @@ class OperationHistoryScreenComposeTest {
                     .first().any { it.id == originalOperationId }
             }
         }
-        // Room persistence and the lifecycle-collected Compose list are separate
-        // asynchronous boundaries. Wait for the actual LazyColumn row before scrolling.
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
-        }
+        // The row is intentionally off-screen below the history filters. A lazy
+        // item is absent from the semantics tree until the list scrolls to it, so
+        // waiting for its tag before scrolling creates a deterministic timeout.
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
