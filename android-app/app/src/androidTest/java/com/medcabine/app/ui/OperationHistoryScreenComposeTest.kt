@@ -172,6 +172,11 @@ class OperationHistoryScreenComposeTest {
                     .first().any { it.id == originalOperationId }
             }
         }
+        // Room persistence and the lifecycle-collected Compose list are separate
+        // asynchronous boundaries. Wait for the actual LazyColumn row before scrolling.
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
