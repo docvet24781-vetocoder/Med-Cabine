@@ -1802,7 +1802,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
 
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
-        composeRule.onNode(hasTestTag("operation-edit-amount-error"), useUnmergedTree = true)
+        composeRule.onNodeWithTag("operation-edit-amount-error", useUnmergedTree = true)
             .assertTextContains(context.getString(R.string.operation_amount_invalid))
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, payment.id)?.isVoided ?: true
@@ -1848,7 +1848,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
 
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
-        composeRule.onNode(hasTestTag("operation-edit-amount-error"), useUnmergedTree = true)
+        composeRule.onNodeWithTag("operation-edit-amount-error", useUnmergedTree = true)
             .assertTextContains(context.getString(R.string.operation_amount_invalid))
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, transfer.sourceOperationId)?.isVoided ?: true
