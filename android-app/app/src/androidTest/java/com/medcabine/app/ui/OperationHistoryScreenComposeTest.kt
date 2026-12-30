@@ -121,8 +121,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("operation-history-list")
-            .performScrollToNode(hasTestTag(historyRowTag))
+        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
