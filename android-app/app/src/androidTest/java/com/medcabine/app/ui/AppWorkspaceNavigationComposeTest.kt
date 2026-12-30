@@ -204,7 +204,7 @@ class AppWorkspaceNavigationComposeTest {
             .performScrollToNode(hasTestTag("workspace-row-${first}"))
         composeRule.onNodeWithTag("workspace-row-${first}").performClick()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag("workspace-selected-${first}")
+            composeRule.onAllNodesWithTag("workspace-selected-row-${first}")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
