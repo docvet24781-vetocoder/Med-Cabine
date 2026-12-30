@@ -206,6 +206,44 @@ class FinancialOperationRepositoryTest {
         assertEquals(1_200L, repository.observeTotal(SOURCE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
     }
 
+    @Test fun correctingMultiPurchasePaymentReallocatesFifoAndPreservesOriginalAllocations() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "correct-multi-payment-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val oldest = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1L)), OCCURRED_AT
+        )
+        val newest = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1L)), OCCURRED_AT + 1L
+        )
+        val original = repository.recordPaymentAcrossPurchases(
+            SOURCE, listOf(newest.id, oldest.id), 1_500L, OCCURRED_AT + 2L, "Initial multi-payment"
+        )
+        val originalAllocations = database.operationDao().getPaymentAllocationsForOperation(SOURCE, original.id)
+        assertEquals(2, originalAllocations.size)
+        assertEquals(1_000L, originalAllocations.single { it.purchaseOperationId == oldest.id }.amountMinor)
+        assertEquals(500L, originalAllocations.single { it.purchaseOperationId == newest.id }.amountMinor)
+
+        val corrected = repository.updatePayment(
+            SOURCE, original.id, 1_200L, OCCURRED_AT + 3L, "Corrected multi-payment"
+        )
+
+        assertEquals(true, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(2, database.operationDao().getPaymentAllocationsForOperation(SOURCE, original.id).size)
+        val correctedAllocations = database.operationDao().getPaymentAllocationsForOperation(SOURCE, corrected.id)
+        assertEquals(2, correctedAllocations.size)
+        assertEquals(1_000L, correctedAllocations.single { it.purchaseOperationId == oldest.id }.amountMinor)
+        assertEquals(200L, correctedAllocations.single { it.purchaseOperationId == newest.id }.amountMinor)
+        val balances = repository.observePurchaseBalances(SOURCE).first().associateBy { it.purchaseOperationId }
+        assertEquals(1_000L, balances.getValue(oldest.id).paidAmountMinor)
+        assertEquals(200L, balances.getValue(newest.id).paidAmountMinor)
+        assertEquals(1_200L, repository.observeTotal(SOURCE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
+    }
+
     @Test fun failedPaymentCorrectionRollsBackAndKeepsOriginalPaymentActive() = runBlocking {
         seedWorkspace(SOURCE)
         val product = ProductEntity(
