@@ -1790,10 +1790,10 @@ class OperationHistoryScreenComposeTest {
         launchHistoryScreen()
         composeRule.onNodeWithTag("history-filter-payments").performScrollTo().performClick()
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithTag("operation-history-\${payment.id}").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("operation-history-${payment.id}").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("operation-history-\${payment.id}").performScrollTo()
-        composeRule.onNodeWithTag("operation-details-\${payment.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("operation-history-${payment.id}").performScrollTo()
+        composeRule.onNodeWithTag("operation-details-${payment.id}").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
 
         val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
@@ -1833,12 +1833,12 @@ class OperationHistoryScreenComposeTest {
 
         launchHistoryScreen()
         composeRule.onNodeWithTag("history-filter-transfers").performScrollTo().performClick()
-        val sourceRowTag = "operation-history-\${transfer.sourceOperationId}"
+        val sourceRowTag = "operation-history-${transfer.sourceOperationId}"
         composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithTag(sourceRowTag).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(sourceRowTag).performScrollTo()
-        composeRule.onNodeWithTag("operation-details-\${transfer.sourceOperationId}")
+        composeRule.onNodeWithTag("operation-details-${transfer.sourceOperationId}")
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
 
