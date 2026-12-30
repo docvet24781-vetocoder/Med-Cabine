@@ -301,7 +301,7 @@ class FinancialOperationRepositoryTest {
         assertEquals(false, database.operationDao().getById(SOURCE, original.id)?.isVoided)
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
         assertEquals(699L, database.operationDao().getPaymentAllocationsForOperation(SOURCE, original.id).single().amountMinor)
-        assertEquals(700L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+        assertEquals(699L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
     }
 
     @Test fun failedPaymentCorrectionRollsBackAndKeepsOriginalPaymentActive() = runBlocking {
