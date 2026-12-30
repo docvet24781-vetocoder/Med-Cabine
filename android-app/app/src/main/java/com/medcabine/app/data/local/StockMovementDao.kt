@@ -65,6 +65,9 @@ interface StockMovementDao {
     """)
     suspend fun getBySourceOperation(workspaceId: String, operationId: String): List<StockMovementEntity>
 
+    @Query("DELETE FROM stock_movements WHERE workspaceId = :workspaceId AND sourceOperationId = :operationId")
+    suspend fun deleteBySourceOperation(workspaceId: String, operationId: String)
+
     @Query("""
         SELECT * FROM stock_movements
         WHERE workspaceId = :workspaceId AND reversalOfMovementId = :movementId
