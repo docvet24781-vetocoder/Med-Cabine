@@ -133,6 +133,57 @@ class FinancialOperationRepositoryTest {
         ))
     }
 
+    @Test fun voidingPaymentRejectsCorruptedAllocationTotalWithoutMutatingPayment() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "void-corrupt-payment-product", workspaceId = SOURCE, name = "Product",
+            internalCode = null, unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        val payment = repository.recordPayment(SOURCE, purchase.id, 700L, OCCURRED_AT + 1L, "Original")
+        val allocation = database.operationDao().getPaymentAllocationsForOperation(SOURCE, payment.id).single()
+        assertEquals(1, database.operationDao().updateAllocationAmount(
+            SOURCE, payment.id, allocation.id, 699L
+        ))
+
+        val failure = runCatching {
+            repository.voidLinkedOperation(SOURCE, payment.id)
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, payment.id)?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE id = ? AND isVoided = 0",
+            bind = { it.bindText(1, payment.id) }
+        ))
+        assertEquals(699L, database.operationDao()
+            .getPaymentAllocationsForOperation(SOURCE, payment.id).single().amountMinor)
+        assertEquals(699L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+    }
+
+    @Test fun voidingTransferRejectsAlreadyVoidedCounterpartWithoutChangingEitherSide() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(DESTINATION)
+        val transfer = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT)
+        database.operationDao().setVoided(DESTINATION, transfer.destinationOperationId, true)
+
+        val failure = runCatching {
+            repository.voidLinkedOperation(SOURCE, transfer.sourceOperationId)
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, transfer.sourceOperationId)?.isVoided)
+        assertEquals(true, database.operationDao().getById(DESTINATION, transfer.destinationOperationId)?.isVoided)
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND id = ? AND isVoided = 0",
+            bind = { it.bindText(1, SOURCE); it.bindText(2, transfer.sourceOperationId) }
+        ))
+    }
+
     @Test fun voidingTransferRejectsMismatchedRelationAmountWithoutVoidingEitherSide() = runBlocking {
         seedWorkspace(SOURCE); seedWorkspace(DESTINATION)
         val outgoing = OperationEntity(
