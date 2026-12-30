@@ -118,10 +118,9 @@ class OperationHistoryScreenComposeTest {
                     .first().any { it.id == originalOperationId }
             }
         }
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag(historyRowTag))
+        composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
@@ -1616,6 +1615,9 @@ class OperationHistoryScreenComposeTest {
         composeRule.waitUntil(15_000) {
             runBlocking { operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first().size == 2 }
         }
+        // Let the independently collected UI Flow publish the restored page before
+        // asking LazyColumn to measure the changed item set on older API emulators.
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
         composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
