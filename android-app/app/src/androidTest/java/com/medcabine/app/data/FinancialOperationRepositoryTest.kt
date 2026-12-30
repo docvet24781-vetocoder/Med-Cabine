@@ -1411,7 +1411,7 @@ class FinancialOperationRepositoryTest {
         assertEquals(true, database.operationDao().getById(SOURCE, payment.id)?.isVoided)
         assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'", bind = { it.bindText(1, purchase.id) }))
-        assertEquals(0L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+        assertTrue(repository.observePurchaseBalances(SOURCE).first().none { it.purchaseOperationId == purchase.id })
     }
 
     @Test fun voidMultiLinePurchaseCreatesOneAuditedReversalPerReceipt() = runBlocking {
