@@ -573,6 +573,105 @@ class FinancialOperationRepositoryTest {
         assertEquals(0L, repository.observeTotal(SOURCE, OperationType.INCOME, 0L, Long.MAX_VALUE).first())
     }
 
+    @Test fun multiplePaymentAllocatesOldestSelectedPurchaseFirstRegardlessOfSelectionOrder() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "fifo-payment-product", workspaceId = SOURCE, name = "FIFO product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val oldest = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT, "Oldest"
+        )
+        val middle = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT + 1L, "Middle"
+        )
+        val newest = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 3_000L)), OCCURRED_AT + 2L, "Newest"
+        )
+        repository.recordPayment(SOURCE, oldest.id, 400L, OCCURRED_AT + 3L, "Earlier partial payment")
+
+        val payment = repository.recordPaymentAcrossPurchases(
+            SOURCE,
+            listOf(newest.id, middle.id, oldest.id),
+            1_500L,
+            OCCURRED_AT + 4L,
+            "FIFO settlement"
+        )
+
+        val allocations = database.operationDao()
+            .getPaymentAllocationsForOperation(SOURCE, payment.id)
+            .associate { it.purchaseOperationId to it.amountMinor }
+        assertEquals(mapOf(oldest.id to 600L, middle.id to 900L), allocations)
+        val balances = repository.observePurchaseBalances(SOURCE).first().associateBy { it.purchaseOperationId }
+        assertEquals(1_000L, balances[oldest.id]?.paidAmountMinor)
+        assertEquals(900L, balances[middle.id]?.paidAmountMinor)
+        assertEquals(0L, balances[newest.id]?.paidAmountMinor)
+        assertEquals(1_500L, payment.amountMinor)
+    }
+
+    @Test fun multiplePaymentRejectsFullyPaidPurchaseWithoutMutatingOpenPurchases() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "fifo-closed-product", workspaceId = SOURCE, name = "FIFO closed product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val fullyPaid = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 500L)), OCCURRED_AT, "Already paid"
+        )
+        val open = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT + 1L, "Still open"
+        )
+        repository.recordPayment(SOURCE, fullyPaid.id, 500L, OCCURRED_AT + 2L, "Settle first purchase")
+
+        val failure = runCatching {
+            repository.recordPaymentAcrossPurchases(
+                SOURCE, listOf(fullyPaid.id, open.id), 100L, OCCURRED_AT + 3L, "Invalid selection"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+        val balances = repository.observePurchaseBalances(SOURCE).first().associateBy { it.purchaseOperationId }
+        assertEquals(500L, balances[fullyPaid.id]?.paidAmountMinor)
+        assertEquals(0L, balances[open.id]?.paidAmountMinor)
+        assertEquals(1_000L, balances[open.id]?.outstandingAmountMinor)
+    }
+
+    @Test fun multiplePaymentExceedingCombinedOutstandingBalanceWritesNothing() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "fifo-overpay-product", workspaceId = SOURCE, name = "FIFO overpay product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val first = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT, "First balance"
+        )
+        val second = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_500L)), OCCURRED_AT + 1L, "Second balance"
+        )
+
+        val failure = runCatching {
+            repository.recordPaymentAcrossPurchases(
+                SOURCE, listOf(first.id, second.id), 2_501L, OCCURRED_AT + 2L, "Over combined balance"
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+        val balances = repository.observePurchaseBalances(SOURCE).first().associateBy { it.purchaseOperationId }
+        assertEquals(0L, balances[first.id]?.paidAmountMinor)
+        assertEquals(0L, balances[second.id]?.paidAmountMinor)
+        assertEquals(2_500L, repository.observeOutstandingPurchaseBalance(SOURCE).first())
+    }
+
     @Test fun recordingSingleAndMultiplePaymentsRejectArchivedWorkspaceWithoutWrites() = runBlocking {
         seedWorkspace(SOURCE)
         val product = ProductEntity(
