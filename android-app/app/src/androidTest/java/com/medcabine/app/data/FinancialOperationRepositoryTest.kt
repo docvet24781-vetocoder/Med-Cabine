@@ -215,7 +215,7 @@ class FinancialOperationRepositoryTest {
         )
         database.productDao().insertProduct(product)
         val oldest = repository.recordPurchase(
-            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1L)), OCCURRED_AT
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT
         )
         val newest = repository.recordPurchase(
             SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1L)), OCCURRED_AT + 1L
