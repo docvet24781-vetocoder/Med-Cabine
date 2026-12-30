@@ -1953,6 +1953,226 @@ class SaleRepositoryTest {
         assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+    @Test
+    fun updateSaleRejectsBlankRequestIdWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsBlankRequestIdWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(product.id, 500L, 200L)), requestId = " "
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsOversizedRequestIdWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsOversizedRequestIdWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(product.id, 500L, 200L)), requestId = "r".repeat(121)
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsBlankProductIdWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsBlankProductIdWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(" ", 500L, 200L))
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsZeroQuantityWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsZeroQuantityWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(product.id, 0L, 200L))
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsNegativeQuantityWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsNegativeQuantityWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(product.id, -1L, 200L))
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsNegativeUnitPriceWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsNegativeUnitPriceWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(product.id, 500L, -1L))
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsOversizedCustomerNameWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsOversizedCustomerNameWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(product.id, 500L, 200L)), customerName = "c".repeat(121)
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsOversizedNoteWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsOversizedNoteWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(product.id, 500L, 200L)), note = "n".repeat(2_001)
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsDuplicateProductsWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsDuplicateProductsWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                listOf(SaleLineDraft(product.id, 500L, 200L), SaleLineDraft(product.id, 250L, 300L))
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsEmptyLinesWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("updateSaleRejectsEmptyLinesWithoutMutation")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val saleCount = database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'")
+        val error = runCatching {
+            repository.updateSale(
+                WORKSPACE,
+                original.id,
+                emptyList()
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(saleCount, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
         database.workspaceDao().insert(
             WorkspaceEntity(id, "Workspace " + id, "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
