@@ -1651,6 +1651,165 @@ class SaleRepositoryTest {
         assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_drafts"))
     }
 
+    @Test
+    fun cancelSaleRejectsMissingOperationWithoutWritingReversal() = runBlocking {
+        seedWorkspace()
+        val error = runCatching { repository.cancelSale(WORKSPACE, "missing-sale") }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'SALE_REVERSAL'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE workspaceId = ?", bind = { it.bindText(1, WORKSPACE) }))
+    }
+
+    @Test
+    fun cancelSaleRejectsOperationFromAnotherWorkspaceWithoutMutation() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other")
+        val product = seedProduct("foreign-cancel-sale", "other")
+        seedStock(product.id, 2_000L, "other")
+        val foreignSale = repository.recordSale("other", listOf(SaleLineDraft(product.id, 500L, 100L)))
+        val error = runCatching { repository.cancelSale(WORKSPACE, foreignSale.id) }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById("other", foreignSale.id)?.isVoided)
+        assertEquals(1_500L, database.stockMovementDao().getBalance("other", product.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_REVERSAL'", bind = { it.bindText(1, foreignSale.id) }))
+    }
+
+    @Test
+    fun cancelSaleRejectsNonSaleOperationWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val expense = OperationEntity(
+            id = "not-a-sale", workspaceId = WORKSPACE, operationType = OperationType.EXPENSE.name,
+            amountMinor = 500L, occurredAt = SALE_TIME, createdAt = FIXED_TIME, note = "Expense"
+        )
+        database.operationDao().insert(expense)
+        val error = runCatching { repository.cancelSale(WORKSPACE, expense.id) }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, expense.id)?.isVoided)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'SALE_REVERSAL'"))
+    }
+
+    @Test
+    fun updateSaleRejectsOriginalSaleFromAnotherWorkspaceWithoutMutation() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other")
+        val foreignProduct = seedProduct("foreign-original", "other")
+        seedStock(foreignProduct.id, 3_000L, "other")
+        val original = repository.recordSale("other", listOf(SaleLineDraft(foreignProduct.id, 1_000L, 200L)))
+        val localProduct = seedProduct("local-replacement")
+        seedStock(localProduct.id, 2_000L)
+        val error = runCatching {
+            repository.updateSale(WORKSPACE, original.id, listOf(SaleLineDraft(localProduct.id, 500L, 300L)), requestId = "foreign-original-edit")
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById("other", original.id)?.isVoided)
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, localProduct.id))
+        assertEquals(2_000L, database.stockMovementDao().getBalance("other", foreignProduct.id))
+    }
+
+    @Test
+    fun updateSaleRejectsNonSaleOriginalWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("non-sale-edit")
+        seedStock(product.id, 2_000L)
+        val expense = OperationEntity(
+            id = "expense-for-edit", workspaceId = WORKSPACE, operationType = OperationType.EXPENSE.name,
+            amountMinor = 500L, occurredAt = SALE_TIME, createdAt = FIXED_TIME, note = "Expense"
+        )
+        database.operationDao().insert(expense)
+        val error = runCatching {
+            repository.updateSale(WORKSPACE, expense.id, listOf(SaleLineDraft(product.id, 500L, 200L)), requestId = "non-sale-edit-request")
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, expense.id)?.isVoided)
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+    }
+
+    @Test
+    fun updateSaleRejectsArchivedReplacementProductWithoutVoidingOriginal() = runBlocking {
+        seedWorkspace()
+        val originalProduct = seedProduct("active-original-for-archived-replacement")
+        val archivedReplacement = seedProduct("archived-replacement")
+        seedStock(originalProduct.id, 4_000L)
+        seedStock(archivedReplacement.id, 3_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(originalProduct.id, 1_000L, 200L)))
+        database.productDao().setArchived(WORKSPACE, archivedReplacement.id, true, FIXED_TIME)
+        val error = runCatching {
+            repository.updateSale(WORKSPACE, original.id, listOf(SaleLineDraft(archivedReplacement.id, 500L, 300L)), requestId = "archived-replacement-edit")
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, originalProduct.id))
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, archivedReplacement.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'SALE_EDIT_REVERSAL'"))
+    }
+
+    @Test
+    fun updateSaleRejectsForeignWorkspaceReplacementProductWithoutVoidingOriginal() = runBlocking {
+        seedWorkspace()
+        seedWorkspace("other")
+        val originalProduct = seedProduct("original-for-foreign-replacement")
+        val foreignProduct = seedProduct("foreign-replacement", "other")
+        seedStock(originalProduct.id, 4_000L)
+        seedStock(foreignProduct.id, 3_000L, "other")
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(originalProduct.id, 1_000L, 200L)))
+        val error = runCatching {
+            repository.updateSale(WORKSPACE, original.id, listOf(SaleLineDraft(foreignProduct.id, 500L, 300L)), requestId = "foreign-replacement-edit")
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(3_000L, database.stockMovementDao().getBalance(WORKSPACE, originalProduct.id))
+        assertEquals(3_000L, database.stockMovementDao().getBalance("other", foreignProduct.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'", bind = { it.bindText(1, "other") }))
+    }
+
+    @Test
+    fun updateSaleRejectsDuplicateReplacementProductsWithoutPartialWrites() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("duplicate-replacement")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val error = runCatching {
+            repository.updateSale(WORKSPACE, original.id, listOf(SaleLineDraft(product.id, 500L, 200L), SaleLineDraft(product.id, 250L, 300L)), requestId = "duplicate-replacement-edit")
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'", bind = { it.bindText(1, WORKSPACE) }))
+    }
+
+    @Test
+    fun updateSaleRejectsEmptyReplacementLinesWithoutPartialWrites() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("empty-replacement")
+        seedStock(product.id, 5_000L)
+        val original = repository.recordSale(WORKSPACE, listOf(SaleLineDraft(product.id, 1_000L, 200L)))
+        val movementCount = database.readInt("SELECT COUNT(*) FROM stock_movements")
+        val error = runCatching {
+            repository.updateSale(WORKSPACE, original.id, emptyList(), requestId = "empty-replacement-edit")
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+        assertEquals(4_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(movementCount, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test
+    fun updateSaleRejectsUnknownOriginalWithoutMutatingStockOrHistory() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("unknown-original")
+        seedStock(product.id, 2_000L)
+        val error = runCatching {
+            repository.updateSale(WORKSPACE, "unknown-sale-reference", listOf(SaleLineDraft(product.id, 500L, 200L)), requestId = "unknown-original-edit")
+        }.exceptionOrNull()
+        assertNotNull(error)
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'SALE'"))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType IN ('SALE', 'SALE_EDIT_REVERSAL')"))
+    }
+
     private suspend fun seedWorkspace(id: String = WORKSPACE) {
         database.workspaceDao().insert(
             WorkspaceEntity(id, "Workspace " + id, "wallet", "green", "DZD", FIXED_TIME, FIXED_TIME)
