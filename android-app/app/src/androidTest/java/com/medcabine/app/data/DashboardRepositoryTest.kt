@@ -222,6 +222,7 @@ class DashboardRepositoryTest {
 
 
     @Test
+    // Regression batch: month-window and allocation isolation boundaries.
     fun emptyWorkspaceDashboardReturnsZeroTotalsForEveryMonth() = runBlocking {
         seedWorkspace(SOURCE)
         val result = repository.observeDashboard(SOURCE, monthCount = 3, now = NOW).first()
