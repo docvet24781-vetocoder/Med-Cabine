@@ -1298,6 +1298,45 @@ class OperationHistoryScreenComposeTest {
     }
 
     @Test
+    fun editingExpenseWithNonPositiveAmountKeepsEditorOpenAndDoesNotMutateOriginal() {
+        val originalExpenseId = originalOperationId
+        val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
+        composeRule.setContent {
+            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+        }
+
+        val detailsLabel = context.getString(R.string.details)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("0")
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-edit-amount-error", useUnmergedTree = true)
+            .assertTextContains(context.getString(R.string.operation_amount_invalid))
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, originalExpenseId)?.isVoided ?: true
+        })
+        val expenseRows = runBlocking {
+            operationRepository.observeHistory(
+                workspace.id,
+                OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.EXPENSE)
+            ).first()
+        }
+        assertEquals(1, expenseRows.size)
+        assertEquals(originalExpenseId, expenseRows.single().id)
+        assertEquals(1_250L, expenseRows.single().amountMinor)
+        assertFalse(expenseRows.single().isVoided)
+    }
+
+    @Test
     fun editingIncomeWithOverlongNoteIsSafelyLimitedToMaximumAndPreservesAudit() {
         val originalIncome = runBlocking {
             operationRepository.recordIncome(workspace.id, 1_250L, FIXED_TIME, "Original income note")
