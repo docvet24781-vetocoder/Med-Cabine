@@ -669,7 +669,7 @@ class FinancialOperationRepositoryTest {
         val balances = repository.observePurchaseBalances(SOURCE).first().associateBy { it.purchaseOperationId }
         assertEquals(0L, balances[first.id]?.paidAmountMinor)
         assertEquals(0L, balances[second.id]?.paidAmountMinor)
-        assertEquals(2_500L, repository.observeOutstandingPurchaseBalance(SOURCE).first())
+        assertEquals(2_500L, repository.observePurchaseBalances(SOURCE).first().sumOf { it.outstandingAmountMinor })
     }
 
     @Test fun recordingSingleAndMultiplePaymentsRejectArchivedWorkspaceWithoutWrites() = runBlocking {
