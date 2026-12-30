@@ -328,6 +328,11 @@ class DatabaseOperationGateTest {
         withTimeout(2_000) {
             while (gate.snapshot().state != DatabaseOperationGate.State.QUIESCING) yield()
         }
+        // The quiescence coroutine is dispatched independently; wait for its
+        // state transition instead of racing the scheduler with an immediate read.
+        withTimeout(2_000) {
+            while (gate.snapshot().state != DatabaseOperationGate.State.QUIESCING) yield()
+        }
         assertEquals(DatabaseOperationGate.State.QUIESCING, gate.snapshot().state)
 
         acceptedLeases.forEach { it.close() }
