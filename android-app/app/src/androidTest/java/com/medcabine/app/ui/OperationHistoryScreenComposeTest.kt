@@ -476,10 +476,22 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onNodeWithTag("history-filter-transfers").performScrollTo().performClick()
-        // The type-filter update and Room Flow emission are asynchronous. Wait
-        // for the destination row to enter the semantics tree before asking the
-        // LazyColumn to scroll it into composition (otherwise API 26 can race).
+        // The type-filter update and Room Flow emission are asynchronous.
+        // First prove the destination-side transfer is queryable from Room;
+        // then wait for lifecycle collection to publish its row to Compose.
+        // Checking only the semantics tree can time out on slower API 26
+        // emulators while the database query is still delivering its update.
         val destinationRowTag = "operation-history-${originalTransfer.destinationOperationId}"
+        composeRule.waitUntil(15_000) {
+            runBlocking {
+                operationRepository.observeHistory(
+                    destinationWorkspace.id,
+                    OperationHistoryFilter(operationType = com.medcabine.app.data.OperationType.TRANSFER)
+                ).first().any {
+                    it.id == originalTransfer.destinationOperationId && !it.isVoided
+                }
+            }
+        }
         composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithTag(destinationRowTag).fetchSemanticsNodes().isNotEmpty()
         }
