@@ -238,7 +238,9 @@ class DashboardRepositoryTest {
     @Test
     fun defaultDashboardWindowContainsSixChronologicalMonths() = runBlocking {
         seedWorkspace(SOURCE)
-        val result = repository.observeDashboard(SOURCE, now = NOW).first()
+        val result = repository.observeDashboard(
+            SOURCE, now = Instant.parse("2026-12-15T12:00:00Z").toEpochMilli()
+        ).first()
         assertEquals(6, result.months.size)
         assertEquals("2026-07", result.months.first().month.toString())
         assertEquals("2026-12", result.months.last().month.toString())
@@ -301,17 +303,16 @@ class DashboardRepositoryTest {
     }
 
     @Test
-    fun outstandingBalanceIgnoresPaymentAllocatedFromAnotherWorkspace() = runBlocking {
+    fun outstandingBalanceIgnoresAllocationsForVoidedPurchases() = runBlocking {
         seedWorkspace(SOURCE)
-        seedWorkspace(OTHER)
         val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
-        val purchase = insert(SOURCE, "PURCHASE", 10_000, date)
-        val foreignPayment = insert(OTHER, "PAYMENT", 8_000, date + 1)
+        val voidedPurchase = insert(SOURCE, "PURCHASE", 10_000, date, voided = true)
+        val payment = insert(SOURCE, "PAYMENT", 8_000, date + 1)
         database.operationDao().insertAllocation(
-            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, foreignPayment.id, purchase.id, 8_000L)
+            PaymentAllocationEntity(UUID.randomUUID().toString(), SOURCE, payment.id, voidedPurchase.id, 8_000L)
         )
         val result = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
-        assertEquals(10_000L, result.outstandingPurchaseBalanceMinor)
+        assertEquals(0L, result.outstandingPurchaseBalanceMinor)
     }
 
     @Test
