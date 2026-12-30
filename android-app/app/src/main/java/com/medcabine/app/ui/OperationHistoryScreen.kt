@@ -79,6 +79,7 @@ fun OperationHistoryScreen(
     var pendingVoidOperation by remember { mutableStateOf<OperationHistoryRow?>(null) }
     var editAmount by rememberSaveable { mutableStateOf("") }
     var editNote by rememberSaveable { mutableStateOf("") }
+    var editValidationError by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf(false) }
     var paymentAllocationDetails by remember { mutableStateOf<List<PaymentAllocationDetailRow>>(emptyList()) }
     var purchaseLineDetails by remember { mutableStateOf<List<PurchaseLineDetailRow>>(emptyList()) }
@@ -291,6 +292,7 @@ fun OperationHistoryScreen(
                             TextButton(onClick = {
                                 editAmount = MoneyAmount.formatMinorUnits(operation.amountMinor)
                                 editNote = operation.note.orEmpty()
+                                editValidationError = false
                                 editingOperation = operation
                                 selectedOperation = null
                             }) { Text(stringResource(R.string.operation_edit)) }
@@ -321,8 +323,20 @@ fun OperationHistoryScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = editAmount,
-                        onValueChange = { editAmount = it.take(24) },
+                        onValueChange = {
+                            editAmount = it.take(24)
+                            editValidationError = false
+                        },
                         label = { Text(stringResource(R.string.operation_amount) + " (" + workspace.currencyCode + ")") },
+                        isError = editValidationError,
+                        supportingText = {
+                            if (editValidationError) {
+                                Text(
+                                    stringResource(R.string.operation_amount_invalid),
+                                    modifier = Modifier.testTag("operation-edit-amount-error")
+                                )
+                            }
+                        },
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -336,7 +350,10 @@ fun OperationHistoryScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val amountMinor = runCatching { MoneyAmount.parseMinorUnits(editAmount) }.getOrNull()
-                    if (amountMinor != null && amountMinor > 0) {
+                    if (amountMinor == null || amountMinor <= 0L) {
+                        editValidationError = true
+                    } else {
+                        editValidationError = false
                         val onSaved: (Result<Unit>) -> Unit = { result ->
                             if (result.isSuccess) editingOperation = null else { editingOperation = null; actionError = true }
                         }
