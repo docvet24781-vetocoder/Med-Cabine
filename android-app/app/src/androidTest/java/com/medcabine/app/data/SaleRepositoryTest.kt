@@ -1953,6 +1953,7 @@ class SaleRepositoryTest {
         assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE, product.id))
     }
 
+    // Invalid edit inputs must leave the original sale and stock ledger untouched.
     @Test
     fun updateSaleRejectsBlankRequestIdWithoutMutation() = runBlocking {
         seedWorkspace()
