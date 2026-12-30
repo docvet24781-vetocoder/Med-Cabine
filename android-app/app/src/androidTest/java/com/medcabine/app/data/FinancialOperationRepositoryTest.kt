@@ -1288,6 +1288,155 @@ class FinancialOperationRepositoryTest {
         assertEquals(purchase.amountMinor, details.sumOf { it.lineTotalMinor })
     }
 
+
+    @Test fun voidPurchaseRejectsPurchaseFromAnotherWorkspaceWithoutMutation() = runBlocking {
+        seedWorkspace(SOURCE); seedWorkspace(OTHER)
+        val product = seedProduct("wrong-workspace-void-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 500L)), OCCURRED_AT)
+        val failure = runCatching { repository.voidPurchase(OTHER, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(1_000L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'PURCHASE_REVERSAL'"))
+    }
+
+    @Test fun voidPurchaseRejectsNonPurchaseOperationWithoutMutation() = runBlocking {
+        seedWorkspace(SOURCE)
+        val expense = repository.recordExpense(SOURCE, 700L, OCCURRED_AT, "Expense")
+        val failure = runCatching { repository.voidPurchase(SOURCE, expense.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, expense.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE id = ?", bind = { it.bindText(1, expense.id) }))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements"))
+    }
+
+    @Test fun voidPurchaseRejectsArchivedWorkspaceWithoutChangingPurchaseOrStock() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("archived-workspace-void-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_500L, 600L)), OCCURRED_AT)
+        database.workspaceDao().archive(SOURCE, RECORDED_AT + 5L)
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(1_500L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(1, database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id).size)
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'PURCHASE_REVERSAL'"))
+    }
+
+    @Test fun voidPurchaseRejectsAlreadyVoidedPurchaseWithoutAddingAnotherReversal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("repeat-void-purchase-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 2_000L, 400L)), OCCURRED_AT)
+        repository.voidPurchase(SOURCE, purchase.id)
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(true, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'", bind = { it.bindText(1, purchase.id) }))
+    }
+
+    @Test fun voidPurchaseRejectsReceiptForWrongProductWithoutPartialReversal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("receipt-product-original")
+        val otherProduct = seedProduct("receipt-product-substituted")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_200L, 500L)), OCCURRED_AT)
+        val receipt = database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id).single()
+        database.stockMovementDao().deleteBySourceOperation(SOURCE, purchase.id)
+        database.stockMovementDao().insertAll(listOf(receipt.copy(productId = otherProduct.id)))
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(1_200L, database.stockMovementDao().getBalance(SOURCE, otherProduct.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'PURCHASE_REVERSAL'"))
+    }
+
+    @Test fun voidPurchaseRejectsReceiptQuantityMismatchWithoutPartialReversal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("receipt-quantity-mismatch-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_200L, 500L)), OCCURRED_AT)
+        val receipt = database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id).single()
+        database.stockMovementDao().deleteBySourceOperation(SOURCE, purchase.id)
+        database.stockMovementDao().insertAll(listOf(receipt.copy(quantityDeltaMilli = 1_201L)))
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(1_201L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'PURCHASE_REVERSAL'"))
+    }
+
+    @Test fun voidPurchaseRejectsReceiptWithWrongMovementTypeWithoutMutation() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("receipt-wrong-type-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 900L, 700L)), OCCURRED_AT)
+        val receipt = database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id).single()
+        database.stockMovementDao().deleteBySourceOperation(SOURCE, purchase.id)
+        database.stockMovementDao().insertAll(listOf(receipt.copy(movementType = "ADJUSTMENT_IN")))
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(900L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE movementType = 'PURCHASE_REVERSAL'"))
+    }
+
+    @Test fun voidPurchaseRejectsReceiptThatAlreadyHasAReversalWithoutAddingAnother() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("preexisting-reversal-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 800L)), OCCURRED_AT)
+        val receipt = database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id).single()
+        database.stockMovementDao().insertAll(listOf(receipt.copy(
+            id = "preexisting-purchase-reversal",
+            quantityDeltaMilli = -1_000L,
+            quantityBeforeMilli = 1_000L,
+            quantityAfterMilli = 0L,
+            movementType = "PURCHASE_REVERSAL",
+            reversalOfMovementId = receipt.id,
+            idempotencyKey = "preexisting-reversal-key"
+        )))
+        val failure = runCatching { repository.voidPurchase(SOURCE, purchase.id) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, purchase.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE reversalOfMovementId = ?", bind = { it.bindText(1, receipt.id) }))
+    }
+
+    @Test fun voidPurchaseCanProceedAfterItsLinkedPaymentIsVoided() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = seedProduct("voided-payment-purchase-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(PurchaseLineDraft(product.id, 2_000L, 900L)), OCCURRED_AT)
+        val payment = repository.recordPayment(SOURCE, purchase.id, 500L, OCCURRED_AT + 1L, "Partial payment")
+        repository.voidLinkedOperation(SOURCE, payment.id)
+        val cancelled = repository.voidPurchase(SOURCE, purchase.id)
+        assertEquals(true, cancelled.isVoided)
+        assertEquals(true, database.operationDao().getById(SOURCE, payment.id)?.isVoided)
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, product.id))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'", bind = { it.bindText(1, purchase.id) }))
+        assertEquals(0L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+    }
+
+    @Test fun voidMultiLinePurchaseCreatesOneAuditedReversalPerReceipt() = runBlocking {
+        seedWorkspace(SOURCE)
+        val first = seedProduct("multi-void-first-product")
+        val second = seedProduct("multi-void-second-product")
+        val purchase = repository.recordPurchase(SOURCE, listOf(
+            PurchaseLineDraft(first.id, 1_250L, 800L),
+            PurchaseLineDraft(second.id, 2_500L, 300L)
+        ), OCCURRED_AT)
+        val receipts = database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id)
+        assertEquals(2, receipts.size)
+        repository.voidPurchase(SOURCE, purchase.id)
+        val movements = database.stockMovementDao().getBySourceOperation(SOURCE, purchase.id)
+        val reversals = movements.filter { it.movementType == "PURCHASE_REVERSAL" }
+        assertEquals(2, reversals.size)
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, first.id))
+        assertEquals(0L, database.stockMovementDao().getBalance(SOURCE, second.id))
+        receipts.forEach { receipt ->
+            val reversal = reversals.single { it.reversalOfMovementId == receipt.id }
+            assertEquals(-receipt.quantityDeltaMilli, reversal.quantityDeltaMilli)
+            assertEquals(receipt.sourceLineId, reversal.sourceLineId)
+        }
+    }
+
     private suspend fun seedProduct(id: String, name: String = "Product", isArchived: Boolean = false): ProductEntity {
         val product = ProductEntity(
             id = id, workspaceId = SOURCE, name = name, internalCode = null,
