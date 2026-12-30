@@ -799,6 +799,106 @@ class FinancialOperationRepositoryTest {
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE isVoided = 1"))
     }
 
+    @Test fun correctingPaymentRejectsZeroAndNegativeAmountsWithoutMutatingOriginalAllocation() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "invalid-correction-payment-product", workspaceId = SOURCE, name = "Product",
+            internalCode = null, unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        val original = repository.recordPayment(SOURCE, purchase.id, 700L, OCCURRED_AT + 1L, "Original")
+
+        listOf(0L, -1L).forEachIndexed { index, invalidAmount ->
+            val failure = runCatching {
+                repository.updatePayment(SOURCE, original.id, invalidAmount, OCCURRED_AT + 2L + index, "Invalid")
+            }.exceptionOrNull()
+            assertNotNull("Invalid payment amount $invalidAmount must be rejected.", failure)
+            assertEquals(false, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+            assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
+            assertEquals(1, database.readInt(
+                "SELECT COUNT(*) FROM payment_allocations WHERE paymentOperationId = ?",
+                bind = { it.bindText(1, original.id) }
+            ))
+            assertEquals(700L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+        }
+    }
+
+    @Test fun correctingTransferRejectsZeroAndNegativeAmountsWithoutMutatingEitherSide() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+
+        listOf(0L, -1L).forEachIndexed { index, invalidAmount ->
+            val failure = runCatching {
+                repository.updateTransfer(
+                    SOURCE, original.sourceOperationId, invalidAmount, OCCURRED_AT + 2L + index, "Invalid"
+                )
+            }.exceptionOrNull()
+            assertNotNull("Invalid transfer amount $invalidAmount must be rejected.", failure)
+            assertEquals(false, database.operationDao().getById(SOURCE, original.sourceOperationId)?.isVoided)
+            assertEquals(false, database.operationDao().getById(DESTINATION, original.destinationOperationId)?.isVoided)
+            assertEquals(original, database.operationDao().getTransferForOperation(SOURCE, original.sourceOperationId))
+            assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
+            assertEquals(900L, repository.observeTotal(SOURCE, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+            assertEquals(900L, repository.observeTotal(DESTINATION, OperationType.TRANSFER, 0L, Long.MAX_VALUE).first())
+        }
+    }
+
+    @Test fun correctingPaymentRejectsInvalidDateAndOversizedNoteWithoutMutation() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "invalid-metadata-payment-product", workspaceId = SOURCE, name = "Product",
+            internalCode = null, unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        val original = repository.recordPayment(SOURCE, purchase.id, 700L, OCCURRED_AT + 1L, "Original")
+
+        val invalidDate = runCatching {
+            repository.updatePayment(SOURCE, original.id, 600L, 0L, "Invalid date")
+        }.exceptionOrNull()
+        val oversizedNote = runCatching {
+            repository.updatePayment(SOURCE, original.id, 600L, OCCURRED_AT + 2L, "x".repeat(2_001))
+        }.exceptionOrNull()
+
+        assertNotNull(invalidDate)
+        assertNotNull(oversizedNote)
+        assertEquals(false, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
+        assertEquals(700L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+    }
+
+    @Test fun correctingTransferRejectsInvalidDateAndOversizedNoteWithoutMutation() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(DESTINATION)
+        val original = repository.recordTransfer(SOURCE, DESTINATION, 900L, OCCURRED_AT, "Original")
+
+        val invalidDate = runCatching {
+            repository.updateTransfer(SOURCE, original.sourceOperationId, 1_000L, 0L, "Invalid date")
+        }.exceptionOrNull()
+        val oversizedNote = runCatching {
+            repository.updateTransfer(
+                SOURCE, original.sourceOperationId, 1_000L, OCCURRED_AT + 2L, "x".repeat(2_001)
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(invalidDate)
+        assertNotNull(oversizedNote)
+        assertEquals(false, database.operationDao().getById(SOURCE, original.sourceOperationId)?.isVoided)
+        assertEquals(false, database.operationDao().getById(DESTINATION, original.destinationOperationId)?.isVoided)
+        assertEquals(original, database.operationDao().getTransferForOperation(SOURCE, original.sourceOperationId))
+        assertEquals(2, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'TRANSFER'"))
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM workspace_transfers"))
+    }
+
     private suspend fun seedWorkspace(id: String, currency: String = "DZD") {
         database.workspaceDao().insert(WorkspaceEntity(id, id, "wallet", "green", currency, RECORDED_AT, RECORDED_AT))
     }
