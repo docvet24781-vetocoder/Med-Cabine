@@ -315,6 +315,7 @@
     <string name="operation_void">Annuler l’opération</string>
     <string name="operation_edit_title">Modifier l’opération</string>
     <string name="operation_amount">Montant</string>
+    <string name="operation_amount_invalid">Saisissez un montant valide supérieur à zéro.</string>
     <string name="operation_edit_confirm">Enregistrer la correction</string>
     <string name="operation_void_confirm_title">Annuler cette opération ?</string>
     <string name="operation_void_confirm_message">L’opération sera exclue des totaux actifs, mais restera visible dans l’historique d’audit.</string>
