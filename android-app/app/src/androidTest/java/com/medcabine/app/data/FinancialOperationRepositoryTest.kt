@@ -218,7 +218,7 @@ class FinancialOperationRepositoryTest {
             SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT
         )
         val newest = repository.recordPurchase(
-            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1L)), OCCURRED_AT + 1L
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT + 1L
         )
         val original = repository.recordPaymentAcrossPurchases(
             SOURCE, listOf(newest.id, oldest.id), 1_500L, OCCURRED_AT + 2L, "Initial multi-payment"
