@@ -1756,6 +1756,116 @@ class OperationHistoryScreenComposeTest {
         assertTrue(composeRule.onAllNodesWithTag("operation-history-$originalOperationId").fetchSemanticsNodes().isEmpty())
     }
 
+    @Test
+    fun editingPaymentWithZeroAmountKeepsEditorOpenAndPreservesOriginalAllocation() {
+        val (purchase, payment) = runBlocking {
+            val product = ProductEntity(
+                id = "history-payment-invalid-ui-product",
+                workspaceId = workspace.id,
+                name = "History payment invalid UI product",
+                internalCode = null,
+                unit = "unité",
+                latestPurchasePriceMinor = null,
+                latestPurchaseAt = null,
+                createdAt = FIXED_TIME,
+                updatedAt = FIXED_TIME
+            )
+            database.productDao().insertProduct(product)
+            val purchaseOperation = operationRepository.recordPurchase(
+                workspaceId = workspace.id,
+                lines = listOf(PurchaseLineDraft(product.id, 1_000L, 5_000L)),
+                occurredAt = FIXED_TIME,
+                note = "Invalid payment edit purchase"
+            )
+            val paymentOperation = operationRepository.recordPayment(
+                workspaceId = workspace.id,
+                purchaseOperationId = purchaseOperation.id,
+                amountMinor = 2_000L,
+                occurredAt = FIXED_TIME + 1L,
+                note = "Protected payment"
+            )
+            purchaseOperation to paymentOperation
+        }
+
+        launchHistoryScreen()
+        composeRule.onNodeWithTag("history-filter-payments").performScrollTo().performClick()
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithTag("operation-history-\${payment.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("operation-history-\${payment.id}").performScrollTo()
+        composeRule.onNodeWithTag("operation-details-\${payment.id}").performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("0")
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-edit-amount-error")
+            .assertTextContains(context.getString(R.string.operation_amount_invalid), useUnmergedTree = true)
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, payment.id)?.isVoided ?: true
+        })
+        assertEquals(2_000L, runBlocking {
+            database.operationDao().getPaymentAllocationForOperation(workspace.id, payment.id)?.amountMinor ?: -1L
+        })
+        assertEquals(3_000L, runBlocking {
+            database.operationDao().observeOutstandingPurchaseBalance(workspace.id).first()
+        })
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, purchase.id)?.isVoided ?: true
+        })
+    }
+
+    @Test
+    fun editingTransferWithNegativeAmountKeepsEditorOpenAndPreservesBothOriginalSides() {
+        val destination = workspace.copy(
+            id = "history-transfer-invalid-ui-destination",
+            name = "History transfer invalid UI destination"
+        )
+        val transfer = runBlocking {
+            database.workspaceDao().insert(destination)
+            operationRepository.recordTransfer(
+                workspace.id, destination.id, 2_500L, FIXED_TIME + 1L, "Protected transfer"
+            )
+        }
+
+        launchHistoryScreen()
+        composeRule.onNodeWithTag("history-filter-transfers").performScrollTo().performClick()
+        val sourceRowTag = "operation-history-\${transfer.sourceOperationId}"
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithTag(sourceRowTag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(sourceRowTag).performScrollTo()
+        composeRule.onNodeWithTag("operation-details-\${transfer.sourceOperationId}")
+            .performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
+
+        val amountLabel = context.getString(R.string.operation_amount) + " (" + workspace.currencyCode + ")"
+        composeRule.onNodeWithText(amountLabel).performTextClearance()
+        composeRule.onNodeWithText(amountLabel).performTextInput("-1")
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-edit-amount-error")
+            .assertTextContains(context.getString(R.string.operation_amount_invalid), useUnmergedTree = true)
+        assertFalse(runBlocking {
+            database.operationDao().getById(workspace.id, transfer.sourceOperationId)?.isVoided ?: true
+        })
+        assertFalse(runBlocking {
+            database.operationDao().getById(destination.id, transfer.destinationOperationId)?.isVoided ?: true
+        })
+        assertEquals(transfer.id, runBlocking {
+            database.operationDao().getTransferForOperation(workspace.id, transfer.sourceOperationId)?.id
+        })
+        assertEquals(2_500L, runBlocking {
+            operationRepository.observeTotal(
+                workspace.id, com.medcabine.app.data.OperationType.TRANSFER, 0L, Long.MAX_VALUE
+            ).first()
+        })
+    }
+
     private fun launchHistoryScreen() {
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
         composeRule.setContent { OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {}) }
