@@ -1275,6 +1275,8 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_confirm)).performClick()
 
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("operation-edit-amount-error")
+            .assertTextContains(context.getString(R.string.operation_amount_invalid))
         assertFalse(runBlocking {
             database.operationDao().getById(workspace.id, originalIncomeId)?.isVoided ?: true
         })
