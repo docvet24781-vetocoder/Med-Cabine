@@ -244,6 +244,66 @@ class FinancialOperationRepositoryTest {
         assertEquals(1_200L, repository.observeTotal(SOURCE, OperationType.PAYMENT, 0L, Long.MAX_VALUE).first())
     }
 
+    @Test fun correctingPaymentKeepsReallocationInsideOriginallyLinkedPurchases() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "scoped-correction-product", workspaceId = SOURCE, name = "Product", internalCode = null,
+            unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val unrelatedOlderPurchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 1_000L)), OCCURRED_AT
+        )
+        val originallyLinkedPurchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT + 1L
+        )
+        val original = repository.recordPayment(
+            SOURCE, originallyLinkedPurchase.id, 700L, OCCURRED_AT + 2L, "Original linked payment"
+        )
+
+        val corrected = repository.updatePayment(
+            SOURCE, original.id, 1_200L, OCCURRED_AT + 3L, "Corrected linked payment"
+        )
+
+        val balances = repository.observePurchaseBalances(SOURCE).first().associateBy { it.purchaseOperationId }
+        assertEquals(0L, balances.getValue(unrelatedOlderPurchase.id).paidAmountMinor)
+        assertEquals(1_200L, balances.getValue(originallyLinkedPurchase.id).paidAmountMinor)
+        val allocations = database.operationDao().getPaymentAllocationsForOperation(SOURCE, corrected.id)
+        assertEquals(1, allocations.size)
+        assertEquals(originallyLinkedPurchase.id, allocations.single().purchaseOperationId)
+        assertEquals(1_200L, allocations.single().amountMinor)
+        assertEquals(true, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+    }
+
+    @Test fun correctingPaymentRejectsStoredAllocationTotalMismatchWithoutMutatingOriginal() = runBlocking {
+        seedWorkspace(SOURCE)
+        val product = ProductEntity(
+            id = "corrupt-correction-payment-product", workspaceId = SOURCE, name = "Product",
+            internalCode = null, unit = "piece", latestPurchasePriceMinor = null, latestPurchaseAt = null,
+            createdAt = RECORDED_AT, updatedAt = RECORDED_AT
+        )
+        database.productDao().insertProduct(product)
+        val purchase = repository.recordPurchase(
+            SOURCE, listOf(PurchaseLineDraft(product.id, 1_000L, 2_000L)), OCCURRED_AT
+        )
+        val original = repository.recordPayment(SOURCE, purchase.id, 700L, OCCURRED_AT + 1L, "Original")
+        val allocation = database.operationDao().getPaymentAllocationsForOperation(SOURCE, original.id).single()
+        assertEquals(1, database.operationDao().updateAllocationAmount(
+            SOURCE, original.id, allocation.id, 699L
+        ))
+
+        val failure = runCatching {
+            repository.updatePayment(SOURCE, original.id, 600L, OCCURRED_AT + 2L, "Must reject corruption")
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(false, database.operationDao().getById(SOURCE, original.id)?.isVoided)
+        assertEquals(1, database.readInt("SELECT COUNT(*) FROM operations WHERE operationType = 'PAYMENT'"))
+        assertEquals(699L, database.operationDao().getPaymentAllocationsForOperation(SOURCE, original.id).single().amountMinor)
+        assertEquals(700L, repository.observePurchaseBalances(SOURCE).first().single().paidAmountMinor)
+    }
+
     @Test fun failedPaymentCorrectionRollsBackAndKeepsOriginalPaymentActive() = runBlocking {
         seedWorkspace(SOURCE)
         val product = ProductEntity(
