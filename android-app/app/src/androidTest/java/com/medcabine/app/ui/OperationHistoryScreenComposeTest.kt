@@ -118,11 +118,8 @@ class OperationHistoryScreenComposeTest {
                     .first().any { it.id == originalOperationId }
             }
         }
-        // Wait for the lifecycle-collected LazyColumn to receive and compose the
-        // Room row; database visibility alone does not guarantee UI composition.
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
-        }
+        // LazyColumn does not compose off-screen rows. Scroll to the target
+        // semantic tag directly; this materializes the row before later queries.
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
@@ -175,11 +172,8 @@ class OperationHistoryScreenComposeTest {
                     .first().any { it.id == originalOperationId }
             }
         }
-        // Wait for the lifecycle-collected LazyColumn to receive and compose the
-        // Room row. Database visibility alone does not guarantee UI composition.
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
-        }
+        // LazyColumn does not compose off-screen rows. Scroll to the target
+        // semantic tag directly; this materializes the row before later queries.
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
