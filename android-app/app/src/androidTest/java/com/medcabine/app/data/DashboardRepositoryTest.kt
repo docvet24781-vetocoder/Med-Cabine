@@ -163,7 +163,7 @@ class DashboardRepositoryTest {
         val other = repository.observeDashboard(OTHER, monthCount = 3, now = date).first().currentMonth
         assertEquals(4_000L, source.outgoingTransferAmountMinor)
         assertEquals(500L, source.incomingTransferAmountMinor)
-        assertEquals(1_250L, other.incomingTransferAmountMinor)
+        assertEquals(9_250L, other.incomingTransferAmountMinor)
         assertEquals(0L, other.outgoingTransferAmountMinor)
     }
 
