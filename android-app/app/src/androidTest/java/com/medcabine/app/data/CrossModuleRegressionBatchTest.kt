@@ -71,8 +71,12 @@ class CrossModuleRegressionBatchTest {
     @Test fun inv12_exactReplayIsIdempotent() = runBlocking {
         val a=stock.adjustStock(S,P,250,"Count","i12"); val b=stock.adjustStock(S,P,250,"Count","i12"); assertEquals(a.id,b.id); assertEquals(1,db.readInt("SELECT COUNT(*) FROM stock_movements"))
     }
-    @Test fun inv13_replayRejectsDifferentProduct() = runBlocking {
-        stock.adjustStock(S,P,250,"Count","i13"); assertTrue(runCatching{stock.adjustStock(O,OP,250,"Count","i13")}.isFailure)
+    @Test fun inv13_requestIdentifiersAreScopedPerWorkspace() = runBlocking {
+        stock.adjustStock(S,P,250,"Count","i13")
+        val other=stock.adjustStock(O,OP,250,"Count","i13")
+        assertEquals(250L,db.stockMovementDao().getBalance(S,P))
+        assertEquals(250L,db.stockMovementDao().getBalance(O,OP))
+        assertEquals(250L,other.quantityAfterMilli)
     }
     @Test fun inv14_replayRejectsDifferentQuantity() = runBlocking {
         stock.adjustStock(S,P,250,"Count","i14"); assertTrue(runCatching{stock.adjustStock(S,P,251,"Count","i14")}.isFailure); assertEquals(250L,db.stockMovementDao().getBalance(S,P))
@@ -135,8 +139,10 @@ class CrossModuleRegressionBatchTest {
     @Test fun dash32_multiplePartialPaymentsAccumulate() = runBlocking {
         val p=add(S,"PURCHASE",5000,N); val a=add(S,"PAYMENT",1200,N+1); val b=add(S,"PAYMENT",800,N+2); db.operationDao().insertAllocation(PaymentAllocationEntity("a32a",S,a.id,p.id,1200)); db.operationDao().insertAllocation(PaymentAllocationEntity("a32b",S,b.id,p.id,800)); assertEquals(3000L,dash.observeDashboard(S,3,NOW).first().outstandingPurchaseBalanceMinor)
     }
-    @Test fun dash33_foreignPaymentDoesNotReduceLocalPurchaseBalance() = runBlocking {
-        val p=add(S,"PURCHASE",5000,N); val pay=add(O,"PAYMENT",4000,N+1); db.operationDao().insertAllocation(PaymentAllocationEntity("a33",S,pay.id,p.id,4000)); assertEquals(5000L,dash.observeDashboard(S,3,NOW).first().outstandingPurchaseBalanceMinor)
+    @Test fun dash33_databaseRejectsCrossWorkspacePaymentAllocation() = runBlocking {
+        val p=add(S,"PURCHASE",5000,N); val pay=add(O,"PAYMENT",4000,N+1)
+        assertTrue(runCatching{db.operationDao().insertAllocation(PaymentAllocationEntity("a33",S,pay.id,p.id,4000))}.isFailure)
+        assertEquals(5000L,dash.observeDashboard(S,3,NOW).first().outstandingPurchaseBalanceMinor)
     }
     @Test fun dash34_sumsSeveralOpenPurchases() = runBlocking {
         add(S,"PURCHASE",5000,N); add(S,"PURCHASE",7000,N+1); assertEquals(12000L,dash.observeDashboard(S,3,NOW).first().outstandingPurchaseBalanceMinor)
@@ -180,7 +186,10 @@ class CrossModuleRegressionBatchTest {
         repeat(4){add(S,"INCOME",10L+it,N+it)}; assertEquals(2,ops.observeHistory(S,OperationHistoryFilter(limit=2)).first().size)
     }
     @Test fun hist47_offsetSkipsFirstSortedRow() = runBlocking {
-        repeat(3){add(S,"INCOME",10L+it,N+it)}; val rows=ops.observeHistory(S,OperationHistoryFilter(offset=1,limit=2)).first(); assertEquals(2,rows.size); assertEquals(11L,rows.last().amountMinor)
+        repeat(3){add(S,"INCOME",10L+it,N+it)}
+        val complete=ops.observeHistory(S,OperationHistoryFilter(limit=10)).first()
+        val page=ops.observeHistory(S,OperationHistoryFilter(offset=1,limit=2)).first()
+        assertEquals(2,page.size); assertEquals(complete[1].id,page.first().id)
     }
     @Test fun hist48_scopesRowsToRequestedWorkspace() = runBlocking {
         val local=add(S,"INCOME",20,N); add(O,"INCOME",30,N+1); assertEquals(listOf(local.id),ops.observeHistory(S,OperationHistoryFilter()).first().map{it.id})
