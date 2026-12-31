@@ -15,7 +15,9 @@ data class DashboardMonth(
     val expenseAmountMinor: Long,
     val incomeAmountMinor: Long,
     val paymentAmountMinor: Long,
-    val saleAmountMinor: Long
+    val saleAmountMinor: Long,
+    val outgoingTransferAmountMinor: Long,
+    val incomingTransferAmountMinor: Long
 )
 
 data class DashboardSnapshot(
