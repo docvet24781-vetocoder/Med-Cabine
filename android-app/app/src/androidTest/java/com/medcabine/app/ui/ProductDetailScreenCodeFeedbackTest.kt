@@ -145,6 +145,11 @@ class ProductDetailScreenCodeFeedbackTest {
                     .any { it.value == qrValue && it.format == "QR_CODE" }
             }
         }
+        // Room can publish before collectAsStateWithLifecycle has recomposed the
+        // details list. Wait for the rendered semantics node on slower API 26.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(qrValue).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText(qrValue).assertIsDisplayed()
         assertTrue(
             repository.observeProductCodes(workspace.id, target.id).first()
