@@ -86,7 +86,9 @@ private fun DashboardContent(
         Metric(stringResource(R.string.month_purchases), current.purchaseAmountMinor, MaterialTheme.colorScheme.tertiary),
         Metric(stringResource(R.string.month_expenses), current.expenseAmountMinor, MaterialTheme.colorScheme.error),
         Metric(stringResource(R.string.month_payments), current.paymentAmountMinor, MaterialTheme.colorScheme.secondary),
-        Metric(stringResource(R.string.month_sales), current.saleAmountMinor, MaterialTheme.colorScheme.onSurfaceVariant)
+        Metric(stringResource(R.string.month_sales), current.saleAmountMinor, MaterialTheme.colorScheme.onSurfaceVariant),
+        Metric(stringResource(R.string.month_transfers_in), current.incomingTransferAmountMinor, MaterialTheme.colorScheme.primary),
+        Metric(stringResource(R.string.month_transfers_out), current.outgoingTransferAmountMinor, MaterialTheme.colorScheme.error)
     )
 
     LazyColumn(
@@ -110,6 +112,10 @@ private fun DashboardContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricCard(metrics[4], currency, Modifier.weight(1f))
                     Box(Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard(metrics[5], currency, Modifier.weight(1f))
+                    MetricCard(metrics[6], currency, Modifier.weight(1f))
                 }
             }
         }
