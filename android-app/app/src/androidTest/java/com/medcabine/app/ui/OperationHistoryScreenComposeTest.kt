@@ -1605,10 +1605,21 @@ class OperationHistoryScreenComposeTest {
         }
         composeRule.onNodeWithTag("history-filter-expenses").performScrollTo().performClick()
 
+        // Await the repository's filtered query rather than polling a LazyColumn child
+        // that may not be composed yet on API 26. Then materialize the expected row.
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("UI audit expense").fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isEmpty()
+            runBlocking {
+                operationRepository.observeHistory(
+                    workspace.id,
+                    OperationHistoryFilter(
+                        operationType = com.medcabine.app.data.OperationType.EXPENSE
+                    )
+                ).first().any { it.id == originalOperationId }
+            }
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag("operation-history-$originalOperationId"))
         composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isEmpty()
