@@ -115,18 +115,26 @@ interface OperationDao {
 
 
     @Query("""
-        SELECT strftime('%Y-%m', occurredAt / 1000, 'unixepoch', 'localtime') AS monthKey,
-               COALESCE(SUM(CASE WHEN operationType = 'PURCHASE' THEN amountMinor ELSE 0 END), 0) AS purchaseAmountMinor,
-               COALESCE(SUM(CASE WHEN operationType = 'EXPENSE' THEN amountMinor ELSE 0 END), 0) AS expenseAmountMinor,
-               COALESCE(SUM(CASE WHEN operationType = 'INCOME' THEN amountMinor ELSE 0 END), 0) AS incomeAmountMinor,
-               COALESCE(SUM(CASE WHEN operationType = 'PAYMENT' THEN amountMinor ELSE 0 END), 0) AS paymentAmountMinor,
-               COALESCE(SUM(CASE WHEN operationType = 'SALE' THEN amountMinor ELSE 0 END), 0) AS saleAmountMinor
-        FROM operations
-        WHERE workspaceId = :workspaceId
-          AND isVoided = 0
-          AND occurredAt >= :fromInclusive
-          AND occurredAt < :toExclusive
-          AND operationType IN ('PURCHASE', 'EXPENSE', 'INCOME', 'PAYMENT', 'SALE')
+        SELECT strftime('%Y-%m', op.occurredAt / 1000, 'unixepoch', 'localtime') AS monthKey,
+               COALESCE(SUM(CASE WHEN op.operationType = 'PURCHASE' THEN op.amountMinor ELSE 0 END), 0) AS purchaseAmountMinor,
+               COALESCE(SUM(CASE WHEN op.operationType = 'EXPENSE' THEN op.amountMinor ELSE 0 END), 0) AS expenseAmountMinor,
+               COALESCE(SUM(CASE WHEN op.operationType = 'INCOME' THEN op.amountMinor ELSE 0 END), 0) AS incomeAmountMinor,
+               COALESCE(SUM(CASE WHEN op.operationType = 'PAYMENT' THEN op.amountMinor ELSE 0 END), 0) AS paymentAmountMinor,
+               COALESCE(SUM(CASE WHEN op.operationType = 'SALE' THEN op.amountMinor ELSE 0 END), 0) AS saleAmountMinor,
+               COALESCE(SUM(CASE WHEN wt.sourceWorkspaceId = :workspaceId THEN wt.amountMinor ELSE 0 END), 0) AS outgoingTransferAmountMinor,
+               COALESCE(SUM(CASE WHEN wt.destinationWorkspaceId = :workspaceId THEN wt.amountMinor ELSE 0 END), 0) AS incomingTransferAmountMinor
+        FROM operations op
+        LEFT JOIN workspace_transfers wt
+          ON (wt.sourceWorkspaceId = op.workspaceId AND wt.sourceOperationId = op.id)
+          OR (wt.destinationWorkspaceId = op.workspaceId AND wt.destinationOperationId = op.id)
+        WHERE op.workspaceId = :workspaceId
+          AND op.isVoided = 0
+          AND op.occurredAt >= :fromInclusive
+          AND op.occurredAt < :toExclusive
+          AND (
+              op.operationType IN ('PURCHASE', 'EXPENSE', 'INCOME', 'PAYMENT', 'SALE')
+              OR (op.operationType = 'TRANSFER' AND wt.id IS NOT NULL)
+          )
         GROUP BY monthKey
         ORDER BY monthKey ASC
     """)
