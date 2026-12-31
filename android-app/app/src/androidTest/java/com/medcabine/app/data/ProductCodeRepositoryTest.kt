@@ -320,6 +320,45 @@ class ProductCodeRepositoryTest {
         assertEquals(1, repository.observeCodes("w1", "p1").first().size)
     }
 
+    @Test
+    fun observeCodesRejectsBlankWorkspaceIdentifier() {
+        val error = runCatching { repository.observeCodes(" ", "p1") }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun observeCodesRejectsBlankProductIdentifier() {
+        val error = runCatching { repository.observeCodes("w1", " ") }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun lookupRejectsBlankCodeValue() = runBlocking {
+        seedWorkspace("w1")
+        val error = runCatching { repository.findProductByCode("w1", "   ") }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun removeRejectsBlankCodeIdentifier() = runBlocking {
+        seedWorkspace("w1")
+        val error = runCatching { repository.removeCode("w1", " ") }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun acceptsCodeAtMaximumSupportedLengthAndResolvesItExactly() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        val maximumValue = "X".repeat(ProductCodePolicy.MAX_CODE_LENGTH)
+
+        val saved = repository.addCode("w1", "p1", maximumValue, "CODE_128")
+
+        assertEquals(maximumValue, saved.value)
+        assertEquals(saved.id, repository.findProductByCode("w1", maximumValue)?.id)
+        assertEquals(1, repository.observeCodes("w1", "p1").first().size)
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
