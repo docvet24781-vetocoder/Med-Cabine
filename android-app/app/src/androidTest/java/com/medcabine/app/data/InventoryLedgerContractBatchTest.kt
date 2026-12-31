@@ -23,9 +23,10 @@ class InventoryLedgerContractBatchTest {
         MedCabineDatabase::class.java
     ).setDriver(BundledSQLiteDriver()).allowMainThreadQueries().build()
 
+    private var clockTime = FIXED_TIME
     private val repository = InventoryRepository(
         database, database.productDao(), database.stockMovementDao()
-    ) { FIXED_TIME }
+    ) { clockTime }
 
     @After
     fun closeDatabase() = database.close()
@@ -124,6 +125,9 @@ class InventoryLedgerContractBatchTest {
         seedWorkspace(WORKSPACE)
         val product = seedProduct("limit-one")
         repository.adjustStock(WORKSPACE, product.id, 10L, "First", "limit-one-a")
+        // Give the second movement a strictly later timestamp so this test verifies
+        // the repository's newest-first ordering rather than relying on a tie-breaker.
+        clockTime = FIXED_TIME + 1L
         repository.adjustStock(WORKSPACE, product.id, 10L, "Second", "limit-one-b")
 
         val rows = repository.observeMovements(WORKSPACE, product.id, limit = 1).first()
