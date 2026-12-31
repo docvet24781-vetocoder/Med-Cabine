@@ -359,6 +359,87 @@ class ProductCodeRepositoryTest {
         assertEquals(1, repository.observeCodes("w1", "p1").first().size)
     }
 
+    @Test
+    fun catalogueSearchFindsProductByPartialBarcode() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        repository.addCode("w1", "p1", "SKU-ABC-123", "CODE_128")
+
+        val results = database.productDao()
+            .observeCatalogue("w1", "ABC-1", false)
+            .first()
+
+        assertEquals(listOf("p1"), results.map { it.id })
+    }
+
+    @Test
+    fun catalogueBarcodeSearchIsWorkspaceScoped() = runBlocking {
+        seedWorkspace("w1")
+        seedWorkspace("w2")
+        seedProduct("w1", "p1")
+        seedProduct("w2", "p2")
+        repository.addCode("w1", "p1", "SHARED-BARCODE", "CODE_128")
+        repository.addCode("w2", "p2", "SHARED-BARCODE", "CODE_128")
+
+        val firstWorkspace = database.productDao()
+            .observeCatalogue("w1", "SHARED", false)
+            .first()
+        val secondWorkspace = database.productDao()
+            .observeCatalogue("w2", "SHARED", false)
+            .first()
+
+        assertEquals(listOf("p1"), firstWorkspace.map { it.id })
+        assertEquals(listOf("p2"), secondWorkspace.map { it.id })
+    }
+
+    @Test
+    fun catalogueBarcodeSearchExcludesArchivedProductsByDefault() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "active")
+        seedProduct("w1", "archived")
+        repository.addCode("w1", "active", "ARCHIVE-CHECK-A", "QR_CODE")
+        repository.addCode("w1", "archived", "ARCHIVE-CHECK-B", "QR_CODE")
+        database.productDao().setArchived("w1", "archived", true, FIXED_TIME + 1)
+
+        val activeOnly = database.productDao()
+            .observeCatalogue("w1", "ARCHIVE-CHECK", false)
+            .first()
+        val includingArchived = database.productDao()
+            .observeCatalogue("w1", "ARCHIVE-CHECK", true)
+            .first()
+
+        assertEquals(listOf("active"), activeOnly.map { it.id })
+        assertEquals(setOf("active", "archived"), includingArchived.map { it.id }.toSet())
+    }
+
+    @Test
+    fun catalogueBarcodeSearchIsCaseInsensitive() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        repository.addCode("w1", "p1", "Vet-Med-QR-908", "QR_CODE")
+
+        val results = database.productDao()
+            .observeCatalogue("w1", "vet-med-qr", false)
+            .first()
+
+        assertEquals(listOf("p1"), results.map { it.id })
+    }
+
+    @Test
+    fun catalogueSearchMatchesBarcodeWithoutMatchingProductName() = runBlocking {
+        seedWorkspace("w1")
+        seedProduct("w1", "p1")
+        repository.addCode("w1", "p1", "ONLY-IN-CODE-771", "EAN_13")
+
+        val results = database.productDao()
+            .observeCatalogue("w1", "ONLY-IN-CODE", false)
+            .first()
+
+        assertEquals(1, results.size)
+        assertEquals("p1", results.single().id)
+        assertEquals("Product p1", results.single().name)
+    }
+
     private suspend fun seedWorkspace(id: String) {
         database.workspaceDao().insert(
             WorkspaceEntity(
