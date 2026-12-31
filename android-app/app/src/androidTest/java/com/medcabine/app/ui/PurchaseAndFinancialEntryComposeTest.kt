@@ -545,7 +545,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(amountLabel()).performTextInput("0.01")
         composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
         composeRule.onNodeWithText(destination.name).performClick()
-        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        saveTransferAndAwaitSuccess()
 
         composeRule.waitUntil(15_000) {
             runBlocking {
@@ -573,7 +573,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
         composeRule.onNodeWithText(destination.name).performClick()
         composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Cash movement reference")
-        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        saveTransferAndAwaitSuccess()
 
         composeRule.waitUntil(15_000) {
             runBlocking {
@@ -662,9 +662,15 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(amountLabel()).performTextInput("9.00")
         composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
         composeRule.onNodeWithText(first.name).performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(first.name).fetchSemanticsNodes().size == 1
+        }
         composeRule.onNodeWithText(first.name).performClick()
         composeRule.onNodeWithText(second.name).performClick()
-        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText(second.name).fetchSemanticsNodes().size == 1
+        }
+        saveTransferAndAwaitSuccess()
 
         composeRule.waitUntil(15_000) {
             runBlocking {
@@ -675,6 +681,18 @@ class PurchaseAndFinancialEntryComposeTest {
         assertTrue(operationRepository.observeOperations(first.id).first().isEmpty())
         assertEquals(1, operationRepository.observeOperations(workspace.id).first().size)
         assertEquals(1, operationRepository.observeOperations(second.id).first().size)
+    }
+
+    private fun saveTransferAndAwaitSuccess() {
+        val saveLabel = context.getString(R.string.save)
+        composeRule.waitUntil(5_000) {
+            runCatching { composeRule.onNodeWithText(saveLabel).assertIsEnabled() }.isSuccess
+        }
+        composeRule.onNodeWithText(saveLabel).performScrollTo().performClick()
+        val savedLabel = context.getString(R.string.transfer_saved)
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(savedLabel).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun launchOperationEntry(
