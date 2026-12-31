@@ -134,6 +134,92 @@ class DashboardRepositoryTest {
     }
 
     @Test
+    fun workspaceCanReceiveAndSendTransfersWithoutNettingTheDirections() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        recordTransfer(OTHER, SOURCE, 9_000L, date)
+        recordTransfer(SOURCE, OTHER, 4_000L, date + 1)
+
+        val snapshot = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first()
+        assertEquals(9_000L, snapshot.currentMonth.incomingTransferAmountMinor)
+        assertEquals(4_000L, snapshot.currentMonth.outgoingTransferAmountMinor)
+        assertEquals(0L, snapshot.currentMonth.incomeAmountMinor)
+        assertEquals(0L, snapshot.currentMonth.expenseAmountMinor)
+    }
+
+    @Test
+    fun transfersFromMultipleCounterpartiesAggregateOnlyForTheSelectedWorkspace() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        seedWorkspace(THIRD)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        recordTransfer(SOURCE, OTHER, 1_250L, date)
+        recordTransfer(SOURCE, THIRD, 2_750L, date + 1)
+        recordTransfer(OTHER, SOURCE, 500L, date + 2)
+        recordTransfer(THIRD, OTHER, 8_000L, date + 3)
+
+        val source = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first().currentMonth
+        val other = repository.observeDashboard(OTHER, monthCount = 3, now = date).first().currentMonth
+        assertEquals(4_000L, source.outgoingTransferAmountMinor)
+        assertEquals(500L, source.incomingTransferAmountMinor)
+        assertEquals(1_250L, other.incomingTransferAmountMinor)
+        assertEquals(0L, other.outgoingTransferAmountMinor)
+    }
+
+    @Test
+    fun transferTotalsRemainSeparateFromEveryOtherFinancialCategory() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        recordTransfer(SOURCE, OTHER, 6_500L, date)
+
+        val current = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first().currentMonth
+        assertEquals(0L, current.purchaseAmountMinor)
+        assertEquals(0L, current.expenseAmountMinor)
+        assertEquals(0L, current.incomeAmountMinor)
+        assertEquals(0L, current.paymentAmountMinor)
+        assertEquals(0L, current.saleAmountMinor)
+        assertEquals(6_500L, current.outgoingTransferAmountMinor)
+    }
+
+    @Test
+    fun addingTransferPublishesBothDirectionsToExistingDashboardCollectors() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val sourceUpdate = awaitTransferDashboardUpdate(
+            workspaceId = SOURCE,
+            date = date,
+            expectedIncoming = 0L,
+            expectedOutgoing = 3_300L
+        ) { recordTransfer(SOURCE, OTHER, 3_300L, date) }
+        val destination = repository.observeDashboard(OTHER, monthCount = 3, now = date).first().currentMonth
+        assertEquals(3_300L, sourceUpdate.currentMonth.outgoingTransferAmountMinor)
+        assertEquals(3_300L, destination.incomingTransferAmountMinor)
+    }
+
+    @Test
+    fun voidingBothTransferSidesPublishesRemovalFromExistingDashboardCollector() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val transfer = recordTransfer(SOURCE, OTHER, 4_400L, date)
+        val updated = awaitTransferDashboardUpdate(
+            workspaceId = SOURCE,
+            date = date,
+            expectedIncoming = 0L,
+            expectedOutgoing = 0L
+        ) {
+            database.operationDao().setVoided(SOURCE, transfer.first.id, true)
+            database.operationDao().setVoided(OTHER, transfer.second.id, true)
+        }
+        assertEquals(0L, updated.currentMonth.outgoingTransferAmountMinor)
+        val destination = repository.observeDashboard(OTHER, monthCount = 3, now = date).first().currentMonth
+        assertEquals(0L, destination.incomingTransferAmountMinor)
+    }
+
+    @Test
     fun outstandingBalanceSubtractsOnlyValidPaymentsAllocatedToWorkspacePurchases() = runBlocking {
         seedWorkspace(SOURCE)
         seedWorkspace(OTHER)
@@ -424,6 +510,36 @@ class DashboardRepositoryTest {
         assertEquals(0L, result.currentMonth.expenseAmountMinor)
     }
 
+    private suspend fun awaitTransferDashboardUpdate(
+        workspaceId: String,
+        date: Long,
+        expectedIncoming: Long,
+        expectedOutgoing: Long,
+        update: suspend () -> Unit
+    ): DashboardSnapshot {
+        val updates = Channel<DashboardSnapshot>(Channel.UNLIMITED)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val collector = scope.launch {
+            repository.observeDashboard(workspaceId, monthCount = 3, now = date).collect {
+                updates.send(it)
+            }
+        }
+        try {
+            withTimeout(10_000) { updates.receive() }
+            update()
+            return withTimeout(10_000) {
+                updates.receiveAsFlow().first {
+                    it.currentMonth.incomingTransferAmountMinor == expectedIncoming &&
+                        it.currentMonth.outgoingTransferAmountMinor == expectedOutgoing
+                }
+            }
+        } finally {
+            collector.cancelAndJoin()
+            scope.cancel()
+            updates.close()
+        }
+    }
+
     private suspend fun awaitDashboardUpdate(
         date: Long,
         expectedExpenseAmountMinor: Long,
@@ -508,6 +624,7 @@ class DashboardRepositoryTest {
     private companion object {
         const val SOURCE = "dashboard-source"
         const val OTHER = "dashboard-other"
+        const val THIRD = "dashboard-third"
         const val NOW = 1_800_000_000_000L
     }
 }
