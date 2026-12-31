@@ -241,6 +241,86 @@ class PaymentAllocationValidationTest {
         assertEquals(0L, database.operationDao().allocatedAmount(open.id))
     }
 
+
+    @Test
+    fun multiPurchasePaymentRejectsBlankWorkspaceWithoutCreatingRows() = runBlocking {
+        val purchase = purchase(2_000L)
+        assertRejected {
+            repository.recordPaymentAcrossPurchases(" ", listOf(purchase.id), 500L, OCCURRED_AT + 1)
+        }
+        assertEquals(1, operationCount())
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+    }
+
+    @Test
+    fun multiPurchasePaymentRejectsUnknownWorkspaceWithoutCreatingRows() = runBlocking {
+        val purchase = purchase(2_000L)
+        assertRejected {
+            repository.recordPaymentAcrossPurchases("missing-workspace", listOf(purchase.id), 500L, OCCURRED_AT + 1)
+        }
+        assertEquals(1, operationCount())
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+    }
+
+    @Test
+    fun multiPurchasePaymentRejectsForeignWorkspacePurchaseWithoutPartialWrites() = runBlocking {
+        database.workspaceDao().insert(workspace(OTHER))
+        database.productDao().insertProduct(product(OTHER, "other-product"))
+        val local = purchase(1_000L)
+        val foreign = repository.recordPurchase(
+            OTHER, listOf(PurchaseLineDraft("other-product", 1_000L, 1_000L)), OCCURRED_AT + 1
+        )
+        assertRejected {
+            repository.recordPaymentAcrossPurchases(
+                SOURCE, listOf(local.id, foreign.id), 1__500L, OCCURRED_AT + 2
+            )
+        }
+        assertEquals(0L, database.operationDao().allocatedAmount(local.id))
+        assertEquals(0L, database.operationDao().allocatedAmount(foreign.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+        assertEquals(1, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PURCHASE'",
+            bind = { it.bindText(1, SOURCE) }
+        ))
+    }
+
+    @Test
+    fun multiPurchasePaymentRejectsVoidedPurchaseWithoutAllocatingToOtherSelection() = runBlocking {
+        val voided = purchase(1_000L, OCCURRED_AT)
+        val active = purchase(1_500L, OCCURRED_AT + 10)
+        repository.voidPurchase(SOURCE, voided.id)
+        assertRejected {
+            repository.recordPaymentAcrossPurchases(
+                SOURCE, listOf(voided.id, active.id), 500L, OCCURRED_AT + 20
+            )
+        }
+        assertEquals(0L, database.operationDao().allocatedAmount(active.id))
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'PAYMENT'",
+            bind = { it.bindText(1, SOURCE) }
+        ))
+    }
+
+    @Test
+    fun multiPurchasePaymentAllocatesOldestPartiallyPaidBalanceBeforeNewerPurchase() = runBlocking {
+        val oldest = purchase(1_000L, OCCURRED_AT)
+        val newest = purchase(1_500L, OCCURRED_AT + 10)
+        repository.recordPayment(SOURCE, oldest.id, 400L, OCCURRED_AT + 15)
+        val payment = repository.recordPaymentAcrossPurchases(
+            SOURCE, listOf(newest.id, oldest.id), 800L, OCCURRED_AT + 20
+        )
+        val allocations = repository.getPaymentAllocationDetails(SOURCE, payment.id)
+        assertEquals(2, allocations.size)
+        assertEquals(oldest.id, allocations[0].purchaseOperationId)
+        assertEquals(600L, allocations[0].allocatedAmountMinor)
+        assertEquals(newest.id, allocations[1].purchaseOperationId)
+        assertEquals(200L, allocations[1].allocatedAmountMinor)
+        val balances = repository.observePurchaseBalances(SOURCE).first().associateBy { it.purchaseOperationId }
+        assertEquals(0L, balances.getValue(oldest.id).outstandingAmountMinor)
+        assertEquals(1_300L, balances.getValue(newest.id).outstandingAmountMinor)
+    }
+
     private suspend fun purchase(amountMinor: Long, occurredAt: Long = OCCURRED_AT) =
         repository.recordPurchase(
             workspaceId = SOURCE,
