@@ -164,7 +164,7 @@ class DashboardRepositoryTest {
         assertEquals(4_000L, source.outgoingTransferAmountMinor)
         assertEquals(500L, source.incomingTransferAmountMinor)
         assertEquals(9_250L, other.incomingTransferAmountMinor)
-        assertEquals(0L, other.outgoingTransferAmountMinor)
+        assertEquals(500L, other.outgoingTransferAmountMinor)
     }
 
     @Test
