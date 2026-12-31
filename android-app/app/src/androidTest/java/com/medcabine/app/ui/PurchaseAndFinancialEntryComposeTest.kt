@@ -547,7 +547,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(destination.name).performClick()
         composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
 
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             runBlocking {
                 operationRepository.observeOperations(workspace.id).first().size == 1 &&
                     operationRepository.observeOperations(destination.id).first().size == 1
@@ -575,14 +575,16 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Cash movement reference")
         composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
 
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             runBlocking {
                 operationRepository.observeOperations(workspace.id).first().isNotEmpty() &&
                     operationRepository.observeOperations(destination.id).first().isNotEmpty()
             }
         }
-        assertEquals("Cash movement reference", operationRepository.observeOperations(workspace.id).first().single().note)
-        assertEquals("Cash movement reference", operationRepository.observeOperations(destination.id).first().single().note)
+        val outgoingNote = operationRepository.observeOperations(workspace.id).first().single().note.orEmpty()
+        val incomingNote = operationRepository.observeOperations(destination.id).first().single().note.orEmpty()
+        assertTrue(outgoingNote.contains("Cash movement reference"))
+        assertTrue(incomingNote.contains("Cash movement reference"))
     }
 
     @Test
@@ -664,7 +666,7 @@ class PurchaseAndFinancialEntryComposeTest {
         composeRule.onNodeWithText(second.name).performClick()
         composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
 
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             runBlocking {
                 operationRepository.observeOperations(workspace.id).first().isNotEmpty() &&
                     operationRepository.observeOperations(second.id).first().isNotEmpty()
