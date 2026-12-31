@@ -8,6 +8,7 @@ import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.OperationEntity
 import com.medcabine.app.data.local.PaymentAllocationEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import com.medcabine.app.data.local.TransferEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,7 +44,7 @@ class DashboardRepositoryTest {
     }
 
     @Test
-    fun monthlyTotalsAreWorkspaceScopedAndExcludeTransfersAndVoidedRows() = runBlocking {
+    fun monthlyTotalsAreWorkspaceScopedAndExcludeOrphanTransfersAndVoidedRows() = runBlocking {
         seedWorkspace(SOURCE)
         seedWorkspace(OTHER)
         val december = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
@@ -64,8 +65,72 @@ class DashboardRepositoryTest {
         assertEquals(18_000L, current.incomeAmountMinor)
         assertEquals(4_000L, current.paymentAmountMinor)
         assertEquals(12_000L, current.saleAmountMinor)
+        assertEquals(0L, current.incomingTransferAmountMinor)
+        assertEquals(0L, current.outgoingTransferAmountMinor)
         assertEquals(listOf(0L, 0L, 10_000L), result.months.map { it.purchaseAmountMinor })
         assertEquals(0L, result.months[0].incomeAmountMinor)
+    }
+
+    @Test
+    fun incomingAndOutgoingTransfersAreSeparateFromIncome() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        recordTransfer(SOURCE, OTHER, 7_500L, date)
+        val source = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first().currentMonth
+        val destination = repository.observeDashboard(OTHER, monthCount = 3, now = date).first().currentMonth
+        assertEquals(7_500L, source.outgoingTransferAmountMinor)
+        assertEquals(0L, source.incomingTransferAmountMinor)
+        assertEquals(0L, source.incomeAmountMinor)
+        assertEquals(7_500L, destination.incomingTransferAmountMinor)
+        assertEquals(0L, destination.outgoingTransferAmountMinor)
+        assertEquals(0L, destination.incomeAmountMinor)
+    }
+
+    @Test
+    fun monthlyTransferTotalsAggregateBothDirectionsAndRemainWorkspaceScoped() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        recordTransfer(SOURCE, OTHER, 1_000L, date)
+        recordTransfer(SOURCE, OTHER, 2_500L, date + 1)
+        recordTransfer(OTHER, SOURCE, 700L, date + 2)
+        val source = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first().currentMonth
+        val other = repository.observeDashboard(OTHER, monthCount = 3, now = date).first().currentMonth
+        assertEquals(3_500L, source.outgoingTransferAmountMinor)
+        assertEquals(700L, source.incomingTransferAmountMinor)
+        assertEquals(3_500L, other.incomingTransferAmountMinor)
+        assertEquals(700L, other.outgoingTransferAmountMinor)
+    }
+
+    @Test
+    fun voidedTransferOperationsAreExcludedFromDashboardTransferTotals() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val date = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
+        val transfer = recordTransfer(SOURCE, OTHER, 8_000L, date)
+        database.operationDao().setVoided(SOURCE, transfer.first.id, true)
+        database.operationDao().setVoided(OTHER, transfer.second.id, true)
+        val source = repository.observeDashboard(SOURCE, monthCount = 3, now = date).first().currentMonth
+        val destination = repository.observeDashboard(OTHER, monthCount = 3, now = date).first().currentMonth
+        assertEquals(0L, source.outgoingTransferAmountMinor)
+        assertEquals(0L, destination.incomingTransferAmountMinor)
+    }
+
+    @Test
+    fun monthlyTransferTotalsRespectDashboardMonthWindow() = runBlocking {
+        seedWorkspace(SOURCE)
+        seedWorkspace(OTHER)
+        val october = Instant.parse("2026-10-15T12:00:00Z").toEpochMilli()
+        val november = Instant.parse("2026-11-15T12:00:00Z").toEpochMilli()
+        val december = Instant.parse("2026-12-15T12:00:00Z").toEpochMilli()
+        recordTransfer(SOURCE, OTHER, 900L, october)
+        recordTransfer(SOURCE, OTHER, 1_100L, november)
+        recordTransfer(SOURCE, OTHER, 1_300L, december)
+        val source = repository.observeDashboard(SOURCE, monthCount = 3, now = december).first()
+        val destination = repository.observeDashboard(OTHER, monthCount = 3, now = december).first()
+        assertEquals(listOf(900L, 1_100L, 1_300L), source.months.map { it.outgoingTransferAmountMinor })
+        assertEquals(listOf(900L, 1_100L, 1_300L), destination.months.map { it.incomingTransferAmountMinor })
     }
 
     @Test
@@ -230,7 +295,8 @@ class DashboardRepositoryTest {
         assertTrue(result.months.all {
             it.purchaseAmountMinor == 0L && it.expenseAmountMinor == 0L &&
                 it.incomeAmountMinor == 0L && it.paymentAmountMinor == 0L &&
-                it.saleAmountMinor == 0L
+                it.saleAmountMinor == 0L && it.incomingTransferAmountMinor == 0L &&
+                it.outgoingTransferAmountMinor == 0L
         })
         assertEquals(0L, result.outstandingPurchaseBalanceMinor)
     }
@@ -383,6 +449,25 @@ class DashboardRepositoryTest {
             scope.cancel()
             updates.close()
         }
+    }
+
+    private suspend fun recordTransfer(sourceWorkspaceId: String, destinationWorkspaceId: String, amountMinor: Long, occurredAt: Long): Pair<OperationEntity, OperationEntity> {
+        val sourceOperation = insert(sourceWorkspaceId, "TRANSFER", amountMinor, occurredAt)
+        val destinationOperation = insert(destinationWorkspaceId, "TRANSFER", amountMinor, occurredAt)
+        database.operationDao().insertTransfer(
+            TransferEntity(
+                id = UUID.randomUUID().toString(),
+                sourceWorkspaceId = sourceWorkspaceId,
+                destinationWorkspaceId = destinationWorkspaceId,
+                sourceOperationId = sourceOperation.id,
+                destinationOperationId = destinationOperation.id,
+                amountMinor = amountMinor,
+                occurredAt = occurredAt,
+                createdAt = occurredAt + 1,
+                note = null
+            )
+        )
+        return sourceOperation to destinationOperation
     }
 
     private suspend fun insert(
