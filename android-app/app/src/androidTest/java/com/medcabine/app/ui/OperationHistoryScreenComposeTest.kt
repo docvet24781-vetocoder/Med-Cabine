@@ -112,16 +112,13 @@ class OperationHistoryScreenComposeTest {
         val detailsTag = "operation-details-$originalOperationId"
         // Confirm the record exists in Room first. LazyColumn exposes only composed
         // items, so scroll the list to materialize an off-screen row before querying it.
+        // Wait for the screen's collected Flow to publish the row, not merely
+        // for a separate Room query to observe it. API 26 can deliver the UI
+        // emission later than the database emission.
         composeRule.waitUntil(15_000) {
-            runBlocking {
-                operationRepository.observeHistory(workspace.id, OperationHistoryFilter())
-                    .first().any { it.id == originalOperationId }
-            }
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
         }
-        // LazyColumn does not compose off-screen rows. Scroll to the target
-        // semantic tag directly; this materializes the row before later queries.
-        composeRule.onNodeWithTag("operation-history-list")
-            .performScrollToNode(hasTestTag(historyRowTag))
+        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
         composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
@@ -166,16 +163,13 @@ class OperationHistoryScreenComposeTest {
         val detailsTag = "operation-details-$originalOperationId"
         // Confirm the record exists in Room, then let LazyColumn compose the
         // off-screen item through its supported scroll-to-node operation.
+        // Wait for the screen's collected Flow to publish the row, not merely
+        // for a separate Room query to observe it. API 26 can deliver the UI
+        // emission later than the database emission.
         composeRule.waitUntil(15_000) {
-            runBlocking {
-                operationRepository.observeHistory(workspace.id, OperationHistoryFilter())
-                    .first().any { it.id == originalOperationId }
-            }
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
         }
-        // LazyColumn does not compose off-screen rows. Scroll to the target
-        // semantic tag directly; this materializes the row before later queries.
-        composeRule.onNodeWithTag("operation-history-list")
-            .performScrollToNode(hasTestTag(historyRowTag))
+        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
