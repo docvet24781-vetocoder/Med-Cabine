@@ -14,8 +14,11 @@ class ProductCodeRepository(
         return dao.findByValue(workspaceId, ProductCodePolicy.normalizeValue(rawValue))
     }
 
-    fun observeCodes(workspaceId: String, productId: String): Flow<List<ProductCodeEntity>> =
-        dao.observeForProduct(workspaceId, productId)
+    fun observeCodes(workspaceId: String, productId: String): Flow<List<ProductCodeEntity>> {
+        require(workspaceId.isNotBlank()) { "Workspace is required." }
+        require(productId.isNotBlank()) { "Product is required." }
+        return dao.observeForProduct(workspaceId, productId)
+    }
 
     suspend fun addCode(workspaceId: String, productId: String, rawValue: String, format: String): ProductCodeEntity {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
