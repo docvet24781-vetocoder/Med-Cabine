@@ -1598,8 +1598,13 @@ class OperationHistoryScreenComposeTest {
             OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
+        // Wait for the source data, not a LazyColumn semantics node: the income
+        // row can be outside the composed viewport on slower API 26 emulators.
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("UI audit income").fetchSemanticsNodes().isNotEmpty()
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter()).first()
+                    .any { it.note == "UI audit income" && it.id != originalOperationId }
+            }
         }
         composeRule.onNodeWithTag("history-filter-expenses").performScrollTo().performClick()
 
@@ -1612,7 +1617,10 @@ class OperationHistoryScreenComposeTest {
                     OperationHistoryFilter(
                         operationType = com.medcabine.app.data.OperationType.EXPENSE
                     )
-                ).first().any { it.id == originalOperationId }
+                ).first().let { rows ->
+                    rows.any { it.id == originalOperationId } &&
+                        rows.none { it.note == "UI audit income" }
+                }
             }
         }
         composeRule.waitForIdle()
