@@ -161,6 +161,10 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
+        // Explicitly select the expense filter to trigger a fresh lifecycle-collected
+        // query before asserting that the LazyColumn has published its row. This
+        // avoids relying on the initial all-types Flow emission racing API 26 startup.
+        composeRule.onNodeWithTag("history-filter-expenses").performClick()
         // Confirm the record exists in Room, then let LazyColumn compose the
         // off-screen item through its supported scroll-to-node operation.
         // Wait for the screen's collected Flow to publish the row, not merely
