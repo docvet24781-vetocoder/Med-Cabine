@@ -272,7 +272,7 @@ class PaymentAllocationValidationTest {
         )
         assertRejected {
             repository.recordPaymentAcrossPurchases(
-                SOURCE, listOf(local.id, foreign.id), 1__500L, OCCURRED_AT + 2
+                SOURCE, listOf(local.id, foreign.id), 1_500L, OCCURRED_AT + 2
             )
         }
         assertEquals(0L, database.operationDao().allocatedAmount(local.id))
