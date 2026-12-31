@@ -499,6 +499,182 @@ class PurchaseAndFinancialEntryComposeTest {
         assertTrue(expenses.single().note.isNullOrBlank())
     }
 
+    @Test
+    fun smallestPositiveExpensePersistsOneMinorUnit() {
+        launchOperationEntry(amount = "0.01")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        composeRule.waitUntil(5_000) {
+            runBlocking { operationRepository.observeOperations(workspace.id).first().size == 1 }
+        }
+        val saved = runBlocking { operationRepository.observeOperations(workspace.id).first().single() }
+        assertEquals(OperationType.EXPENSE.name, saved.operationType)
+        assertEquals(1L, saved.amountMinor)
+    }
+
+    @Test
+    fun incomeWithTwoDecimalPlacesPersistsExactMinorUnits() {
+        launchOperationEntry(kind = context.getString(R.string.income_singular), amount = "123.45")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        composeRule.waitUntil(5_000) {
+            runBlocking { operationRepository.observeOperations(workspace.id).first().size == 1 }
+        }
+        val saved = runBlocking { operationRepository.observeOperations(workspace.id).first().single() }
+        assertEquals(OperationType.INCOME.name, saved.operationType)
+        assertEquals(12_345L, saved.amountMinor)
+    }
+
+    @Test
+    fun expenseWithLargeValidAmountPersistsWithoutDecimalRounding() {
+        launchOperationEntry(amount = "999999.99")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        composeRule.waitUntil(5_000) {
+            runBlocking { operationRepository.observeOperations(workspace.id).first().size == 1 }
+        }
+        val saved = runBlocking { operationRepository.observeOperations(workspace.id).first().single() }
+        assertEquals(99_999_999L, saved.amountMinor)
+    }
+
+    @Test
+    fun smallestPositiveTransferCreatesMatchingEntriesInBothWorkspaces() = runBlocking {
+        val destination = workspace("transfer-cent", "Transfer Cent", "DZD")
+        database.workspaceDao().insert(destination)
+        composeRule.setContent {
+            OperationEntryScreen(workspace, listOf(workspace, destination), OperationEntryViewModel(operationRepository)) {}
+        }
+        composeRule.onNodeWithText(context.getString(R.string.transfer)).performClick()
+        composeRule.onNodeWithText(amountLabel()).performTextInput("0.01")
+        composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
+        composeRule.onNodeWithText(destination.name).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                operationRepository.observeOperations(workspace.id).first().size == 1 &&
+                    operationRepository.observeOperations(destination.id).first().size == 1
+            }
+        }
+        val outgoing = operationRepository.observeOperations(workspace.id).first().single()
+        val incoming = operationRepository.observeOperations(destination.id).first().single()
+        assertEquals(OperationType.TRANSFER.name, outgoing.operationType)
+        assertEquals(OperationType.TRANSFER.name, incoming.operationType)
+        assertEquals(1L, outgoing.amountMinor)
+        assertEquals(1L, incoming.amountMinor)
+    }
+
+    @Test
+    fun transferNoteIsStoredOnBothCounterpartyEntries() = runBlocking {
+        val destination = workspace("transfer-note", "Transfer Note", "DZD")
+        database.workspaceDao().insert(destination)
+        composeRule.setContent {
+            OperationEntryScreen(workspace, listOf(workspace, destination), OperationEntryViewModel(operationRepository)) {}
+        }
+        composeRule.onNodeWithText(context.getString(R.string.transfer)).performClick()
+        composeRule.onNodeWithText(amountLabel()).performTextInput("18.75")
+        composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
+        composeRule.onNodeWithText(destination.name).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Cash movement reference")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                operationRepository.observeOperations(workspace.id).first().isNotEmpty() &&
+                    operationRepository.observeOperations(destination.id).first().isNotEmpty()
+            }
+        }
+        assertEquals("Cash movement reference", operationRepository.observeOperations(workspace.id).first().single().note)
+        assertEquals("Cash movement reference", operationRepository.observeOperations(destination.id).first().single().note)
+    }
+
+    @Test
+    fun transferCannotBeSavedWhenOnlyTheSourceWorkspaceIsAvailable() {
+        launchOperationEntry(
+            kind = context.getString(R.string.transfer),
+            amount = "5.00",
+            workspaces = listOf(workspace)
+        )
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+    }
+
+    @Test
+    fun transferCannotBeSavedToAnArchivedDestination() {
+        val archived = workspace("transfer-archived", "Transfer Archived", "DZD").copy(isArchived = true)
+        runBlocking { database.workspaceDao().insert(archived) }
+        launchOperationEntry(
+            kind = context.getString(R.string.transfer),
+            amount = "5.00",
+            workspaces = listOf(workspace, archived)
+        )
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+        assertTrue(runBlocking { operationRepository.observeOperations(archived.id).first().isEmpty() })
+    }
+
+    @Test
+    fun transferCannotBeSavedToADestinationWithDifferentCurrency() {
+        val euro = workspace("transfer-euro", "Transfer Euro", "EUR")
+        runBlocking { database.workspaceDao().insert(euro) }
+        launchOperationEntry(
+            kind = context.getString(R.string.transfer),
+            amount = "5.00",
+            workspaces = listOf(workspace, euro)
+        )
+        composeRule.onNodeWithText(context.getString(R.string.save)).assertIsNotEnabled()
+        assertTrue(runBlocking { operationRepository.observeOperations(workspace.id).first().isEmpty() })
+        assertTrue(runBlocking { operationRepository.observeOperations(euro.id).first().isEmpty() })
+    }
+
+    @Test
+    fun switchingFromTransferToExpenseDoesNotCreateCounterpartyTransfer() = runBlocking {
+        val destination = workspace("transfer-switch", "Transfer Switch", "DZD")
+        database.workspaceDao().insert(destination)
+        composeRule.setContent {
+            OperationEntryScreen(workspace, listOf(workspace, destination), OperationEntryViewModel(operationRepository)) {}
+        }
+        composeRule.onNodeWithText(context.getString(R.string.transfer)).performClick()
+        composeRule.onNodeWithText(amountLabel()).performTextInput("6.25")
+        composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
+        composeRule.onNodeWithText(destination.name).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.expense)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking { operationRepository.observeOperations(workspace.id).first().isNotEmpty() }
+        }
+        val sourceOperations = operationRepository.observeOperations(workspace.id).first()
+        assertEquals(1, sourceOperations.size)
+        assertEquals(OperationType.EXPENSE.name, sourceOperations.single().operationType)
+        assertTrue(operationRepository.observeOperations(destination.id).first().isEmpty())
+    }
+
+    @Test
+    fun changingTransferDestinationBeforeSaveUsesOnlyTheFinalSelection() = runBlocking {
+        val first = workspace("transfer-first", "Transfer First", "DZD")
+        val second = workspace("transfer-second", "Transfer Second", "DZD")
+        database.workspaceDao().insert(first)
+        database.workspaceDao().insert(second)
+        composeRule.setContent {
+            OperationEntryScreen(workspace, listOf(workspace, first, second), OperationEntryViewModel(operationRepository)) {}
+        }
+        composeRule.onNodeWithText(context.getString(R.string.transfer)).performClick()
+        composeRule.onNodeWithText(amountLabel()).performTextInput("9.00")
+        composeRule.onNodeWithText(context.getString(R.string.choose_destination)).performClick()
+        composeRule.onNodeWithText(first.name).performClick()
+        composeRule.onNodeWithText(first.name).performClick()
+        composeRule.onNodeWithText(second.name).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                operationRepository.observeOperations(workspace.id).first().isNotEmpty() &&
+                    operationRepository.observeOperations(second.id).first().isNotEmpty()
+            }
+        }
+        assertTrue(operationRepository.observeOperations(first.id).first().isEmpty())
+        assertEquals(1, operationRepository.observeOperations(workspace.id).first().size)
+        assertEquals(1, operationRepository.observeOperations(second.id).first().size)
+    }
+
     private fun launchOperationEntry(
         kind: String = context.getString(R.string.expense),
         amount: String? = null,
