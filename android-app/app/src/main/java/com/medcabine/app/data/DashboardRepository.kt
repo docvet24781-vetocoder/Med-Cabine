@@ -63,7 +63,9 @@ class DashboardRepository(
         expenseAmountMinor = this?.expenseAmountMinor ?: 0L,
         incomeAmountMinor = this?.incomeAmountMinor ?: 0L,
         paymentAmountMinor = this?.paymentAmountMinor ?: 0L,
-        saleAmountMinor = this?.saleAmountMinor ?: 0L
+        saleAmountMinor = this?.saleAmountMinor ?: 0L,
+        outgoingTransferAmountMinor = this?.outgoingTransferAmountMinor ?: 0L,
+        incomingTransferAmountMinor = this?.incomingTransferAmountMinor ?: 0L
     )
 
     companion object {
