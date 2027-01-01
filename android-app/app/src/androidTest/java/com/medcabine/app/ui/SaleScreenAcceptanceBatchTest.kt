@@ -155,7 +155,7 @@ class SaleScreenAcceptanceBatchTest {
         setLine(productA, "5", "2.50")
         composeRule.onNodeWithTag("sale-confirm-button").assertIsEnabled()
         confirmSave()
-        composeRule.waitUntil(10_000) { saleRepository.observeSales(workspace.id).first().size == 1 }
+        composeRule.waitUntil(10_000) { runBlocking { saleRepository.observeSales(workspace.id).first().size == 1 } }
         val sale = saleRepository.observeSales(workspace.id).first().single()
         assertEquals(1_250L, sale.amountMinor)
         assertEquals(0L, database.stockMovementDao().getBalance(workspace.id, productA.id))
@@ -184,7 +184,7 @@ class SaleScreenAcceptanceBatchTest {
         addProduct(productA)
         setLine(productA, "0.5", "2.50")
         confirmSave()
-        composeRule.waitUntil(10_000) { saleRepository.observeSales(workspace.id).first().size == 1 }
+        composeRule.waitUntil(10_000) { runBlocking { saleRepository.observeSales(workspace.id).first().size == 1 } }
         val sale = saleRepository.observeSales(workspace.id).first().single()
         val line = saleRepository.observeSaleLines(workspace.id, sale.id).first().single()
         assertEquals(500L, line.quantityMilli)
@@ -199,7 +199,7 @@ class SaleScreenAcceptanceBatchTest {
         setLine(productA, "2", "2.50")
         setLine(productA, "3", "2.50")
         confirmSave()
-        composeRule.waitUntil(10_000) { saleRepository.observeSales(workspace.id).first().size == 1 }
+        composeRule.waitUntil(10_000) { runBlocking { saleRepository.observeSales(workspace.id).first().size == 1 } }
         assertEquals(750L, saleRepository.observeSales(workspace.id).first().single().amountMinor)
         assertEquals(2_000L, database.stockMovementDao().getBalance(workspace.id, productA.id))
     }
@@ -214,7 +214,7 @@ class SaleScreenAcceptanceBatchTest {
         addProduct(productB)
         setLine(productB, "1", "4.00")
         confirmSave()
-        composeRule.waitUntil(10_000) { saleRepository.observeSales(workspace.id).first().size == 1 }
+        composeRule.waitUntil(10_000) { runBlocking { saleRepository.observeSales(workspace.id).first().size == 1 } }
         val sale = saleRepository.observeSales(workspace.id).first().single()
         val lines = saleRepository.observeSaleLines(workspace.id, sale.id).first()
         assertEquals(2, lines.size)
@@ -250,7 +250,7 @@ class SaleScreenAcceptanceBatchTest {
         composeRule.onNodeWithTag("sale-customer-name").performTextInput("Clinic customer")
         composeRule.onNodeWithText(context.getString(R.string.note_optional)).performTextInput("Urgent delivery")
         confirmSave()
-        composeRule.waitUntil(10_000) { saleRepository.observeSales(workspace.id).first().size == 1 }
+        composeRule.waitUntil(10_000) { runBlocking { saleRepository.observeSales(workspace.id).first().size == 1 } }
         val sale = saleRepository.observeSales(workspace.id).first().single()
         assertEquals("Clinic customer", sale.customerName)
         assertEquals("Urgent delivery", sale.note)
