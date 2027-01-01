@@ -333,4 +333,7 @@
     <string name="operation_items">Items</string>
     <string name="quantity_value">Quantity: %1$s</string>
     <string name="unit_price_value">Unit price: %1$s</string>
+    <string name="language">Language</string>
+        <string name="choose_language">Choose language</string>
+        <string name="system_language">Use device language</string>
 </resources>
