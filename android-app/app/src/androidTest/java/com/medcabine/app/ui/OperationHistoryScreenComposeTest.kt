@@ -165,15 +165,13 @@ class OperationHistoryScreenComposeTest {
         // query before asserting that the LazyColumn has published its row. This
         // avoids relying on the initial all-types Flow emission racing API 26 startup.
         composeRule.onNodeWithTag("history-filter-expenses").performClick()
-        // Confirm the record exists in Room, then let LazyColumn compose the
-        // off-screen item through its supported scroll-to-node operation.
-        // Wait for the screen's collected Flow to publish the row, not merely
-        // for a separate Room query to observe it. API 26 can deliver the UI
-        // emission later than the database emission.
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        // The history row may be below the fold because the filter controls
+        // occupy the first part of the LazyColumn. Searching the semantics tree
+        // before scrolling is unsafe: an off-screen lazy item is not composed.
+        // Scroll the list to the row so LazyColumn materializes it on API 26/35.
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag(historyRowTag))
+        composeRule.onNodeWithTag(historyRowTag).assertIsDisplayed()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
