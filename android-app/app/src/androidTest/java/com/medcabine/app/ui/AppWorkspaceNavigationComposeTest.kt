@@ -45,6 +45,7 @@ class AppWorkspaceNavigationComposeTest {
 
     private lateinit var context: Context
     private lateinit var database: MedCabineDatabase
+    private var selectedLanguage: String? = null
 
     @Before
     fun setUp() {
@@ -96,7 +97,8 @@ class AppWorkspaceNavigationComposeTest {
                 operationHistoryViewModel = OperationHistoryViewModel(operationRepository, saleRepository),
                 dashboardViewModel = DashboardViewModel(dashboardRepository),
                 inventoryViewModel = InventoryViewModel(inventoryRepository),
-                saleViewModel = SaleViewModel(catalogueRepository, saleRepository)
+                saleViewModel = SaleViewModel(catalogueRepository, saleRepository),
+                onLanguageSelected = { selectedLanguage = it }
             )
         }
     }
@@ -157,6 +159,23 @@ class AppWorkspaceNavigationComposeTest {
         }
         composeRule.onNodeWithText(backLabel).performClick()
         waitForHome()
+    }
+
+    @Test
+    fun languageDialogOffersArabicFrenchEnglishAndDeviceDefault() {
+        waitForHome()
+        composeRule.onNodeWithText(text(R.string.language)).performClick()
+        listOf("language-option-ar", "language-option-fr", "language-option-en", "language-option-system").forEach { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun selectingFrenchLanguageNotifiesActivityHost() {
+        waitForHome()
+        composeRule.onNodeWithText(text(R.string.language)).performClick()
+        composeRule.onNodeWithTag("language-option-fr").performClick()
+        assert(selectedLanguage == "fr")
     }
 
     @Test
