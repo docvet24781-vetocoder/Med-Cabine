@@ -7,6 +7,25 @@ import com.google.mlkit.vision.barcode.common.Barcode
  * Unknown and newly introduced ML Kit formats remain explicitly marked as UNKNOWN.
  */
 object BarcodeFormatMapper {
+    /**
+     * Formats explicitly enabled in the CameraX/ML Kit scanner. Keep this list in one
+     * place so supported persisted formats and the live scanner configuration cannot drift.
+     */
+    fun supportedMlKitFormats(): IntArray = intArrayOf(
+        Barcode.FORMAT_EAN_8,
+        Barcode.FORMAT_EAN_13,
+        Barcode.FORMAT_UPC_A,
+        Barcode.FORMAT_UPC_E,
+        Barcode.FORMAT_CODE_128,
+        Barcode.FORMAT_CODE_39,
+        Barcode.FORMAT_ITF,
+        Barcode.FORMAT_CODABAR,
+        Barcode.FORMAT_QR_CODE,
+        Barcode.FORMAT_DATA_MATRIX,
+        Barcode.FORMAT_PDF417,
+        Barcode.FORMAT_AZTEC
+    )
+
     fun toProductCodeFormat(mlKitFormat: Int): String = when (mlKitFormat) {
         Barcode.FORMAT_EAN_8 -> "EAN_8"
         Barcode.FORMAT_EAN_13 -> "EAN_13"
