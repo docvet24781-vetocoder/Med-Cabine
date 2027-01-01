@@ -2,6 +2,7 @@ package com.medcabine.app
 
 import android.content.Context
 import android.content.res.Configuration
+import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
@@ -49,7 +50,7 @@ class AppLocaleInstrumentedTest {
     @Test
     fun arabicContextUsesRightToLeftLayout() {
         AppLocale.save(context, "ar")
-        assertEquals(Configuration.SCREENLAYOUT_LAYOUTDIR_RTL,
+        assertEquals(View.LAYOUT_DIRECTION_RTL,
             AppLocale.wrap(context).resources.configuration.layoutDirection)
     }
 
@@ -57,7 +58,7 @@ class AppLocaleInstrumentedTest {
     fun frenchAndEnglishContextsUseLeftToRightLayout() {
         listOf("fr", "en").forEach { language ->
             AppLocale.save(context, language)
-            assertEquals(Configuration.SCREENLAYOUT_LAYOUTDIR_LTR,
+            assertEquals(View.LAYOUT_DIRECTION_LTR,
                 AppLocale.wrap(context).resources.configuration.layoutDirection)
         }
     }
