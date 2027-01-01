@@ -29,10 +29,13 @@ internal object AppLocale {
 
     fun wrap(base: Context): Context {
         val language = selected(base)
-        if (language == "system") return base
+        val configuration = Configuration(base.resources.configuration)
+        if (language == "system") {
+            Locale.setDefault(configuration.locales[0] ?: Locale.getDefault())
+            return base
+        }
         val locale = Locale.forLanguageTag(language)
         Locale.setDefault(locale)
-        val configuration = Configuration(base.resources.configuration)
         configuration.setLocale(locale)
         configuration.setLayoutDirection(locale)
         return base.createConfigurationContext(configuration)
