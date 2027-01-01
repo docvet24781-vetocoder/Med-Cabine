@@ -2,6 +2,7 @@ package com.medcabine.app.data.backup
 
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -16,6 +17,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 
 /** Concurrency and ownership tests for isolated SAF import staging directories. */
 @RunWith(AndroidJUnit4::class)
@@ -83,6 +85,37 @@ class SafBackupImporterIsolationTest {
             assertTrue("Unowned sibling files must remain untouched.", sibling.isFile)
             assertEquals("preserve", sibling.readText())
             assertEquals(setOf(sibling.name), root.listFiles().orEmpty().map { it.name }.toSet())
+        } finally {
+            imported.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun concurrentCloseCallsAreSerializedAndAllCompleteSuccessfully() = runBlocking {
+        val root = Files.createTempDirectory("saf-import-concurrent-close").toFile()
+        val expectedDatabase = byteArrayOf(3, 1, 4, 1, 5)
+        val imported = SafBackupImporter(
+            documentStore = StaticInputStore(archiveFor(expectedDatabase)),
+            stagingRoot = root,
+            supportedSchemaVersion = 7
+        ).importFromDocument(source)
+        val ownedDirectory = imported.backup.databaseFile.parentFile!!
+        val start = CountDownLatch(1)
+
+        try {
+            assertTrue(ownedDirectory.isDirectory)
+            val closers = (1..8).map {
+                async(Dispatchers.IO) {
+                    start.await()
+                    imported.close()
+                }
+            }
+            start.countDown()
+            closers.forEach { it.await() }
+
+            assertFalse("Concurrent close must remove the owned directory exactly once.", ownedDirectory.exists())
+            assertEquals("No staging files may remain.", 0, root.listFiles().orEmpty().size)
         } finally {
             imported.close()
             root.deleteRecursively()
