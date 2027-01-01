@@ -333,4 +333,7 @@
     <string name="operation_items">المنتجات</string>
     <string name="quantity_value">الكمية: %1$s</string>
     <string name="unit_price_value">سعر الوحدة: %1$s</string>
+    <string name="language">اللغة</string>
+        <string name="choose_language">اختر اللغة</string>
+        <string name="system_language">لغة الجهاز</string>
 </resources>
