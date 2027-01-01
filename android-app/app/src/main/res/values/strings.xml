@@ -336,4 +336,20 @@
     <string name="language">Language</string>
         <string name="choose_language">Choose language</string>
         <string name="system_language">Use device language</string>
+    <string name="backup_cancelled">Backup cancelled. No backup was created.</string>
+    <string name="backup_creating">Creating backup…</string>
+    <string name="backup_created_schema">Backup created successfully. Schema version: %1$s.</string>
+    <string name="backup_failed">Backup failed: %1$s</string>
+    <string name="startup_security_check">Security check</string>
+    <string name="startup_restore_check">Checking restore files before opening the database…</string>
+    <string name="startup_inspection_failed">Startup inspection failed: %1$s</string>
+    <string name="startup_recovery_evidence_incomplete">Recovery evidence is incomplete. All database files have been preserved.</string>
+    <string name="startup_blocked_title">Secure startup interrupted</string>
+    <string name="startup_blocked_message">Startup is blocked because recovery has not reached a safe state. Remaining files are preserved; a durable recovery step may already have run. Do not delete any files.
+
+%1$s</string>
+    <string name="startup_database_open_failed_title">Unable to open the database</string>
+    <string name="startup_database_open_failed_message">Restore verification is complete, but Room could not open a valid session. No automatic repair was attempted.
+
+%1$s</string>
 </resources>
