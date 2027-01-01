@@ -240,9 +240,11 @@ class SaleScreenAcceptanceBatchTest {
         addProduct(productB)
         setLine(productB, "1", "4.00")
         confirmSave()
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithTag("sale-feedback").fetchSemanticsNodes().isNotEmpty()
-        }
+        // The feedback item is inside the LazyColumn and is not part of the
+        // semantics tree until it is brought into the composed viewport.
+        composeRule.onNodeWithTag("sale-screen-list")
+            .performScrollToNode(hasTestTag("sale-feedback"))
+        composeRule.onNodeWithTag("sale-feedback").assertIsDisplayed()
         assertTrue(saleRepository.observeSales(workspace.id).first().isEmpty())
         assertEquals(5_000L, database.stockMovementDao().getBalance(workspace.id, productA.id))
         assertEquals(500L, database.stockMovementDao().getBalance(workspace.id, productB.id))
