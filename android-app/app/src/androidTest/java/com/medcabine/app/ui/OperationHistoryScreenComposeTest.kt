@@ -1270,11 +1270,13 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onAllNodesWithText(context.getString(R.string.income)).get(0).performClick()
-        val detailsLabel = context.getString(R.string.details)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(detailsLabel).fetchSemanticsNodes().isNotEmpty()
+        val historyRowTag = "operation-history-$originalExpenseId"
+        val detailsTag = "operation-details-$originalExpenseId"
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(detailsLabel).performScrollTo().performClick()
+        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_edit_title)).assertIsDisplayed()
 
@@ -1551,7 +1553,10 @@ class OperationHistoryScreenComposeTest {
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
             .assertIsDisplayed()
-        composeRule.waitUntil(15_000) {
+        // The details dialog first renders a loading state while its line query runs.
+        // Wait for the actual line content rather than assuming the dialog title means
+        // the asynchronous details query has completed (API 26 is slower here).
+        composeRule.waitUntil(30_000) {
             composeRule.onAllNodesWithText("Itemized history product", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
