@@ -99,8 +99,8 @@ class OperationHistoryAdvancedRegressionBatchTest {
             Fixture("c", note = "Unrelated"))
     }
 
-    @Test fun emptySearchReturnsAllNonVoidedRows() = runBlocking {
-        assertIds(OperationHistoryFilter(search = ""), listOf("b", "a"),
+    @Test fun emptySearchReturnsAllRowsIncludingVoidedAuditRecords() = runBlocking {
+        assertIds(OperationHistoryFilter(search = ""), listOf("void", "b", "a"),
             Fixture("a", occurredAt = BASE),
             Fixture("b", occurredAt = BASE + 1),
             Fixture("void", occurredAt = BASE + 2, voided = true))
@@ -123,14 +123,14 @@ class OperationHistoryAdvancedRegressionBatchTest {
             Fixture("foreign", workspace = OTHER, occurredAt = BASE + 100))
     }
 
-    @Test fun voidedMatchingOperationIsExcludedFromSearchResults() = runBlocking {
-        assertIds(OperationHistoryFilter(search = "fuel"), listOf("active"),
+    @Test fun searchIncludesVoidedRowsForAuditCompleteness() = runBlocking {
+        assertIds(OperationHistoryFilter(search = "fuel"), listOf("active", "voided"),
             Fixture("active", note = "Fuel"),
             Fixture("voided", note = "Fuel", voided = true))
     }
 
-    @Test fun voidedRowsAreRemovedBeforePageLimitIsApplied() = runBlocking {
-        assertIds(OperationHistoryFilter(limit = 2), listOf("active-new", "active-old"),
+    @Test fun voidedAuditRowsAreIncludedBeforePageLimitIsApplied() = runBlocking {
+        assertIds(OperationHistoryFilter(limit = 2), listOf("void-new", "active-new"),
             Fixture("void-new", occurredAt = BASE + 3, voided = true),
             Fixture("active-new", occurredAt = BASE + 2),
             Fixture("void-old", occurredAt = BASE + 1, voided = true),
@@ -430,9 +430,9 @@ class OperationHistoryAdvancedRegressionBatchTest {
             Fixture("end", occurredAt = BASE + 5))
     }
 
-    @Test fun searchAndTypeFilteringExcludeVoidedRowsBeforeSorting() = runBlocking {
+    @Test fun searchAndTypeFilteringRetainVoidedAuditRowsInSortOrder() = runBlocking {
         assertIds(OperationHistoryFilter(operationType = OperationType.EXPENSE, search = "fuel"),
-            listOf("active"),
+            listOf("voided-new", "active"),
             Fixture("voided-new", note = "Fuel", occurredAt = BASE + 2, voided = true),
             Fixture("active", note = "Fuel", occurredAt = BASE + 1),
             Fixture("wrong-type", type = OperationType.INCOME.name, note = "Fuel"))
