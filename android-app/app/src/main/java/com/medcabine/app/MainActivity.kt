@@ -70,10 +70,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/zip")
     ) { destination ->
         if (destination == null) {
-            backupStatus.value = "Export annulé. Aucune sauvegarde n'a été créée."
+            backupStatus.value = getString(R.string.backup_cancelled)
         } else {
             lifecycleScope.launch {
-                backupStatus.value = "Création de la sauvegarde en cours…"
+                backupStatus.value = getString(R.string.backup_creating)
                 try {
                     val app = application as MedCabineApplication
                     val session = app.databaseSessionController.currentSession()
@@ -91,11 +91,11 @@ class MainActivity : ComponentActivity() {
                     )
                     val metadata = exporter.exportToNewDocument(destination, System.currentTimeMillis())
                     backupStatus.value =
-                        "Sauvegarde créée avec succès. Version du schéma : ${metadata.schemaVersion}."
+                        getString(R.string.backup_created_schema, metadata.schemaVersion)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    backupStatus.value = "Échec de la sauvegarde : ${failure.message ?: "erreur inconnue"}"
+                    backupStatus.value = getString(R.string.backup_failed, failure.message ?: getString(R.string.unknown_error))
                 }
             }
         }
@@ -115,8 +115,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             MedCabineTheme {
                 StartupStatusScreen(
-                    title = "Vérification de la sécurité",
-                    message = "Vérification des fichiers de restauration avant l'ouverture de la base de données…"
+                    title = getString(R.string.startup_security_check),
+                    message = getString(R.string.startup_restore_check)
                 )
             }
         }
@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
                 throw cancelled
             } catch (failure: Exception) {
                 com.medcabine.app.data.backup.UnifiedRestoreRecoveryDecision.preserve(
-                    "Startup inspection failed: ${failure.message ?: failure.javaClass.simpleName}"
+                    getString(R.string.startup_inspection_failed, failure.message ?: failure.javaClass.simpleName)
                 )
             }
 
@@ -145,12 +145,12 @@ class MainActivity : ComponentActivity() {
             ) {
                 val reason = decision.journalDecision?.reason
                     ?: decision.ledgerDecision?.reason
-                    ?: "Recovery evidence is incomplete. All database files have been preserved."
+                    ?: getString(R.string.startup_recovery_evidence_incomplete)
                 setContent {
                     MedCabineTheme {
                         StartupStatusScreen(
-                            title = "Démarrage sécurisé interrompu",
-                            message = "Le démarrage est bloqué car la récupération n'a pas atteint un état sûr. Les fichiers restants sont préservés; une étape de récupération durable peut déjà avoir été exécutée. Ne supprimez aucun fichier.\n\n$reason"
+                            title = getString(R.string.startup_blocked_title),
+                            message = getString(R.string.startup_blocked_message, reason)
                         )
                     }
                 }
@@ -164,8 +164,8 @@ class MainActivity : ComponentActivity() {
                 setContent {
                     MedCabineTheme {
                         StartupStatusScreen(
-                            title = "Impossible d'ouvrir la base de données",
-                            message = "La vérification de restauration est terminée, mais Room n'a pas pu ouvrir une session valide. Aucune opération de réparation automatique n'a été tentée.\\n\\n${failure.message ?: failure.javaClass.simpleName}"
+                            title = getString(R.string.startup_database_open_failed_title),
+                            message = getString(R.string.startup_database_open_failed_message, failure.message ?: failure.javaClass.simpleName)
                         )
                     }
                 }
