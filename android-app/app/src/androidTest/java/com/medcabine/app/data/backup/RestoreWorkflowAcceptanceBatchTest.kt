@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.MainActivity
 import com.medcabine.app.MedCabineApplication
+import com.medcabine.app.data.local.MedCabineDatabaseSession
 import com.medcabine.app.data.local.WorkspaceEntity
 import com.medcabine.app.data.readString
 import java.io.ByteArrayInputStream
@@ -100,7 +101,7 @@ class RestoreWorkflowAcceptanceBatchTest {
     }
 
     private suspend fun createArchive(
-        session: com.medcabine.app.data.local.DatabaseSession,
+        session: MedCabineDatabaseSession,
         timestamp: Long
     ): ByteArray {
         val output = ByteArrayOutputStream()
