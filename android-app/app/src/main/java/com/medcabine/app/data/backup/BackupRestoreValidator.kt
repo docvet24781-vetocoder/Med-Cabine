@@ -39,6 +39,15 @@ class BackupRestoreValidator(
             require(backup.metadata.schemaVersion in 1..supportedSchemaVersion) {
                 "The backup schema version is not supported."
             }
+            require(backup.metadata.databaseSha256.matches(Regex("^[a-f0-9]{64}$"))) {
+                "The backup database checksum metadata is invalid."
+            }
+            val actualDigest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(backup.databaseFile.readBytes())
+                .joinToString("") { "%02x".format(it) }
+            require(actualDigest == backup.metadata.databaseSha256) {
+                "The extracted backup database no longer matches its validated checksum."
+            }
 
             val databaseName = "med-cabine-restore-preflight-${UUID.randomUUID()}.db"
             val stagedFile = appContext.getDatabasePath(databaseName)
