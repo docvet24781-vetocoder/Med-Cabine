@@ -20,6 +20,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.R
+import com.medcabine.app.data.readInt
 import com.medcabine.app.data.CatalogueRepository
 import com.medcabine.app.data.SaleRepository
 import com.medcabine.app.data.local.MedCabineDatabase
