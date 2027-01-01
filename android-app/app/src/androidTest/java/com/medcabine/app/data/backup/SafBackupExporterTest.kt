@@ -123,7 +123,7 @@ class SafBackupExporterFailureBoundaryTest {
 
     @Test
     fun invalidTimestampIsRejectedBeforeOpeningOrDeletingDocument() {
-        val store = TrackingDocumentStore()
+        val store = TrackingDocumentStore(destination)
         val exporter = SafBackupExporter(store) { _, _ -> metadata }
 
         assertThrows(IllegalArgumentException::class.java) {
@@ -138,7 +138,7 @@ class SafBackupExporterFailureBoundaryTest {
     fun outputCloseFailureDeletesPartialDocumentAndPropagatesCloseError() {
         val closeFailure = IOException("Injected output close failure.")
         val output = CloseFailingOutputStream(closeFailure)
-        val store = TrackingDocumentStore(output)
+        val store = TrackingDocumentStore(destination, output)
         val exporter = SafBackupExporter(store) { destinationStream, _ ->
             destinationStream.write(byteArrayOf(4, 5, 6))
             metadata
@@ -158,7 +158,7 @@ class SafBackupExporterFailureBoundaryTest {
     fun documentDeletionFailureIsSuppressedWithoutReplacingOriginalWriteFailure() {
         val writeFailure = IOException("Original archive write failure.")
         val deleteFailure = IOException("Injected SAF deletion failure.")
-        val store = TrackingDocumentStore(deleteFailure = deleteFailure)
+        val store = TrackingDocumentStore(destination, deleteFailure = deleteFailure)
         val exporter = SafBackupExporter(store) { _, _ -> throw writeFailure }
 
         val thrown = assertThrows(IOException::class.java) {
@@ -171,6 +171,7 @@ class SafBackupExporterFailureBoundaryTest {
     }
 
     private class TrackingDocumentStore(
+        private val expectedDestination: Uri,
         private val output: OutputStream = ByteArrayOutputStream(),
         private val deleteFailure: IOException? = null
     ) : BackupDocumentStore {
@@ -180,13 +181,13 @@ class SafBackupExporterFailureBoundaryTest {
             private set
 
         override fun openOutputStream(uri: Uri): OutputStream {
-            assertEquals(destination, uri)
+            assertEquals(expectedDestination, uri)
             openCount++
             return output
         }
 
         override fun deleteDocument(uri: Uri) {
-            assertEquals(destination, uri)
+            assertEquals(expectedDestination, uri)
             deleteFailure?.let { throw it }
             deleted = true
         }
