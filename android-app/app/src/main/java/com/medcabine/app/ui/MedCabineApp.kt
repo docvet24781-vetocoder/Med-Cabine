@@ -70,7 +70,8 @@ fun MedCabineApp(
     onConfirmRestore: (Uri) -> Unit = {},
     onCancelRestore: () -> Unit = {},
     restoreStatus: String? = null,
-    restoreInProgress: Boolean = false
+    restoreInProgress: Boolean = false,
+    onLanguageSelected: (String) -> Unit = {}
 ) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     var selectedWorkspaceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -83,6 +84,7 @@ fun MedCabineApp(
     var showDashboard by rememberSaveable { mutableStateOf(false) }
     var showInventory by rememberSaveable { mutableStateOf(false) }
     var showSale by rememberSaveable { mutableStateOf(false) }
+    var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
 
@@ -178,6 +180,10 @@ fun MedCabineApp(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showLanguageDialog = true }) {
+                    Text(stringResource(R.string.language))
+                }
             }
         }
     ) { contentPadding ->
@@ -236,6 +242,22 @@ fun MedCabineApp(
                 }
             }
         }
+    }
+
+    if (showLanguageDialog) {
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            title = { Text(stringResource(R.string.choose_language)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showLanguageDialog = false; onLanguageSelected("ar") }, modifier = Modifier.fillMaxWidth().testTag("language-option-ar")) { Text("العربية") }
+                    TextButton(onClick = { showLanguageDialog = false; onLanguageSelected("fr") }, modifier = Modifier.fillMaxWidth().testTag("language-option-fr")) { Text("Français") }
+                    TextButton(onClick = { showLanguageDialog = false; onLanguageSelected("en") }, modifier = Modifier.fillMaxWidth().testTag("language-option-en")) { Text("English") }
+                    TextButton(onClick = { showLanguageDialog = false; onLanguageSelected("system") }, modifier = Modifier.fillMaxWidth().testTag("language-option-system")) { Text(stringResource(R.string.system_language)) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLanguageDialog = false }) { Text(stringResource(R.string.cancel)) } }
+        )
     }
 
     if (showCreateDialog) {
