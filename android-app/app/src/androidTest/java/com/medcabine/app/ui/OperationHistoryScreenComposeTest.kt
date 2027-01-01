@@ -110,15 +110,11 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        // Confirm the record exists in Room first. LazyColumn exposes only composed
-        // items, so scroll the list to materialize an off-screen row before querying it.
-        // Wait for the screen's collected Flow to publish the row, not merely
-        // for a separate Room query to observe it. API 26 can deliver the UI
-        // emission later than the database emission.
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag(historyRowTag).performScrollTo()
+        // Ask LazyColumn to materialize the row by stable key/tag. Waiting for
+        // semantics before scrolling deadlocks when the row is outside the viewport.
+        composeRule.onNodeWithTag("operation-history-list")
+            .performScrollToNode(hasTestTag(historyRowTag))
+        composeRule.onNodeWithTag(historyRowTag).assertIsDisplayed()
         composeRule.onNodeWithTag("operation-note-$originalOperationId").assertIsDisplayed()
         composeRule.onNodeWithTag(detailsTag).performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.operation_details_title))
