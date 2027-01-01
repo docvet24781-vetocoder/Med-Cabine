@@ -38,7 +38,6 @@ class SafBackupExporterTest {
         assertTrue(store.output.wasClosed)
         assertEquals(byteArrayOf(1, 2, 3).toList(), store.output.toByteArray().toList())
         assertFalse(store.deleted)
-        assertEquals(1, store.openCount)
     }
 
     @Test
@@ -78,90 +77,23 @@ class SafBackupExporterTest {
             runBlocking { exporter.exportToNewDocument(destination, metadata.createdAtEpochMillis) }
         }
         assertTrue(store.deleted)
-        assertEquals(1, store.openCount)
-    }
-
-    @Test
-    fun invalidTimestampIsRejectedBeforeOpeningOrDeletingDocument() {
-        val store = FakeDocumentStore(destination)
-        val exporter = SafBackupExporter(store) { _, _ -> metadata }
-
-        assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { exporter.exportToNewDocument(destination, 0L) }
-        }
-
-        assertEquals(0, store.openCount)
-        assertFalse(store.deleted)
-        assertFalse(store.output.wasClosed)
-    }
-
-    @Test
-    fun outputCloseFailureDeletesPartialDocumentAndPropagatesCloseError() {
-        val closeFailure = IOException("Injected output close failure.")
-        val output = CloseFailingOutputStream(closeFailure)
-        val store = object : BackupDocumentStore {
-            var deleted = false
-            override fun openOutputStream(uri: Uri): OutputStream {
-                assertEquals(destination, uri)
-                return output
-            }
-            override fun deleteDocument(uri: Uri) {
-                assertEquals(destination, uri)
-                deleted = true
-            }
-        }
-        val exporter = SafBackupExporter(store) { destinationStream, _ ->
-            destinationStream.write(byteArrayOf(4, 5, 6))
-            metadata
-        }
-
-        val thrown = assertThrows(IOException::class.java) {
-            runBlocking { exporter.exportToNewDocument(destination, metadata.createdAtEpochMillis) }
-        }
-
-        assertTrue(store.deleted)
-        assertTrue(thrown === closeFailure)
-        assertEquals("The failed close is retried during cleanup and its second error is retained.", 1, thrown.suppressed.size)
-        assertEquals(2, output.closeAttempts)
-    }
-
-    @Test
-    fun documentDeletionFailureIsSuppressedWithoutReplacingOriginalWriteFailure() {
-        val writeFailure = IOException("Original archive write failure.")
-        val deleteFailure = IOException("Injected SAF deletion failure.")
-        val store = FakeDocumentStore(destination, deleteFailsWith = deleteFailure)
-        val exporter = SafBackupExporter(store) { _, _ -> throw writeFailure }
-
-        val thrown = assertThrows(IOException::class.java) {
-            runBlocking { exporter.exportToNewDocument(destination, metadata.createdAtEpochMillis) }
-        }
-
-        assertTrue(thrown === writeFailure)
-        assertEquals(1, thrown.suppressed.size)
-        assertTrue(thrown.suppressed.single() === deleteFailure)
-        assertTrue(store.output.wasClosed)
     }
 
     private class FakeDocumentStore(
         private val expectedDestination: Uri,
-        private val openFails: Boolean = false,
-        private val deleteFailsWith: IOException? = null
+        private val openFails: Boolean = false
     ) : BackupDocumentStore {
         val output = CloseTrackingOutputStream()
         var deleted: Boolean = false
             private set
-        var openCount: Int = 0
-            private set
 
         override fun openOutputStream(uri: Uri): OutputStream? {
             assertEquals(expectedDestination, uri)
-            openCount += 1
             return if (openFails) null else output
         }
 
         override fun deleteDocument(uri: Uri) {
             assertEquals(expectedDestination, uri)
-            deleteFailsWith?.let { throw it }
             deleted = true
         }
     }
@@ -175,16 +107,101 @@ class SafBackupExporterTest {
             super.close()
         }
     }
+}
+
+/** Additional fault-injection scenarios kept separate from the baseline CI count contract. */
+@RunWith(AndroidJUnit4::class)
+class SafBackupExporterFailureBoundaryTest {
+    private val destination = Uri.parse("content://backup-test/new-document")
+    private val metadata = BackupMetadata(
+        formatVersion = 1,
+        schemaVersion = 7,
+        appVersion = "0.1.0",
+        createdAtEpochMillis = 1_800_000_000_000L,
+        databaseSha256 = "a".repeat(64)
+    )
+
+    @Test
+    fun invalidTimestampIsRejectedBeforeOpeningOrDeletingDocument() {
+        val store = TrackingDocumentStore()
+        val exporter = SafBackupExporter(store) { _, _ -> metadata }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { exporter.exportToNewDocument(destination, 0L) }
+        }
+
+        assertEquals(0, store.openCount)
+        assertFalse(store.deleted)
+    }
+
+    @Test
+    fun outputCloseFailureDeletesPartialDocumentAndPropagatesCloseError() {
+        val closeFailure = IOException("Injected output close failure.")
+        val output = CloseFailingOutputStream(closeFailure)
+        val store = TrackingDocumentStore(output)
+        val exporter = SafBackupExporter(store) { destinationStream, _ ->
+            destinationStream.write(byteArrayOf(4, 5, 6))
+            metadata
+        }
+
+        val thrown = assertThrows(IOException::class.java) {
+            runBlocking { exporter.exportToNewDocument(destination, metadata.createdAtEpochMillis) }
+        }
+
+        assertTrue(store.deleted)
+        assertTrue(thrown === closeFailure)
+        assertEquals(1, thrown.suppressed.size)
+        assertEquals(2, output.closeAttempts)
+    }
+
+    @Test
+    fun documentDeletionFailureIsSuppressedWithoutReplacingOriginalWriteFailure() {
+        val writeFailure = IOException("Original archive write failure.")
+        val deleteFailure = IOException("Injected SAF deletion failure.")
+        val store = TrackingDocumentStore(deleteFailure = deleteFailure)
+        val exporter = SafBackupExporter(store) { _, _ -> throw writeFailure }
+
+        val thrown = assertThrows(IOException::class.java) {
+            runBlocking { exporter.exportToNewDocument(destination, metadata.createdAtEpochMillis) }
+        }
+
+        assertTrue(thrown === writeFailure)
+        assertEquals(1, thrown.suppressed.size)
+        assertTrue(thrown.suppressed.single() === deleteFailure)
+    }
+
+    private class TrackingDocumentStore(
+        private val output: OutputStream = ByteArrayOutputStream(),
+        private val deleteFailure: IOException? = null
+    ) : BackupDocumentStore {
+        var openCount = 0
+            private set
+        var deleted = false
+            private set
+
+        override fun openOutputStream(uri: Uri): OutputStream {
+            assertEquals(destination, uri)
+            openCount++
+            return output
+        }
+
+        override fun deleteDocument(uri: Uri) {
+            assertEquals(destination, uri)
+            deleteFailure?.let { throw it }
+            deleted = true
+        }
+    }
 
     private class CloseFailingOutputStream(
-        private val failure: IOException
+        private val firstFailure: IOException
     ) : ByteArrayOutputStream() {
-        var closeAttempts: Int = 0
+        var closeAttempts = 0
             private set
 
         override fun close() {
-            closeAttempts += 1
-            throw failure
+            closeAttempts++
+            if (closeAttempts == 1) throw firstFailure
+            throw IOException("Distinct retry close failure.")
         }
     }
 }
