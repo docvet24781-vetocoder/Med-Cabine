@@ -333,4 +333,7 @@
     <string name="operation_items">Articles</string>
     <string name="quantity_value">Quantité : %1$s</string>
     <string name="unit_price_value">Prix unitaire : %1$s</string>
+    <string name="language">Langue</string>
+        <string name="choose_language">Choisir la langue</string>
+        <string name="system_language">Langue de l’appareil</string>
 </resources>
