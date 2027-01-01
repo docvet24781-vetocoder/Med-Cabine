@@ -209,12 +209,9 @@ class PaymentAllocationLifecycleBatchTest {
         val payment = repository.recordPaymentAcrossPurchases(SOURCE, listOf(p), 300L)
         repository.voidLinkedOperation(SOURCE, payment.id)
         assertTrue(db.operationDao().getById(SOURCE, payment.id)!!.isVoided)
-        assertEquals(800L, repository.observeDashboardBalance())
-    }
-
-    private suspend fun OperationRepository.observeDashboardBalance(): Long {
-        val purchase = db.operationDao().getById(SOURCE, purchaseIdsForAssertion.single())
-        return purchase?.amountMinor ?: 0L
+        val balance = db.operationDao().getOpenPurchaseBalancesForFifo(SOURCE).single()
+        assertEquals(p, balance.purchaseOperationId)
+        assertEquals(800L, balance.outstandingAmountMinor)
     }
 
     private companion object {
@@ -225,5 +222,4 @@ class PaymentAllocationLifecycleBatchTest {
         const val NOW = 1_800_000_000_000L
     }
 
-    private val purchaseIdsForAssertion = mutableListOf<String>()
 }
