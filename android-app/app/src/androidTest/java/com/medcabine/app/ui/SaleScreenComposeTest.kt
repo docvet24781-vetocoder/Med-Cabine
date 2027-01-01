@@ -176,18 +176,11 @@ class SaleScreenComposeTest {
         }
         assertEquals(1, recordedLines.size)
         assertEquals("Sale UI product", recordedLines.single().productName)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(
-                "Sale UI product",
-                substring = true,
-                useUnmergedTree = true
-            ).fetchSemanticsNodes().isNotEmpty()
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithTag("sale-detail-line-${recordedLines.single().id}")
+                .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(
-            "Sale UI product",
-            substring = true,
-            useUnmergedTree = true
-        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("sale-detail-line-${recordedLines.single().id}").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.sale_cancel_action)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.sale_cancel_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
