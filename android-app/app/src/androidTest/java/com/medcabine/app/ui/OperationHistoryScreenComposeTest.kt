@@ -1270,8 +1270,8 @@ class OperationHistoryScreenComposeTest {
         }
 
         composeRule.onAllNodesWithText(context.getString(R.string.income)).get(0).performClick()
-        val historyRowTag = "operation-history-$originalExpenseId"
-        val detailsTag = "operation-details-$originalExpenseId"
+        val historyRowTag = "operation-history-$originalIncomeId"
+        val detailsTag = "operation-details-$originalIncomeId"
         composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithTag(historyRowTag).fetchSemanticsNodes().isNotEmpty()
         }
