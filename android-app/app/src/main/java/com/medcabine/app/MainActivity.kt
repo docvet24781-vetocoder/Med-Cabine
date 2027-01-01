@@ -51,6 +51,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     private val backupStatus = androidx.compose.runtime.mutableStateOf<String?>(null)
     private val pendingRestoreDocument = androidx.compose.runtime.mutableStateOf<Uri?>(null)
     private val selectRestoreDocument = registerForActivityResult(
@@ -227,7 +231,11 @@ class MainActivity : ComponentActivity() {
                             },
                             onCancelRestore = { pendingRestoreDocument.value = null },
                             restoreStatus = app.restoreStatus.value,
-                            restoreInProgress = app.restoreInProgress.value
+                            restoreInProgress = app.restoreInProgress.value,
+                            onLanguageSelected = { language ->
+                                AppLocale.save(this@MainActivity, language)
+                                recreate()
+                            }
                         )
                     }
                 }
