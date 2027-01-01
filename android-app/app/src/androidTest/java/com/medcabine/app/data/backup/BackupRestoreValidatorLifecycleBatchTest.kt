@@ -92,6 +92,50 @@ class BackupRestoreValidatorLifecycleBatchTest {
     }
 
     @Test
+    fun changedExtractedDatabaseIsRejectedByChecksumBeforePrivateStaging() = runBlocking {
+        val source = createValidDatabase("checksum-mismatch")
+        val backup = validatedBackup(source)
+        source.appendBytes(byteArrayOf(0x41, 0x42, 0x43))
+        val stagedBefore = stagedRestoreDatabaseNames()
+        try {
+            val failure = runCatching {
+                BackupRestoreValidator(context).validate(backup)
+            }.exceptionOrNull()
+
+            assertNotNull("A database changed after archive validation must be rejected.", failure)
+            assertTrue("Checksum rejection must happen before creating a private Room copy.",
+                stagedBefore == stagedRestoreDatabaseNames())
+            assertTrue("The extracted source must remain available for diagnosis.", source.isFile)
+        } finally {
+            source.delete()
+            deleteSidecars(source)
+        }
+    }
+
+    @Test
+    fun unsupportedMetadataSchemaIsRejectedBeforePrivateStaging() = runBlocking {
+        val source = createValidDatabase("unsupported-metadata")
+        val backup = validatedBackup(
+            source,
+            schemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION + 1
+        )
+        val stagedBefore = stagedRestoreDatabaseNames()
+        try {
+            val failure = runCatching {
+                BackupRestoreValidator(context).validate(backup)
+            }.exceptionOrNull()
+
+            assertNotNull("Future schema metadata must be rejected before Room is opened.", failure)
+            assertTrue("Metadata rejection must not leave a staging database.",
+                stagedBefore == stagedRestoreDatabaseNames())
+            assertTrue(source.isFile)
+        } finally {
+            source.delete()
+            deleteSidecars(source)
+        }
+    }
+
+    @Test
     fun closingValidatedRestoreDatabaseTwiceRemainsSafeAndLeavesNoSidecars() = runBlocking {
         val source = createValidDatabase("idempotent-close")
         val validated = BackupRestoreValidator(context).validate(validatedBackup(source))
@@ -135,13 +179,16 @@ class BackupRestoreValidatorLifecycleBatchTest {
         return context.getDatabasePath(name)
     }
 
-    private fun validatedBackup(file: File) = ValidatedBackup(
+    private fun validatedBackup(
+        file: File,
+        schemaVersion: Int = BackupRestoreValidator.CURRENT_SCHEMA_VERSION
+    ) = ValidatedBackup(
         metadata = BackupMetadata(
             formatVersion = BackupArchiveCodec.CURRENT_FORMAT_VERSION,
-            schemaVersion = BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
+            schemaVersion = schemaVersion,
             appVersion = "1.0.0",
             createdAtEpochMillis = 1_800_000_000_000L,
-            databaseSha256 = "0".repeat(64)
+            databaseSha256 = file.sha256()
         ),
         databaseFile = file
     )
