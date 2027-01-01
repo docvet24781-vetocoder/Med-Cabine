@@ -172,12 +172,16 @@ class BackupArchiveServiceLifecycleBatchTest {
             assertFalse(second.wasClosed)
             assertTrue(first.size() > 0)
             assertTrue(second.size() > 0)
-            assertEquals(firstMetadata, BackupArchiveCodec.validateAndExtract(
+            val firstValidated = BackupArchiveCodec.validateAndExtract(
                 ByteArrayInputStream(first.toByteArray()), firstStage, 7
-            ).use { it.metadata })
-            assertEquals(secondMetadata, BackupArchiveCodec.validateAndExtract(
+            )
+            val secondValidated = BackupArchiveCodec.validateAndExtract(
                 ByteArrayInputStream(second.toByteArray()), secondStage, 7
-            ).use { it.metadata })
+            )
+            assertEquals(firstMetadata, firstValidated.metadata)
+            assertTrue(firstValidated.databaseFile.isFile)
+            assertEquals(secondMetadata, secondValidated.metadata)
+            assertTrue(secondValidated.databaseFile.isFile)
             assertEquals(before, snapshotFiles(directory))
         } finally {
             releaseArchives.complete(Unit)
