@@ -336,4 +336,20 @@
     <string name="language">Langue</string>
         <string name="choose_language">Choisir la langue</string>
         <string name="system_language">Langue de l’appareil</string>
+    <string name="backup_cancelled">Sauvegarde annulée. Aucune copie n’a été créée.</string>
+    <string name="backup_creating">Création de la sauvegarde en cours…</string>
+    <string name="backup_created_schema">Sauvegarde créée. Version du schéma : %1$s.</string>
+    <string name="backup_failed">Échec de la sauvegarde : %1$s</string>
+    <string name="startup_security_check">Vérification de la sécurité</string>
+    <string name="startup_restore_check">Vérification des fichiers de restauration avant l’ouverture de la base de données…</string>
+    <string name="startup_inspection_failed">Échec de l’inspection au démarrage : %1$s</string>
+    <string name="startup_recovery_evidence_incomplete">Les preuves de récupération sont incomplètes. Tous les fichiers de la base de données ont été préservés.</string>
+    <string name="startup_blocked_title">Démarrage sécurisé interrompu</string>
+    <string name="startup_blocked_message">Le démarrage est bloqué car la récupération n’a pas atteint un état sûr. Les fichiers restants sont préservés ; une étape de récupération durable peut déjà avoir été exécutée. Ne supprimez aucun fichier.
+
+%1$s</string>
+    <string name="startup_database_open_failed_title">Impossible d’ouvrir la base de données</string>
+    <string name="startup_database_open_failed_message">La vérification de restauration est terminée, mais Room n’a pas pu ouvrir une session valide. Aucune réparation automatique n’a été tentée.
+
+%1$s</string>
 </resources>
