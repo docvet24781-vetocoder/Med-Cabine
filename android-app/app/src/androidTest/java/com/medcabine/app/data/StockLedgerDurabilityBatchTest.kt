@@ -150,12 +150,12 @@ class StockLedgerDurabilityBatchTest {
         seedWorkspace(WORKSPACE)
         seedWorkspace(OTHER)
         seedProduct(PRODUCT, WORKSPACE)
-        seedProduct(PRODUCT, OTHER)
+        seedProduct(OTHER_PRODUCT, OTHER)
         operations().recordPurchase(WORKSPACE, listOf(PurchaseLineDraft(PRODUCT, 4_000L, 100L)), requestId = "durable-shop-buy")
-        operations().recordPurchase(OTHER, listOf(PurchaseLineDraft(PRODUCT, 9_000L, 100L)), requestId = "durable-personal-buy")
+        operations().recordPurchase(OTHER, listOf(PurchaseLineDraft(OTHER_PRODUCT, 9_000L, 100L)), requestId = "durable-personal-buy")
         reopenDatabase()
         assertEquals(4_000L, db().stockMovementDao().getBalance(WORKSPACE, PRODUCT))
-        assertEquals(9_000L, db().stockMovementDao().getBalance(OTHER, PRODUCT))
+        assertEquals(9_000L, db().stockMovementDao().getBalance(OTHER, OTHER_PRODUCT))
     }
 
     @Test
@@ -208,6 +208,7 @@ class StockLedgerDurabilityBatchTest {
         const val WORKSPACE = "durable-workspace"
         const val OTHER = "durable-other-workspace"
         const val PRODUCT = "durable-product"
+        const val OTHER_PRODUCT = "durable-other-product"
         const val FIXED_TIME = 1_800_000_000_000L
     }
 }
