@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,15 +86,22 @@ class AppLocaleInstrumentedTest {
     }
 
     @Test
-    fun persistedLanguageIsAppliedToANewActivityBaseContext() {
-        AppLocale.save(context, "fr")
-        val firstActivityBase = AppLocale.wrap(context)
-        assertEquals("fr", firstActivityBase.resources.configuration.locales[0].language)
-
-        // A newly created Activity receives a fresh base Context after process/activity recreation.
-        val recreatedActivityBase = AppLocale.wrap(context)
-        assertEquals("fr", recreatedActivityBase.resources.configuration.locales[0].language)
-        assertEquals("Langue", recreatedActivityBase.getString(R.string.language))
+    fun mainActivityRecreationKeepsTheSelectedLanguageAndLocalizedResources() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            listOf(
+                Triple("fr", "Langue", View.LAYOUT_DIRECTION_LTR),
+                Triple("ar", "اللغة", View.LAYOUT_DIRECTION_RTL),
+                Triple("en", "Language", View.LAYOUT_DIRECTION_LTR)
+            ).forEach { (language, expectedLabel, expectedDirection) ->
+                AppLocale.save(context, language)
+                scenario.recreate()
+                scenario.onActivity { activity ->
+                    assertEquals(language, activity.resources.configuration.locales[0].language)
+                    assertEquals(expectedLabel, activity.getString(R.string.language))
+                    assertEquals(expectedDirection, activity.resources.configuration.layoutDirection)
+                }
+            }
+        }
     }
 
     @Test
