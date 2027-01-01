@@ -161,14 +161,16 @@ class BackupArchiveServiceLifecycleBatchTest {
 
             withTimeout(10_000) { bothSnapshotsReady.await() }
             assertEquals(2, snapshotFiles(directory).size - before.size)
-            // Both exports still own gate operations until snapshot validation completes,
-            // but the Room writer leases have already been released at this hook.
+            // Both exports still own operation leases while snapshot validation is in progress.
+            // The gate releases these only after createSnapshot() returns to the service.
             assertEquals(2, gate.snapshot().activeOperations)
-            assertEquals(0, gate.snapshot().activeLeases)
+            assertEquals(2, gate.snapshot().activeLeases)
 
             releaseArchives.complete(Unit)
             val firstMetadata = firstExport.await()
             val secondMetadata = secondExport.await()
+            assertEquals(0, gate.snapshot().activeOperations)
+            assertEquals(0, gate.snapshot().activeLeases)
 
             assertFalse(first.wasClosed)
             assertFalse(second.wasClosed)
