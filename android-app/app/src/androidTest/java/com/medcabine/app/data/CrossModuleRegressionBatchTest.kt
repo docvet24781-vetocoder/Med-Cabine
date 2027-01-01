@@ -201,6 +201,41 @@ class CrossModuleRegressionBatchTest {
         assertTrue(runCatching{ops.observeHistory(S,OperationHistoryFilter(fromInclusive=N+10,toExclusive=N))}.isFailure)
     }
 
+    // 10 inventory read-contract boundary scenarios
+    @Test fun inv21_balanceObservationRejectsBlankWorkspace() {
+        assertTrue(runCatching { stock.observeBalances(" ") }.isFailure)
+    }
+    @Test fun inv22_balanceObservationRejectsQueryAboveMaximumLength() {
+        assertTrue(runCatching { stock.observeBalances(S, "q".repeat(101)) }.isFailure)
+    }
+    @Test fun inv23_balanceObservationAcceptsMaximumQueryLength() = runBlocking {
+        assertTrue(stock.observeBalances(S, "q".repeat(100)).first().isEmpty())
+    }
+    @Test fun inv24_balanceObservationTrimsSearchQuery() = runBlocking {
+        val rows = stock.observeBalances(S, "  batch-product  ").first()
+        assertEquals(listOf(P), rows.map { it.productId })
+    }
+    @Test fun inv25_movementObservationRejectsBlankWorkspace() {
+        assertTrue(runCatching { stock.observeMovements(" ", P) }.isFailure)
+    }
+    @Test fun inv26_movementObservationRejectsBlankProduct() {
+        assertTrue(runCatching { stock.observeMovements(S, " ") }.isFailure)
+    }
+    @Test fun inv27_movementObservationRejectsZeroLimit() {
+        assertTrue(runCatching { stock.observeMovements(S, P, 0) }.isFailure)
+    }
+    @Test fun inv28_movementObservationRejectsLimitAboveMaximum() {
+        assertTrue(runCatching { stock.observeMovements(S, P, 101) }.isFailure)
+    }
+    @Test fun inv29_movementObservationAcceptsMinimumLimit() = runBlocking {
+        stock.adjustStock(S, P, 10, "Minimum page", "inv29")
+        assertEquals(1, stock.observeMovements(S, P, 1).first().size)
+    }
+    @Test fun inv30_movementObservationAcceptsMaximumLimit() = runBlocking {
+        stock.adjustStock(S, P, 10, "Maximum page", "inv30")
+        assertEquals(1, stock.observeMovements(S, P, 100).first().size)
+    }
+
     private suspend fun add(workspace:String,type:String,amount:Long,at:Long,voided:Boolean=false,note:String?=null):OperationEntity {
         val row=OperationEntity("op-"+(++seq),workspace,type,amount,at,T,note,isVoided=voided)
         db.operationDao().insert(row); return row
