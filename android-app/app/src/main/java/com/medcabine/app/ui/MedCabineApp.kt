@@ -1,6 +1,7 @@
 package com.medcabine.app.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +85,21 @@ fun MedCabineApp(
     var showSale by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
+
+    val hasOpenScreen = showSale || showInventory || showDashboard || showOperationHistory ||
+        showOperationEntry || showPayments || showPurchase || showCatalogue
+    BackHandler(enabled = hasOpenScreen) {
+        when {
+            showSale -> showSale = false
+            showInventory -> showInventory = false
+            showDashboard -> showDashboard = false
+            showOperationHistory -> showOperationHistory = false
+            showOperationEntry -> showOperationEntry = false
+            showPayments -> showPayments = false
+            showPurchase -> showPurchase = false
+            showCatalogue -> showCatalogue = false
+        }
+    }
 
     if (showSale && selectedWorkspace != null) {
         SaleScreen(workspace = selectedWorkspace, viewModel = saleViewModel, onBack = { showSale = false })
