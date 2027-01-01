@@ -126,7 +126,7 @@ class StockLedgerDurabilityBatchTest {
         inventory().adjustStock(WORKSPACE, PRODUCT, 2_750L, "Physical count", "durable-adjustment")
         reopenDatabase()
         assertEquals(2_750L, db().stockMovementDao().getBalance(WORKSPACE, PRODUCT))
-        assertEquals(1, db().readInt("SELECT COUNT(*) FROM stock_movements WHERE idempotencyKey='durable-adjustment' AND note='Physical count'"))
+        assertEquals(1, db().readInt("SELECT COUNT(*) FROM stock_movements WHERE idempotencyKey='stock-adjustment:durable-adjustment' AND movementType='ADJUSTMENT_IN' AND note='Physical count'"))
     }
 
     @Test
