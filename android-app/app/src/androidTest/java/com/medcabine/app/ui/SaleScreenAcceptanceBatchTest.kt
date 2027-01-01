@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
@@ -143,7 +145,10 @@ class SaleScreenAcceptanceBatchTest {
     }
 
     private fun confirmSave() {
-        composeRule.onNodeWithTag("sale-confirm-button").performScrollTo().performClick()
+        // The confirm button is in a LazyColumn item that may not be composed yet.
+        composeRule.onNodeWithTag("sale-screen-list")
+            .performScrollToNode(hasTestTag("sale-confirm-button"))
+        composeRule.onNodeWithTag("sale-confirm-button").performClick()
         composeRule.onNodeWithTag("sale-confirm-dialog-title", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
     }
