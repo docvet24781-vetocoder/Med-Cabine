@@ -114,7 +114,7 @@ class BackupRestoreValidatorLifecycleBatchTest {
         }
     }
 
-    private fun createValidDatabase(label: String): File {
+    private suspend fun createValidDatabase(label: String): File {
         val name = "validator-source-$label-${UUID.randomUUID()}.db".also(databaseNames::add)
         val database = MedCabineDatabaseFactory.create(context, name)
         try {
