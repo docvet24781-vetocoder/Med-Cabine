@@ -85,6 +85,28 @@ class SafBackupImporterFailureBoundaryTest {
     }
 
     @Test
+    fun nullInputStreamDoesNotCreateStagingDirectoryOrTouchSource() {
+        val parent = Files.createTempDirectory("saf-import-null-input").toFile()
+        val root = File(parent, "staging")
+        val store = FailureBoundaryInputStore { null }
+        val importer = SafBackupImporter(store, root, 7)
+
+        try {
+            val actual = assertThrows(IOException::class.java) {
+                kotlinx.coroutines.runBlocking { importer.importFromDocument(source) }
+            }
+            assertTrue(
+                "A null SAF stream must produce the documented open failure.",
+                actual.message.orEmpty().contains("could not be opened")
+            )
+            assertFalse("A null input must not create the staging root.", root.exists())
+            assertFalse("The original SAF document must remain untouched.", store.sourceDeleted)
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
     fun inputOpenFailureDoesNotCreateStagingDirectoryOrTouchSource() {
         val parent = Files.createTempDirectory("saf-import-open-failure").toFile()
         val root = File(parent, "staging")
@@ -169,10 +191,10 @@ class SafBackupImporterFailureBoundaryTest {
     }
 
     private class FailureBoundaryInputStore(
-        private val open: () -> InputStream
+        private val open: () -> InputStream?
     ) : BackupInputDocumentStore {
         var sourceDeleted: Boolean = false
-        override fun openInputStream(uri: Uri): InputStream = open()
+        override fun openInputStream(uri: Uri): InputStream? = open()
     }
 
     private open class TrackingFailureInputStream : ByteArrayInputStream(byteArrayOf(1, 2, 3)) {
