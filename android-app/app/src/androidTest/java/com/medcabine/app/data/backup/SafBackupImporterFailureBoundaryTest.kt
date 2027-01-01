@@ -61,6 +61,30 @@ class SafBackupImporterFailureBoundaryTest {
     }
 
     @Test
+    fun stagingRootCreationFailureClosesInputAndPreservesBlockingParentFile() {
+        val parent = Files.createTempDirectory("saf-import-root-create-failure").toFile()
+        val blockingParent = File(parent, "parent-file").apply { writeText("preserve-parent") }
+        val root = File(blockingParent, "staging")
+        val input = TrackingFailureInputStream()
+        val store = FailureBoundaryInputStore { input }
+        val importer = SafBackupImporter(store, root, 7)
+
+        try {
+            val actual = assertThrows(IOException::class.java) {
+                kotlinx.coroutines.runBlocking { importer.importFromDocument(source) }
+            }
+            assertTrue("Input must close when the staging root cannot be created.", input.wasClosed)
+            assertTrue("The blocking parent must remain a regular file.", blockingParent.isFile)
+            assertEquals("preserve-parent", blockingParent.readText())
+            assertFalse("The impossible staging root must not be created.", root.exists())
+            assertFalse("The original SAF document must remain untouched.", store.sourceDeleted)
+            assertTrue("The creation failure should be reported.", actual.message.orEmpty().contains("create"))
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
     fun inputOpenFailureDoesNotCreateStagingDirectoryOrTouchSource() {
         val parent = Files.createTempDirectory("saf-import-open-failure").toFile()
         val root = File(parent, "staging")
