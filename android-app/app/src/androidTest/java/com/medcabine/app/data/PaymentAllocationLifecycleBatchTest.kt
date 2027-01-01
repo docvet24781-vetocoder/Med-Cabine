@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.WorkspaceEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -117,7 +118,7 @@ class PaymentAllocationLifecycleBatchTest {
     @Test
     fun paymentRejectsUnknownPurchaseWithoutWritingPayment() = runBlocking {
         assertTrue(runCatching { repository.recordPaymentAcrossPurchases(SOURCE, listOf("missing"), 100L) }.isFailure)
-        assertEquals(0, db.operationDao().observePage(SOURCE, 50, 0).let { kotlinx.coroutines.flow.first(it).size })
+        assertEquals(0, db.operationDao().observePage(SOURCE, 50, 0).first().size)
     }
 
     @Test
@@ -131,7 +132,7 @@ class PaymentAllocationLifecycleBatchTest {
     fun paymentRejectsAmountAboveOutstandingAndDoesNotPersist() = runBlocking {
         val p = purchase(amount = 500L)
         assertTrue(runCatching { repository.recordPaymentAcrossPurchases(SOURCE, listOf(p), 501L) }.isFailure)
-        assertEquals(0, db.operationDao().observePage(SOURCE, 50, 0).let { kotlinx.coroutines.flow.first(it).count { row -> row.operationType == OperationType.PAYMENT.name } })
+        assertEquals(0, db.operationDao().observePage(SOURCE, 50, 0).first().count { row -> row.operationType == OperationType.PAYMENT.name })
     }
 
     @Test
