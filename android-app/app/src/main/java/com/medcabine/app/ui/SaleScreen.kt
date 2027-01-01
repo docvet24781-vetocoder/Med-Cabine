@@ -483,7 +483,10 @@ fun SaleScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text((sale.customerName ?: stringResource(R.string.sale_customer_unspecified)) + " · " + formatSaleDate(sale.occurredAt))
                     saleLines.forEach { line ->
-                        Text(line.productName + " — " + QuantityAmount.formatMilliUnits(line.quantityMilli) + " " + line.unit)
+                        Text(
+                            line.productName + " — " + QuantityAmount.formatMilliUnits(line.quantityMilli) + " " + line.unit,
+                            modifier = Modifier.testTag("sale-detail-line-${line.id}")
+                        )
                         Text(
                             MoneyAmount.formatMinorUnits(line.lineTotalMinor) + " " + workspace.currencyCode,
                             style = MaterialTheme.typography.bodySmall,
