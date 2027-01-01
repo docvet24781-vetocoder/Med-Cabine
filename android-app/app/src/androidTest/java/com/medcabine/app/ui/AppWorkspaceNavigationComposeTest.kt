@@ -133,6 +133,16 @@ class AppWorkspaceNavigationComposeTest {
         composeRule.onNodeWithTag("workspace-home-list").performScrollToNode(hasText(name))
     }
 
+    private fun openAndSystemBack(label: Int) {
+        composeRule.onNodeWithText(text(label)).performScrollTo().performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(text(R.string.back)).fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithText(text(R.string.back_to_workspaces)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        waitForHome()
+    }
+
     private fun openAndReturn(label: Int) {
         val value = text(label)
         composeRule.onNodeWithText(value).performScrollTo().performClick()
@@ -265,5 +275,53 @@ class AppWorkspaceNavigationComposeTest {
     fun catalogueScreenReturnsToWorkspaceHome() {
         createWorkspace()
         openAndReturn(R.string.open_catalogue)
+    }
+
+    @Test
+    fun systemBackReturnsFromPurchaseToWorkspaceHome() {
+        createWorkspace()
+        openAndSystemBack(R.string.record_purchase)
+    }
+
+    @Test
+    fun systemBackReturnsFromSaleToWorkspaceHome() {
+        createWorkspace()
+        openAndSystemBack(R.string.sale_title)
+    }
+
+    @Test
+    fun systemBackReturnsFromOperationEntryToWorkspaceHome() {
+        createWorkspace()
+        openAndSystemBack(R.string.expenses_income_transfers)
+    }
+
+    @Test
+    fun systemBackReturnsFromInventoryToWorkspaceHome() {
+        createWorkspace()
+        openAndSystemBack(R.string.stock_and_adjustments)
+    }
+
+    @Test
+    fun systemBackReturnsFromDashboardToWorkspaceHome() {
+        createWorkspace()
+        openAndSystemBack(R.string.dashboard_and_statistics)
+    }
+
+    @Test
+    fun systemBackReturnsFromOperationHistoryToWorkspaceHome() {
+        createWorkspace()
+        openAndSystemBack(R.string.operation_history)
+    }
+
+    @Test
+    fun systemBackReturnsFromPaymentsToWorkspaceHome() {
+        createWorkspace()
+        openAndSystemBack(R.string.manage_payments)
+    }
+
+    @Test
+    fun systemBackReturnsFromCatalogueToWorkspaceHome() {
+        createWorkspace()
+        openAndSystemBack(R.string.open_catalogue)
     }
 }
