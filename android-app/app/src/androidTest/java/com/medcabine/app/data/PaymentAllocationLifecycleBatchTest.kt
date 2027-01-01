@@ -125,7 +125,7 @@ class PaymentAllocationLifecycleBatchTest {
     fun paymentRejectsPurchaseFromAnotherWorkspace() = runBlocking {
         val foreign = purchase(OTHER, 1_000L, OTHER_PRODUCT)
         assertTrue(runCatching { repository.recordPaymentAcrossPurchases(SOURCE, listOf(foreign), 100L) }.isFailure)
-        assertEquals(0, db.operationDao().observePage(SOURCE, 50, 0).let { kotlinx.coroutines.flow.first(it).size })
+        assertEquals(0, db.operationDao().observePage(SOURCE, 50, 0).first().size)
     }
 
     @Test
