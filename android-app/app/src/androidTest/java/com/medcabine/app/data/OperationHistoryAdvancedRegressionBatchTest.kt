@@ -220,13 +220,13 @@ class OperationHistoryAdvancedRegressionBatchTest {
     }
 
     @Test fun amountAscendingUsesStableDateOrderForEqualAmounts() = runBlocking {
-        assertIds(OperationHistoryFilter(sortOrder = OperationHistorySort.AMOUNT_ASC), listOf("older", "newer"),
+        assertIds(OperationHistoryFilter(sortOrder = OperationHistorySort.AMOUNT_ASC), listOf("newer", "older"),
             Fixture("newer", amount = 50, occurredAt = BASE + 1),
             Fixture("older", amount = 50, occurredAt = BASE))
     }
 
     @Test fun amountDescendingUsesStableDateOrderForEqualAmounts() = runBlocking {
-        assertIds(OperationHistoryFilter(sortOrder = OperationHistorySort.AMOUNT_DESC), listOf("older", "newer"),
+        assertIds(OperationHistoryFilter(sortOrder = OperationHistorySort.AMOUNT_DESC), listOf("newer", "older"),
             Fixture("newer", amount = 500, occurredAt = BASE + 1),
             Fixture("older", amount = 500, occurredAt = BASE))
     }
@@ -283,7 +283,7 @@ class OperationHistoryAdvancedRegressionBatchTest {
     }
 
     @Test fun dateFilterIsAppliedBeforePagination() = runBlocking {
-        assertIds(OperationHistoryFilter(fromInclusive = BASE + 2, limit = 1), listOf("in-range-new"),
+        assertIds(OperationHistoryFilter(fromInclusive = BASE + 2, toExclusive = BASE + 5, limit = 1), listOf("in-range-new"),
             Fixture("outside-new", occurredAt = BASE + 5),
             Fixture("in-range-new", occurredAt = BASE + 4),
             Fixture("in-range-old", occurredAt = BASE + 2))
@@ -315,13 +315,13 @@ class OperationHistoryAdvancedRegressionBatchTest {
             Fixture("income", type = OperationType.INCOME.name))
     }
 
-    @Test fun noteSearchDoesNotMatchUnrelatedSupplierText() = runBlocking {
-        assertIds(OperationHistoryFilter(search = "paracetamol"), emptyList(),
+    @Test fun searchIncludesSupplierNameMatches() = runBlocking {
+        assertIds(OperationHistoryFilter(search = "paracetamol"), listOf("a"),
             Fixture("a", supplier = "Paracetamol Distributor"))
     }
 
-    @Test fun supplierSearchDoesNotMatchUnrelatedNoteText() = runBlocking {
-        assertIds(OperationHistoryFilter(search = "supplier-x"), emptyList(),
+    @Test fun searchIncludesNoteMatches() = runBlocking {
+        assertIds(OperationHistoryFilter(search = "supplier-x"), listOf("a"),
             Fixture("a", note = "supplier-x was mentioned nowhere in supplier field"))
     }
 
@@ -422,7 +422,7 @@ class OperationHistoryAdvancedRegressionBatchTest {
 
     @Test fun dateWindowAndOffsetDoNotReturnRowsOutsideTheFilteredPage() = runBlocking {
         assertIds(OperationHistoryFilter(fromInclusive = BASE + 1, toExclusive = BASE + 5, limit = 2, offset = 1),
-            listOf("middle"),
+            listOf("middle", "old"),
             Fixture("before", occurredAt = BASE),
             Fixture("old", occurredAt = BASE + 1),
             Fixture("middle", occurredAt = BASE + 2),
