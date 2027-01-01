@@ -8,7 +8,6 @@ import com.medcabine.app.data.local.MedCabineDatabaseFactory
 import com.medcabine.app.data.readString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CancellationException
@@ -122,7 +121,12 @@ class BackupArchiveServiceLifecycleBatchTest {
             assertEquals(1, gate.snapshot().activeOperations)
             assertEquals(1, gate.snapshot().activeLeases)
 
-            export.cancelAndJoin()
+            // Request cancellation while the writer lease is still held, then release
+            // the suspended hook so Room can unwind its connection scope deterministically.
+            // Joining before releasing this barrier can deadlock the test on some Room drivers.
+            export.cancel()
+            holdWriter.complete(Unit)
+            withTimeout(5_000) { export.join() }
             assertTrue(export.isCancelled)
             assertEquals(0, gate.snapshot().activeOperations)
             assertEquals(0, gate.snapshot().activeLeases)
