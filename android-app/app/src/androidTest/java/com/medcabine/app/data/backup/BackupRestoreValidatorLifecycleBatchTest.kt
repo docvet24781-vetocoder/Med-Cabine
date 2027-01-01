@@ -33,13 +33,13 @@ class BackupRestoreValidatorLifecycleBatchTest {
     @Test
     fun futureRoomSchemaIsRejectedAndPrivateStagingCopyIsRemoved() = runBlocking {
         val source = createValidDatabase("future-schema")
-        val originalDigest = source.sha256()
         val writable = SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
         try {
             writable.execSQL("PRAGMA user_version = ${BackupRestoreValidator.CURRENT_SCHEMA_VERSION + 1}")
         } finally {
             writable.close()
         }
+        val originalDigest = source.sha256()
 
         val stagedBefore = stagedRestoreDatabaseNames()
         try {
