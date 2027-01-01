@@ -82,17 +82,17 @@ class BackupArchiveServiceLifecycleBatchTest {
 
         try {
             val thrown = org.junit.Assert.assertThrows(CancellationException::class.java) {
-                runBlocking { service.writeArchive(destination, 1_800_000_000_000L) }
+                runBlocking {
+                    service.writeArchive(destination, 1_800_000_000_000L)
+                    Unit
+                }
             }
             assertTrue(thrown.message.orEmpty().contains("post-lease"))
             assertFalse(destination.wasClosed)
             assertEquals(before, snapshotFiles(directory))
             assertEquals(0, gate.snapshot().activeOperations)
             assertEquals(0, gate.snapshot().activeLeases)
-            assertEquals("ok", database.openHelper.writableDatabase.rawQuery("PRAGMA integrity_check", null).use {
-                check(it.moveToFirst())
-                it.getString(0)
-            })
+            assertEquals("ok", database.readString("PRAGMA integrity_check"))
         } finally {
             database.close()
         }
