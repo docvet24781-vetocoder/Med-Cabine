@@ -174,9 +174,11 @@ class SaleScreenAcceptanceBatchTest {
         addProduct(productA)
         setLine(productA, "6", "2.50")
         confirmSave()
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithTag("sale-feedback").fetchSemanticsNodes().isNotEmpty()
-        }
+        // Error feedback is rendered near the top of the LazyColumn; after
+        // confirming at the bottom it may be off-screen and absent from semantics.
+        composeRule.onNodeWithTag("sale-screen-list")
+            .performScrollToNode(hasTestTag("sale-feedback"))
+        composeRule.onNodeWithTag("sale-feedback").assertIsDisplayed()
         assertTrue(saleRepository.observeSales(workspace.id).first().isEmpty())
         assertEquals(5_000L, database.stockMovementDao().getBalance(workspace.id, productA.id))
         assertEquals(0, database.readInt("SELECT COUNT(*) FROM stock_movements WHERE workspaceId=? AND productId=? AND movementType='SALE'",
