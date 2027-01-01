@@ -161,7 +161,9 @@ class BackupArchiveServiceLifecycleBatchTest {
 
             withTimeout(10_000) { bothSnapshotsReady.await() }
             assertEquals(2, snapshotFiles(directory).size - before.size)
-            assertEquals(0, gate.snapshot().activeOperations)
+            // Both exports still own gate operations until snapshot validation completes,
+            // but the Room writer leases have already been released at this hook.
+            assertEquals(2, gate.snapshot().activeOperations)
             assertEquals(0, gate.snapshot().activeLeases)
 
             releaseArchives.complete(Unit)
