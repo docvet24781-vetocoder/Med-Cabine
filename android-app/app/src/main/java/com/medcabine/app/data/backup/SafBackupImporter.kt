@@ -99,6 +99,11 @@ class ImportedBackup internal constructor(
     val backup: ValidatedBackup,
     private val stagingDirectory: File
 ) : Closeable {
+    /**
+     * Multiple lifecycle owners may race to release the same imported backup.
+     * Serialize cleanup so only one caller can delete its owned staging directory.
+     */
+    @Synchronized
     override fun close() {
         if (stagingDirectory.exists() && !stagingDirectory.deleteRecursively()) {
             throw IOException("Could not remove imported backup staging files.")
