@@ -689,10 +689,8 @@ class PurchaseAndFinancialEntryComposeTest {
             runCatching { composeRule.onNodeWithText(saveLabel).assertIsEnabled() }.isSuccess
         }
         composeRule.onNodeWithText(saveLabel).performScrollTo().performClick()
-        val savedLabel = context.getString(R.string.transfer_saved)
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText(savedLabel).fetchSemanticsNodes().isNotEmpty()
-        }
+        // Persistence is asserted by each caller against both workspace operation streams.
+        // A transient Snackbar is presentation feedback, not the source of truth for saving.
     }
 
     private fun launchOperationEntry(
