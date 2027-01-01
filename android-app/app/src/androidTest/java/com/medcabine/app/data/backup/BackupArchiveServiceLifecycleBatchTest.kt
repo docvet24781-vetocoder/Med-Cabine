@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MedCabineDatabaseFactory
+import com.medcabine.app.data.readString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -126,7 +127,7 @@ class BackupArchiveServiceLifecycleBatchTest {
             assertEquals(0, gate.snapshot().activeOperations)
             assertEquals(0, gate.snapshot().activeLeases)
             assertEquals(before, snapshotFiles(directory))
-            assertTrue("Live Room database must remain usable", database.workspaceDao().getAll().isEmpty())
+            assertEquals("ok", database.readString("PRAGMA integrity_check"))
         } finally {
             holdWriter.complete(Unit)
             database.close()
