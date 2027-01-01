@@ -336,4 +336,20 @@
     <string name="language">اللغة</string>
         <string name="choose_language">اختر اللغة</string>
         <string name="system_language">لغة الجهاز</string>
+    <string name="backup_cancelled">تم إلغاء النسخ الاحتياطي. لم يتم إنشاء أي نسخة.</string>
+    <string name="backup_creating">جارٍ إنشاء النسخة الاحتياطية…</string>
+    <string name="backup_created_schema">تم إنشاء النسخة الاحتياطية بنجاح. إصدار المخطط: %1$s.</string>
+    <string name="backup_failed">فشل إنشاء النسخة الاحتياطية: %1$s</string>
+    <string name="startup_security_check">التحقق الأمني</string>
+    <string name="startup_restore_check">جارٍ التحقق من ملفات الاستعادة قبل فتح قاعدة البيانات…</string>
+    <string name="startup_inspection_failed">فشل فحص بدء التشغيل: %1$s</string>
+    <string name="startup_recovery_evidence_incomplete">أدلة الاستعادة غير مكتملة. تم الحفاظ على جميع ملفات قاعدة البيانات.</string>
+    <string name="startup_blocked_title">تم إيقاف بدء التشغيل الآمن</string>
+    <string name="startup_blocked_message">تم حظر بدء التشغيل لأن الاستعادة لم تصل إلى حالة آمنة. تم الحفاظ على الملفات المتبقية، وربما نُفذت بالفعل خطوة استعادة دائمة. لا تحذف أي ملفات.
+
+%1$s</string>
+    <string name="startup_database_open_failed_title">تعذر فتح قاعدة البيانات</string>
+    <string name="startup_database_open_failed_message">اكتمل التحقق من الاستعادة، لكن Room لم يتمكن من فتح جلسة صالحة. لم تتم محاولة أي إصلاح تلقائي.
+
+%1$s</string>
 </resources>
