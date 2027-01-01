@@ -101,6 +101,31 @@ class SafBackupImporterFailureBoundaryTest {
         }
     }
 
+    @Test
+    fun validationFailureRemainsPrimaryWhenInputCloseAlsoFailsAndStagingIsCleaned() {
+        val root = Files.createTempDirectory("saf-import-validation-and-close-failure").toFile()
+        val closeFailure = IOException("Injected SAF input close failure after invalid archive.")
+        val input = CloseFailingInputStream(byteArrayOf(0, 1, 2, 3), closeFailure)
+        val store = FailureBoundaryInputStore { input }
+        val importer = SafBackupImporter(store, root, 7)
+
+        try {
+            val actual = assertThrows(IllegalArgumentException::class.java) {
+                kotlinx.coroutines.runBlocking { importer.importFromDocument(source) }
+            }
+            assertTrue("The invalid archive validation error must remain primary.", actual !== closeFailure)
+            assertTrue(
+                "The input close failure must be retained as a suppressed exception.",
+                actual.suppressed.any { it === closeFailure }
+            )
+            assertTrue("The input stream close must be attempted.", input.wasClosed)
+            assertEquals("Failed import staging must be removed.", 0, root.listFiles().orEmpty().size)
+            assertFalse("The original SAF document must remain untouched.", store.sourceDeleted)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun archiveFor(database: ByteArray): ByteArray {
         val databaseFile = File.createTempFile("saf-import-close-fixture", ".db")
         return try {
