@@ -55,6 +55,7 @@ class SafBackupImporterLifecycleBatchTest {
         assertTrue("The source document is read-only and must not be deleted.", !store.sourceDeleted)
         assertEquals(0, root.listFiles().orEmpty().size)
         root.deleteRecursively()
+        Unit
     }
 
     @Test
