@@ -176,18 +176,8 @@ private fun CameraPreview(
     val scanner = remember {
         val options = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_8,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_13,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_A,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_E,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_CODE_128,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_CODE_39,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_ITF,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_CODABAR,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_DATA_MATRIX,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_PDF417,
-                com.google.mlkit.vision.barcode.common.Barcode.FORMAT_AZTEC
+                BarcodeFormatMapper.supportedMlKitFormats().first(),
+                *BarcodeFormatMapper.supportedMlKitFormats().drop(1).toIntArray()
             )
             .build()
         BarcodeScanning.getClient(options)
