@@ -31,6 +31,7 @@ import com.medcabine.app.data.SaleRepository
 import com.medcabine.app.data.WorkspaceRepository
 import com.medcabine.app.data.local.DatabaseOperationGate
 import com.medcabine.app.data.local.MedCabineDatabase
+import org.junit.Assert.assertEquals
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -175,7 +176,7 @@ class AppWorkspaceNavigationComposeTest {
         waitForHome()
         composeRule.onNodeWithText(text(R.string.language)).performClick()
         composeRule.onNodeWithTag("language-option-fr").performClick()
-        assert(selectedLanguage == "fr")
+        assertEquals("fr", selectedLanguage)
     }
 
     @Test
