@@ -43,6 +43,22 @@ class PaymentAllocationValidationTest {
     }
 
     @Test
+    fun singlePaymentRejectsZeroDateWithoutCreatingRows() = runBlocking {
+        val purchase = purchase(2_000L)
+        assertRejected { repository.recordPayment(SOURCE, purchase.id, 500L, 0L) }
+        assertEquals(1, operationCount())
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+    }
+
+    @Test
+    fun singlePaymentRejectsNegativeDateWithoutCreatingRows() = runBlocking {
+        val purchase = purchase(2_000L)
+        assertRejected { repository.recordPayment(SOURCE, purchase.id, 500L, -1L) }
+        assertEquals(1, operationCount())
+        assertEquals(0, database.readInt("SELECT COUNT(*) FROM payment_allocations"))
+    }
+
+    @Test
     fun singlePaymentRejectsZeroAmountWithoutCreatingRows() = runBlocking {
         val purchase = purchase(2_000L)
         assertRejected { repository.recordPayment(SOURCE, purchase.id, 0L, OCCURRED_AT) }
