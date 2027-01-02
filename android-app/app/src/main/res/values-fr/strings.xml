@@ -352,4 +352,6 @@
     <string name="startup_database_open_failed_message">La vérification de restauration est terminée, mais Room n’a pas pu ouvrir une session valide. Aucune réparation automatique n’a été tentée.
 
 %1$s</string>
+    <string name="chart_bar">Barres</string>
+    <string name="chart_line">Courbe</string>
 </resources>
