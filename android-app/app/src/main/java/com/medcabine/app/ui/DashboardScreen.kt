@@ -146,7 +146,7 @@ private fun DashboardContent(
                         LegendItem(stringResource(R.string.purchases), MaterialTheme.colorScheme.tertiary)
                         LegendItem(stringResource(R.string.expenses), MaterialTheme.colorScheme.error)
                         LegendItem(stringResource(R.string.payments_label), MaterialTheme.colorScheme.secondary)
-                        LegendItem(stringResource(R.string.sale_title), MaterialTheme.colorScheme.primary)
+                        LegendItem(stringResource(R.string.sale_title), MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
