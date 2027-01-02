@@ -255,21 +255,26 @@ class BackupRestoreValidatorLifecycleBatchTest {
                     originalDigest,
                     source.sha256()
                 )
-                val stagedDatabase = MedCabineDatabaseFactory.create(context, validated.file.name)
+                // The production Room factory uses BundledSQLiteDriver, so its
+                // SupportSQLiteOpenHelper is intentionally unavailable. Inspect the
+                // closed, checkpointed staging file with Android's SQLite API instead.
+                val stagedDatabase = SQLiteDatabase.openDatabase(
+                    validated.file.absolutePath,
+                    null,
+                    SQLiteDatabase.OPEN_READONLY
+                )
                 try {
-                    stagedDatabase.openHelper.readableDatabase
-                        .query("PRAGMA integrity_check").use { cursor ->
-                            assertTrue("SQLite integrity_check must return a row.", cursor.moveToFirst())
-                            assertEquals("ok", cursor.getString(0))
-                        }
-                    stagedDatabase.openHelper.readableDatabase
-                        .query("PRAGMA user_version").use { cursor ->
-                            assertTrue("SQLite user_version must return a row.", cursor.moveToFirst())
-                            assertEquals(
-                                BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
-                                cursor.getInt(0)
-                            )
-                        }
+                    stagedDatabase.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                        assertTrue("SQLite integrity_check must return a row.", cursor.moveToFirst())
+                        assertEquals("ok", cursor.getString(0))
+                    }
+                    stagedDatabase.rawQuery("PRAGMA user_version", null).use { cursor ->
+                        assertTrue("SQLite user_version must return a row.", cursor.moveToFirst())
+                        assertEquals(
+                            BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
+                            cursor.getInt(0)
+                        )
+                    }
                 } finally {
                     stagedDatabase.close()
                 }
