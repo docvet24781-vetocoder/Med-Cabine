@@ -77,6 +77,8 @@ fun MedCabineApp(
     var showDashboard by rememberSaveable { mutableStateOf(false) }
     var showInventory by rememberSaveable { mutableStateOf(false) }
     var showSale by rememberSaveable { mutableStateOf(false) }
+    var saleToEditId by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnToHistoryAfterSaleEdit by rememberSaveable { mutableStateOf(false) }
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     val selectedWorkspace = workspaces.firstOrNull { it.id == selectedWorkspaceId }
         ?: workspaces.firstOrNull()
@@ -85,7 +87,14 @@ fun MedCabineApp(
         showOperationEntry || showPayments || showPurchase || showCatalogue
     BackHandler(enabled = hasOpenScreen) {
         when {
-            showSale -> showSale = false
+            showSale -> {
+                showSale = false
+                if (returnToHistoryAfterSaleEdit) {
+                    showOperationHistory = true
+                    returnToHistoryAfterSaleEdit = false
+                    saleToEditId = null
+                }
+            }
             showInventory -> showInventory = false
             showDashboard -> showDashboard = false
             showOperationHistory -> showOperationHistory = false
@@ -97,7 +106,19 @@ fun MedCabineApp(
     }
 
     if (showSale && selectedWorkspace != null) {
-        SaleScreen(workspace = selectedWorkspace, viewModel = saleViewModel, onBack = { showSale = false })
+        SaleScreen(
+            workspace = selectedWorkspace,
+            viewModel = saleViewModel,
+            initialEditSaleId = saleToEditId,
+            onBack = {
+                showSale = false
+                if (returnToHistoryAfterSaleEdit) {
+                    showOperationHistory = true
+                    returnToHistoryAfterSaleEdit = false
+                }
+                saleToEditId = null
+            }
+        )
         return
     }
 
@@ -112,7 +133,17 @@ fun MedCabineApp(
     }
 
     if (showOperationHistory && selectedWorkspace != null) {
-        OperationHistoryScreen(workspace = selectedWorkspace, viewModel = operationHistoryViewModel, onBack = { showOperationHistory = false })
+        OperationHistoryScreen(
+            workspace = selectedWorkspace,
+            viewModel = operationHistoryViewModel,
+            onBack = { showOperationHistory = false },
+            onEditSale = { operationId ->
+                saleToEditId = operationId
+                returnToHistoryAfterSaleEdit = true
+                showOperationHistory = false
+                showSale = true
+            }
+        )
         return
     }
 
