@@ -1,7 +1,6 @@
 package com.medcabine.app.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -167,7 +166,7 @@ class AppWorkspaceNavigationComposeTest {
     fun restoreEntryPointRemainsHiddenUntilRecoveryAcceptanceIsComplete() {
         createWorkspace()
         composeRule.onNodeWithText(text(R.string.create_backup)).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.restore_backup)).assertDoesNotExist()
+        assertEquals(0, composeRule.onAllNodesWithText(text(R.string.restore_backup)).fetchSemanticsNodes().size)
     }
 
     @Test
