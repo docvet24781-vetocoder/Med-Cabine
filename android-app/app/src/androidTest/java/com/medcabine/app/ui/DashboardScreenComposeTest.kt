@@ -89,4 +89,7 @@ class DashboardScreenComposeTest {
         }
         composeRule.onNodeWithTag("dashboard-chart-bar").assertIsDisplayed()
     }
+    private companion object {
+        const val FIXED_TIME = 1_800_000_000_000L
+    }
 }
