@@ -128,6 +128,7 @@ class SaleRepository(
     ) {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(requestId.isNotBlank() && requestId.length <= 120) { "Sale request ID is invalid." }
+        require(occurredAt > 0) { "Sale date is invalid." }
         require(customerName.length <= 120) { "Customer name must not exceed 120 characters." }
         require(note.length <= 2_000) { "Sale note must not exceed 2,000 characters." }
         require(lines.size <= 200) { "A sale draft cannot contain more than 200 lines." }
