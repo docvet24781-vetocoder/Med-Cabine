@@ -352,4 +352,6 @@
     <string name="startup_database_open_failed_message">Restore verification is complete, but Room could not open a valid session. No automatic repair was attempted.
 
 %1$s</string>
+    <string name="chart_bar">Bar</string>
+    <string name="chart_line">Line</string>
 </resources>
