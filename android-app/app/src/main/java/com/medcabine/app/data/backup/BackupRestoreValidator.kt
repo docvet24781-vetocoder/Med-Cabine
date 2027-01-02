@@ -65,7 +65,14 @@ class BackupRestoreValidator(
             }
 
             try {
-                backup.databaseFile.copyTo(stagedFile, overwrite = false)
+                // Verify the exact private copy that Room will open. This second digest
+                // closes the time-of-check/time-of-use gap if the extracted source changes
+                // between its initial checksum and the staging copy.
+                copyAndVerifyStagingDatabase(
+                    source = backup.databaseFile,
+                    destination = stagedFile,
+                    expectedSha256 = backup.metadata.databaseSha256
+                )
                 val stagedDatabase = MedCabineDatabaseFactory.create(appContext, databaseName)
                 try {
                     stagedDatabase.useReaderConnection { reader ->
@@ -174,6 +181,27 @@ private fun deleteRestoreDatabase(context: Context, file: File, databaseName: St
     }
 }
 
+
+
+/** Copies the archive database and verifies the exact bytes that will be opened by Room. */
+internal fun copyAndVerifyStagingDatabase(
+    source: File,
+    destination: File,
+    expectedSha256: String,
+    copy: (File, File) -> Unit = { from, to -> from.copyTo(to, overwrite = false) }
+) {
+    try {
+        copy(source, destination)
+        require(destination.isFile && destination.sha256Digest() == expectedSha256) {
+            "The private staging copy no longer matches the validated backup checksum."
+        }
+    } catch (failure: Throwable) {
+        if (destination.exists() && !destination.delete()) {
+            failure.addSuppressed(IOException("Could not remove checksum-mismatched staging copy."))
+        }
+        throw failure
+    }
+}
 
 /** Streams the checksum calculation so large backups do not require a full heap copy. */
 private fun File.sha256Digest(): String {
