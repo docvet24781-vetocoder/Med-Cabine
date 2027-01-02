@@ -679,6 +679,39 @@ class OperationRepositoryTest {
     }
 
     @Test
+    fun purchaseCancellationIsBlockedAcrossMultipleActivePartialPaymentsWithoutMutation() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("multi-payment-cancel-product", "Multi payment cancel")
+        val purchase = repository.recordPurchase(
+            WORKSPACE_ID, listOf(PurchaseLineDraft(product.id, 2_000L, 500L))
+        )
+        val firstPayment = repository.recordPayment(WORKSPACE_ID, purchase.id, 200L)
+        val secondPayment = repository.recordPayment(WORKSPACE_ID, purchase.id, 300L)
+
+        val error = runCatching {
+            repository.voidPurchase(WORKSPACE_ID, purchase.id)
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, purchase.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, firstPayment.id)?.isVoided)
+        assertEquals(false, database.operationDao().getById(WORKSPACE_ID, secondPayment.id)?.isVoided)
+        assertEquals(2, database.readInt(
+            "SELECT COUNT(*) FROM payment_allocations WHERE purchaseOperationId = ?",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+        assertEquals(500L, database.readLong(
+            "SELECT COALESCE(SUM(amountMinor), 0) FROM payment_allocations WHERE purchaseOperationId = ?",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+        assertEquals(2_000L, database.stockMovementDao().getBalance(WORKSPACE_ID, product.id))
+        assertEquals(0, database.readInt(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'PURCHASE_REVERSAL'",
+            bind = { it.bindText(1, purchase.id) }
+        ))
+    }
+
+    @Test
     fun purchaseCancellationIsBlockedByZeroValueActivePaymentAllocation() = runBlocking {
         seedWorkspace()
         val product = seedProduct("zero-allocation-product", "Zero allocation")
