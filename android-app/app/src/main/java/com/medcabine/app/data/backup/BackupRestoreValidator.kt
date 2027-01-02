@@ -36,8 +36,17 @@ class BackupRestoreValidator(
             require(backup.databaseFile.isFile && backup.databaseFile.length() > 0L) {
                 "The extracted backup database is missing or empty."
             }
+            require(backup.metadata.formatVersion == BackupArchiveCodec.CURRENT_FORMAT_VERSION) {
+                "The backup archive format version is not supported."
+            }
             require(backup.metadata.schemaVersion in 1..supportedSchemaVersion) {
                 "The backup schema version is not supported."
+            }
+            require(backup.metadata.appVersion.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"))) {
+                "The backup application version metadata is invalid."
+            }
+            require(backup.metadata.createdAtEpochMillis > 0L) {
+                "The backup creation timestamp is invalid."
             }
             require(backup.metadata.databaseSha256.matches(Regex("^[a-f0-9]{64}$"))) {
                 "The backup database checksum metadata is invalid."
