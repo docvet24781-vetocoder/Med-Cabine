@@ -1,6 +1,5 @@
 package com.medcabine.app.ui
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,12 +64,6 @@ fun MedCabineApp(
     saleViewModel: SaleViewModel,
     onCreateBackup: () -> Unit = {},
     backupStatus: String? = null,
-    onSelectBackupToRestore: () -> Unit = {},
-    pendingRestoreDocument: Uri? = null,
-    onConfirmRestore: (Uri) -> Unit = {},
-    onCancelRestore: () -> Unit = {},
-    restoreStatus: String? = null,
-    restoreInProgress: Boolean = false,
     onLanguageSelected: (String) -> Unit = {}
 ) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
@@ -219,9 +212,6 @@ fun MedCabineApp(
                         onOpenInventory = { showInventory = true },
                         onCreateBackup = onCreateBackup,
                         backupStatus = backupStatus,
-                        onSelectBackupToRestore = onSelectBackupToRestore,
-                        restoreStatus = restoreStatus,
-                        restoreInProgress = restoreInProgress
                     )
                 }
                 item {
@@ -272,24 +262,6 @@ fun MedCabineApp(
         )
     }
 
-    pendingRestoreDocument?.let { document ->
-        AlertDialog(
-            onDismissRequest = onCancelRestore,
-            title = { Text(stringResource(R.string.restore_confirm_title)) },
-            text = { Text(stringResource(R.string.restore_confirm_message)) },
-            confirmButton = {
-                Button(
-                    onClick = { onConfirmRestore(document) },
-                    enabled = !restoreInProgress
-                ) { Text(stringResource(R.string.restore_backup)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onCancelRestore, enabled = !restoreInProgress) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
-    }
 }
 
 @Composable
@@ -342,9 +314,6 @@ private fun WorkspaceOverviewCard(
     onOpenInventory: () -> Unit,
     onCreateBackup: () -> Unit,
     backupStatus: String?,
-    onSelectBackupToRestore: () -> Unit,
-    restoreStatus: String?,
-    restoreInProgress: Boolean
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -402,22 +371,6 @@ private fun WorkspaceOverviewCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = if (status.startsWith("Échec")) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            OutlinedButton(
-                onClick = onSelectBackupToRestore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !restoreInProgress
-            ) {
-                Text(stringResource(R.string.restore_backup))
-            }
-            restoreStatus?.let { status ->
-                Text(
-                    status,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (restoreInProgress || status == stringResource(R.string.restore_success))
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.error
                 )
             }
             OutlinedButton(onClick = onAddAnother) {
