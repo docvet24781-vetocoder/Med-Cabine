@@ -143,6 +143,7 @@ class OperationRepository(
     ): OperationEntity {
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(requestId.isNotBlank() && requestId.length <= 120) { "Purchase request ID is invalid." }
+        require(occurredAt > 0) { "Purchase date is invalid." }
         require(lines.isNotEmpty()) { "A purchase must contain at least one product." }
         require(supplierName.isNullOrBlank() || supplierName.trim().length <= 120) {
             "Supplier name must not exceed 120 characters."
@@ -528,6 +529,7 @@ class OperationRepository(
         require(sourceWorkspaceId.isNotBlank() && destinationWorkspaceId.isNotBlank()) { "Both workspaces are required." }
         require(sourceWorkspaceId != destinationWorkspaceId) { "Source and destination workspaces must be different." }
         require(amountMinor > 0) { "Transfer amount must be greater than zero." }
+        require(occurredAt > 0) { "Transfer date is invalid." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Transfer note must not exceed 2,000 characters." }
         return operationGate.withOperation {
             database.withWriterTransaction {
@@ -898,6 +900,7 @@ class OperationRepository(
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(type == OperationType.EXPENSE || type == OperationType.INCOME) { "Only expense and income operations can use this entry path." }
         require(amountMinor > 0) { "Amount must be greater than zero." }
+        require(occurredAt > 0) { "Operation date is invalid." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Operation note must not exceed 2,000 characters." }
         database.withWriterTransaction {
             val workspace = database.workspaceDao().getById(workspaceId)
