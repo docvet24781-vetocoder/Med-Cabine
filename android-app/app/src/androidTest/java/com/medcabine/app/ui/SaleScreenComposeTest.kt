@@ -334,7 +334,7 @@ class SaleScreenComposeTest {
         assertTrue(runBlocking {
             database.operationDao().getById(workspace.id, sale.id)?.isVoided == false
         })
-        assertEquals(4_000L, database.stockMovementDao().getCurrentQuantity(workspace.id, product.id))
+        assertEquals(4_000L, database.stockMovementDao().getBalance(workspace.id, product.id))
     }
 
     @Test
