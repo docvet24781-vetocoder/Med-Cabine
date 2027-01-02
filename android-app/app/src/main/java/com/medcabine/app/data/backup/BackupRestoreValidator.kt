@@ -42,9 +42,7 @@ class BackupRestoreValidator(
             require(backup.metadata.databaseSha256.matches(Regex("^[a-f0-9]{64}$"))) {
                 "The backup database checksum metadata is invalid."
             }
-            val actualDigest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(backup.databaseFile.readBytes())
-                .joinToString("") { "%02x".format(it) }
+            val actualDigest = backup.databaseFile.sha256Digest()
             require(actualDigest == backup.metadata.databaseSha256) {
                 "The extracted backup database no longer matches its validated checksum."
             }
@@ -165,4 +163,19 @@ private fun deleteRestoreDatabase(context: Context, file: File, databaseName: St
     if (file.exists() && !file.delete()) {
         throw IOException("Could not delete restore staging database: ${file.name}")
     }
+}
+
+
+/** Streams the checksum calculation so large backups do not require a full heap copy. */
+private fun File.sha256Digest(): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }
