@@ -113,7 +113,7 @@ class BackupRestoreValidatorLifecycleBatchTest {
     }
 
     @Test
-    fun stagingCopyIsRecheckedAndRemovedIfSourceChangesDuringCopy() {
+    fun stagingCopyIsRecheckedAndRemovedIfSourceChangesDuringCopy() = runBlocking {
         val source = createValidDatabase("staging-copy-race")
         val expectedDigest = source.sha256()
         val destination = context.getDatabasePath("med-cabine-restore-preflight-race-${UUID.randomUUID()}.db")
