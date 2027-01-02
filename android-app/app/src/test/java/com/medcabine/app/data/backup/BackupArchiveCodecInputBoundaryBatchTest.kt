@@ -156,12 +156,45 @@ class BackupArchiveCodecInputBoundaryBatchTest {
     }
 
     @Test
-    fun successfulValidationReplacesPreviouslyPublishedStagedDatabase() {
-        val staging = temporaryFolder.newFolder("replace-staged")
-        val previous = File(staging, "validated-database.sqlite").apply { writeText("stale") }
+    fun successfulValidationPreservesPreviouslyPublishedStagedDatabase() {
+        val staging = temporaryFolder.newFolder("preserve-staged")
+        val previous = File(staging, "validated-database.sqlite").apply { writeText("owned by earlier restore") }
+        val previousBytes = previous.readBytes()
         val payload = "new validated database".toByteArray()
-        val validated = BackupArchiveCodec.validateAndExtract(ByteArrayInputStream(archive(payload)), staging, 7)
-        assertEquals(previous.canonicalFile, validated.databaseFile.canonicalFile)
+
+        val validated = BackupArchiveCodec.validateAndExtract(
+            ByteArrayInputStream(archive(payload)), staging, 7
+        )
+
+        assertTrue("A previously published staged database must remain present.", previous.isFile)
+        assertEquals(previousBytes.toList(), previous.readBytes().toList())
+        assertFalse("A new validation must receive a distinct owned file.",
+            previous.canonicalFile == validated.databaseFile.canonicalFile)
         assertEquals(payload.toList(), validated.databaseFile.readBytes().toList())
+    }
+
+    @Test
+    fun closingOneValidatedBackupDoesNotRemoveAnotherStagedDatabase() {
+        val staging = temporaryFolder.newFolder("independent-staged")
+        val firstPayload = "first restore database".toByteArray()
+        val secondPayload = "second restore database".toByteArray()
+
+        val first = BackupArchiveCodec.validateAndExtract(
+            ByteArrayInputStream(archive(firstPayload)), staging, 7
+        )
+        val second = BackupArchiveCodec.validateAndExtract(
+            ByteArrayInputStream(archive(secondPayload)), staging, 7
+        )
+        try {
+            assertFalse("Concurrent restore validations must not share a staged path.",
+                first.databaseFile.canonicalFile == second.databaseFile.canonicalFile)
+            first.databaseFile.delete()
+            assertTrue("Removing the first restore copy must not affect the second.",
+                second.databaseFile.isFile)
+            assertEquals(secondPayload.toList(), second.databaseFile.readBytes().toList())
+        } finally {
+            first.databaseFile.delete()
+            second.databaseFile.delete()
+        }
     }
 }
