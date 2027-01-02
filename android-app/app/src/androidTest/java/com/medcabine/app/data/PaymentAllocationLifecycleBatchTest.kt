@@ -284,6 +284,13 @@ class PaymentAllocationLifecycleBatchTest {
         assertTrue(cancelled.isVoided)
         assertEquals(1_000L, db.stockMovementDao().getBalance(SOURCE, PRODUCT))
         assertEquals(650L, db.operationDao().getOpenPurchaseBalancesForFifo(SOURCE).single().outstandingAmountMinor)
+
+        // A repeated cancellation must be a no-op: no second stock reversal or financial change.
+        val replayedCancellation = saleRepository.cancelSale(SOURCE, sale.id)
+        assertTrue(replayedCancellation.isVoided)
+        assertEquals(1_000L, db.stockMovementDao().getBalance(SOURCE, PRODUCT))
+        assertEquals(2, db.stockMovementDao().getBySourceOperation(SOURCE, sale.id).size)
+        assertEquals(650L, db.operationDao().getOpenPurchaseBalancesForFifo(SOURCE).single().outstandingAmountMinor)
         val allocations = db.operationDao().getPaymentAllocationsForOperation(SOURCE, payment.id)
         assertEquals(350L, allocations.single().amountMinor)
         assertEquals(purchaseId, allocations.single().purchaseOperationId)
