@@ -180,3 +180,13 @@
 - Additional source review confirms the existing sale correction repository method validates the original sale snapshot, verifies each stock movement and absence of prior reversals, checks available stock after restoration, and performs reversal + replacement inside one Room writer transaction. The missing part is the operation-history UI/ViewModel integration and focused end-to-end tests for correction from that screen.
 - Purchase correction remains more complex: `voidPurchase` refuses while active payment allocations exist and validates that the stock ledger exactly matches purchase lines and can be reversed without producing negative stock. A safe guided correction must first settle/reverse linked payments, then reverse the purchase, and finally post a replacement; no direct purchase-line mutation is acceptable.
 - Dashboard implementation currently calls a single `FinancialBarChart` composable. Chart-type selection is still a genuine UI gap; implement at least bar/line modes with shared, explicitly labeled series and empty/zero-data handling.
+
+
+## Sale correction timestamp boundary — 2027-01-02
+
+- Source audit found that `SaleRepository.updateSale` did not validate `occurredAt` even though sale creation and the other financial correction methods reject zero/negative timestamps.
+- Added the same positive-timestamp invariant at the sale-correction repository boundary.
+- Added an instrumentation regression test that attempts both zero and negative dates and verifies the original sale remains active, stock balances do not change, and no reversal/replacement rows are written.
+- Source commit: `d19a3ef0a1c08cde779fd0ad049bcd945dc10136`; test commit: `f93d1555c38b0ba51c27c70c98fc80f28a589ac3`.
+- The earlier docs-triggered Android run `53254797761` was cancelled during report verification after subsequent branch updates; it is not a pass and its partial results are not counted. A fresh full Android run on the current head is required.
+- No history UI edit button was added: a guided line editor and ViewModel flow still need design and UI tests. Purchase corrections remain blocked until linked-payment and stock reversal semantics are implemented atomically.
