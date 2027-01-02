@@ -372,6 +372,7 @@ class SaleRepository(
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(operationId.isNotBlank()) { "Sale is required." }
         require(requestId.isNotBlank() && requestId.length <= 120) { "Sale edit request ID is invalid." }
+        require(occurredAt > 0) { "Sale date is invalid." }
         require(lines.isNotEmpty()) { "A sale must contain at least one product." }
         require(customerName.isNullOrBlank() || customerName.trim().length <= 120) {
             "Customer name must not exceed 120 characters."
