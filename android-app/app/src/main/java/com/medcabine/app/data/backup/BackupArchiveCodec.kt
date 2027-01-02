@@ -182,12 +182,17 @@ object BackupArchiveCodec {
                 throw IllegalArgumentException("Backup database integrity check failed.")
             }
 
-            val validatedDatabase = File(canonicalDirectory, "validated-database.sqlite")
-            if (validatedDatabase.exists() && !validatedDatabase.delete()) {
-                throw IllegalStateException("Unable to replace previous staged database.")
-            }
-            if (!temporaryDatabase.renameTo(validatedDatabase)) {
-                throw IllegalStateException("Unable to finalize staged database.")
+            // Every successful extraction owns a distinct file. Never replace a
+            // previously returned ValidatedBackup: another restore flow may still
+            // be validating or consuming that staged database.
+            val validatedDatabase = File(
+                canonicalDirectory,
+                ".validated-${UUID.randomUUID()}.sqlite"
+            )
+            try {
+                java.nio.file.Files.move(temporaryDatabase.toPath(), validatedDatabase.toPath())
+            } catch (failure: Exception) {
+                throw IllegalStateException("Unable to finalize staged database.", failure)
             }
             return ValidatedBackup(metadata, validatedDatabase)
         } catch (failure: Throwable) {
