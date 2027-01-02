@@ -1587,7 +1587,7 @@ class OperationHistoryScreenComposeTest {
         composeRule.onNodeWithText(context.getString(R.string.line_total_value, "8.00", "DZD"))
             .assertExists()
         composeRule.onNodeWithTag("history-edit-sale-$saleOperationId")
-            .performScrollTo().performClick()
+            .assertIsDisplayed().performClick()
         assertEquals(saleOperationId, requestedSaleEditId)
     }
 
