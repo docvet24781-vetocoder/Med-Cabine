@@ -188,8 +188,13 @@ internal fun copyAndVerifyStagingDatabase(
     source: File,
     destination: File,
     expectedSha256: String,
-    copy: (File, File) -> Unit = { from, to -> from.copyTo(to, overwrite = false) }
+    copy: (File, File) -> Unit = { from, to -> from.copyTo(to, overwrite = true) }
 ) {
+    // Atomically claim a new destination. Never delete a path that was already
+    // present or that this operation failed to create.
+    if (!destination.createNewFile()) {
+        throw java.nio.file.FileAlreadyExistsException(destination.absolutePath)
+    }
     try {
         copy(source, destination)
         require(destination.isFile && destination.sha256Digest() == expectedSha256) {
