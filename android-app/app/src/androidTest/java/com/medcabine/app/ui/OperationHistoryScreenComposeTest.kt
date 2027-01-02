@@ -110,8 +110,16 @@ class OperationHistoryScreenComposeTest {
 
         val historyRowTag = "operation-history-$originalOperationId"
         val detailsTag = "operation-details-$originalOperationId"
-        // Ask LazyColumn to materialize the row by stable key/tag. Waiting for
-        // semantics before scrolling deadlocks when the row is outside the viewport.
+        // Wait for the repository-backed history flow to expose the seeded row
+        // before asking LazyColumn to scroll to its stable key. On slower API 26
+        // emulators the initial empty flow value can otherwise be observed first.
+        composeRule.waitUntil(5_000) {
+            runBlocking {
+                operationRepository.observeHistory(workspace.id, OperationHistoryFilter())
+                    .first().any { it.id == originalOperationId }
+            }
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("operation-history-list")
             .performScrollToNode(hasTestTag(historyRowTag))
         composeRule.onNodeWithTag(historyRowTag).assertIsDisplayed()
