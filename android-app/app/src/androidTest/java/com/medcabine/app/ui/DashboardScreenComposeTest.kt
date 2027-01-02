@@ -6,13 +6,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
-import com.medcabine.app.R
 import com.medcabine.app.data.DashboardRepository
 import com.medcabine.app.data.local.MedCabineDatabase
 import com.medcabine.app.data.local.WorkspaceEntity
@@ -67,7 +65,7 @@ class DashboardScreenComposeTest {
             DashboardScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.chart_line))
+        composeRule.onNodeWithTag("dashboard-chart-mode-line")
             .performScrollTo().assertIsDisplayed()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("dashboard-chart-bar").fetchSemanticsNodes().isNotEmpty()
@@ -84,7 +82,7 @@ class DashboardScreenComposeTest {
             composeRule.onAllNodesWithTag("dashboard-chart-bar").fetchSemanticsNodes().isEmpty()
         )
 
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.chart_bar))
+        composeRule.onNodeWithTag("dashboard-chart-mode-bar")
             .performScrollTo().performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("dashboard-chart-bar").fetchSemanticsNodes().isNotEmpty()
