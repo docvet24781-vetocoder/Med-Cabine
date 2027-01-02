@@ -113,6 +113,36 @@ class BackupRestoreValidatorLifecycleBatchTest {
     }
 
     @Test
+    fun stagingCopyIsRecheckedAndRemovedIfSourceChangesDuringCopy() {
+        val source = createValidDatabase("staging-copy-race")
+        val expectedDigest = source.sha256()
+        val destination = context.getDatabasePath("med-cabine-restore-preflight-race-${UUID.randomUUID()}.db")
+        try {
+            val failure = runCatching {
+                copyAndVerifyStagingDatabase(
+                    source = source,
+                    destination = destination,
+                    expectedSha256 = expectedDigest
+                ) { from, to ->
+                    // Simulate a concurrent mutation after the first source digest but
+                    // before/during the copy into the private staging area.
+                    from.appendBytes(byteArrayOf(0x51, 0x52, 0x53))
+                    from.copyTo(to, overwrite = false)
+                }
+            }.exceptionOrNull()
+
+            assertNotNull("A staging copy whose bytes changed after source validation must be rejected.", failure)
+            assertFalse("A checksum-mismatched private copy must be removed immediately.", destination.exists())
+            assertTrue("The extracted source remains available for diagnosis.", source.isFile)
+            assertTrue("The simulated source mutation must differ from the original digest.", source.sha256() != expectedDigest)
+        } finally {
+            source.delete()
+            deleteSidecars(source)
+            destination.delete()
+        }
+    }
+
+    @Test
     fun unsupportedMetadataSchemaIsRejectedBeforePrivateStaging() = runBlocking {
         val source = createValidDatabase("unsupported-metadata")
         val backup = validatedBackup(
