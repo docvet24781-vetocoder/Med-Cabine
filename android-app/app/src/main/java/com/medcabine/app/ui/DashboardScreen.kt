@@ -146,13 +146,13 @@ private fun DashboardContent(
                     Text(stringResource(R.string.six_month_trend), style = MaterialTheme.typography.titleMedium)
                     var chartMode by remember { mutableStateOf(DashboardChartMode.BAR) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { chartMode = DashboardChartMode.BAR }) {
+                        TextButton(onClick = { chartMode = DashboardChartMode.BAR }, modifier = Modifier.testTag("dashboard-chart-mode-bar")) {
                             Text(
                                 stringResource(R.string.chart_bar),
                                 color = if (chartMode == DashboardChartMode.BAR) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        TextButton(onClick = { chartMode = DashboardChartMode.LINE }) {
+                        TextButton(onClick = { chartMode = DashboardChartMode.LINE }, modifier = Modifier.testTag("dashboard-chart-mode-line")) {
                             Text(
                                 stringResource(R.string.chart_line),
                                 color = if (chartMode == DashboardChartMode.LINE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
