@@ -158,6 +158,107 @@ class BackupRestoreValidatorLifecycleBatchTest {
         }
     }
 
+    @Test
+    fun unsupportedArchiveFormatIsRejectedBeforePrivateStaging() = runBlocking {
+        val source = createValidDatabase("unsupported-format")
+        val backup = validatedBackup(source, formatVersion = BackupArchiveCodec.CURRENT_FORMAT_VERSION + 1)
+        val stagedBefore = stagedRestoreDatabaseNames()
+        try {
+            val failure = runCatching { BackupRestoreValidator(context).validate(backup) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertEquals(stagedBefore, stagedRestoreDatabaseNames())
+            assertTrue(source.isFile)
+        } finally {
+            source.delete()
+            deleteSidecars(source)
+        }
+    }
+
+    @Test
+    fun invalidApplicationVersionIsRejectedBeforePrivateStaging() = runBlocking {
+        val source = createValidDatabase("invalid-app-version")
+        val backup = validatedBackup(source, appVersion = "invalid version!")
+        val stagedBefore = stagedRestoreDatabaseNames()
+        try {
+            val failure = runCatching { BackupRestoreValidator(context).validate(backup) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertEquals(stagedBefore, stagedRestoreDatabaseNames())
+            assertTrue(source.isFile)
+        } finally {
+            source.delete()
+            deleteSidecars(source)
+        }
+    }
+
+    @Test
+    fun nonPositiveCreationTimestampIsRejectedBeforePrivateStaging() = runBlocking {
+        val source = createValidDatabase("invalid-timestamp")
+        val backup = validatedBackup(source, createdAtEpochMillis = 0L)
+        val stagedBefore = stagedRestoreDatabaseNames()
+        try {
+            val failure = runCatching { BackupRestoreValidator(context).validate(backup) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertEquals(stagedBefore, stagedRestoreDatabaseNames())
+            assertTrue(source.isFile)
+        } finally {
+            source.delete()
+            deleteSidecars(source)
+        }
+    }
+
+    @Test
+    fun malformedChecksumEncodingsAreRejectedBeforePrivateStaging() = runBlocking {
+        val source = createValidDatabase("malformed-checksum")
+        val validDigest = source.sha256()
+        val invalidDigests = listOf(
+            "",
+            validDigest.dropLast(1),
+            validDigest.uppercase(),
+            "g" + validDigest.drop(1),
+            " ".repeat(64),
+            "sha256:$validDigest"
+        )
+        val stagedBefore = stagedRestoreDatabaseNames()
+        try {
+            invalidDigests.forEach { digest ->
+                val backup = validatedBackup(source, checksum = digest)
+                val failure = runCatching { BackupRestoreValidator(context).validate(backup) }.exceptionOrNull()
+                assertNotNull("Malformed checksum encoding must be rejected: '$digest'", failure)
+                assertEquals(stagedBefore, stagedRestoreDatabaseNames())
+            }
+            assertTrue(source.isFile)
+        } finally {
+            source.delete()
+            deleteSidecars(source)
+        }
+    }
+
+    @Test
+    fun streamsChecksumAcrossMultipleBufferBoundariesForLargeDatabase() = runBlocking {
+        val source = createValidDatabase("large-streaming-checksum")
+        val writable = SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+        try {
+            writable.execSQL("CREATE TABLE streaming_probe (payload BLOB NOT NULL)")
+            writable.execSQL("INSERT INTO streaming_probe(payload) VALUES (zeroblob(262144))")
+        } finally {
+            writable.close()
+        }
+        val backup = validatedBackup(source)
+        try {
+            assertTrue("Fixture must exceed several 64 KiB checksum buffers.", source.length() > 192 * 1024)
+            val validated = BackupRestoreValidator(context).validate(backup)
+            try {
+                assertTrue(validated.file.isFile)
+                assertEquals(backup.metadata.databaseSha256, validated.file.sha256())
+            } finally {
+                validated.close()
+            }
+        } finally {
+            source.delete()
+            deleteSidecars(source)
+        }
+    }
+
     private suspend fun createValidDatabase(label: String): File {
         val name = "validator-source-$label-${UUID.randomUUID()}.db".also(databaseNames::add)
         val database = MedCabineDatabaseFactory.create(context, name)
@@ -181,14 +282,18 @@ class BackupRestoreValidatorLifecycleBatchTest {
 
     private fun validatedBackup(
         file: File,
-        schemaVersion: Int = BackupRestoreValidator.CURRENT_SCHEMA_VERSION
+        schemaVersion: Int = BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
+        formatVersion: Int = BackupArchiveCodec.CURRENT_FORMAT_VERSION,
+        appVersion: String = "1.0.0",
+        createdAtEpochMillis: Long = 1_800_000_000_000L,
+        checksum: String = file.sha256()
     ) = ValidatedBackup(
         metadata = BackupMetadata(
-            formatVersion = BackupArchiveCodec.CURRENT_FORMAT_VERSION,
+            formatVersion = formatVersion,
             schemaVersion = schemaVersion,
-            appVersion = "1.0.0",
-            createdAtEpochMillis = 1_800_000_000_000L,
-            databaseSha256 = file.sha256()
+            appVersion = appVersion,
+            createdAtEpochMillis = createdAtEpochMillis,
+            databaseSha256 = checksum
         ),
         databaseFile = file
     )
