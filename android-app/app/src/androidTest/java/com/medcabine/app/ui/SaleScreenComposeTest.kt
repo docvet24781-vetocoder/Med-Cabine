@@ -296,6 +296,48 @@ class SaleScreenComposeTest {
 
 
     @Test
+    fun requestedHistorySaleOpensDetailsAndEntersExistingCorrectionFlow() {
+        val sale = runBlocking {
+            saleRepository.recordSale(
+                workspace.id,
+                listOf(com.medcabine.app.data.SaleLineDraft(product.id, 1_000L, 800L)),
+                occurredAt = FIXED_TIME + 10L,
+                customerName = "History customer",
+                note = "Opened from operation history"
+            )
+        }
+        val catalogueRepository = CatalogueRepository(
+            database = database,
+            productDao = database.productDao(),
+            productCodeDao = database.productCodeDao()
+        ) { FIXED_TIME }
+        val viewModel = SaleViewModel(catalogueRepository, saleRepository)
+
+        composeRule.setContent {
+            SaleScreen(
+                workspace = workspace,
+                viewModel = viewModel,
+                onBack = {},
+                initialEditSaleId = sale.id
+            )
+        }
+
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(context.getString(R.string.sale_details_title))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("sale-edit-action").assertIsEnabled().performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(context.getString(R.string.sale_edit_loaded))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(runBlocking {
+            database.operationDao().getById(workspace.id, sale.id)?.isVoided == false
+        })
+        assertEquals(4_000L, database.stockMovementDao().getCurrentQuantity(workspace.id, product.id))
+    }
+
+    @Test
     fun emptySaleCannotBeSubmitted() {
         launchSaleScreen()
 
