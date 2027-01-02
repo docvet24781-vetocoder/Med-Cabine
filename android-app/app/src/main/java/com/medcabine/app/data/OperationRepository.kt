@@ -398,6 +398,7 @@ class OperationRepository(
         require(workspaceId.isNotBlank()) { "Workspace is required." }
         require(amountMinor > 0) { "Payment must be greater than zero." }
         require(purchaseOperationId.isNotBlank()) { "Purchase is required." }
+        require(occurredAt > 0) { "Payment date is invalid." }
         require(note.isNullOrBlank() || note.trim().length <= 2_000) { "Payment note must not exceed 2,000 characters." }
 
         return operationGate.withOperation {
