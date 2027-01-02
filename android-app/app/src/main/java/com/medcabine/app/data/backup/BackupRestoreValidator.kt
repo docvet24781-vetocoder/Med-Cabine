@@ -168,7 +168,7 @@ private fun deleteRestoreDatabase(context: Context, file: File, databaseName: St
 
 /** Streams the checksum calculation so large backups do not require a full heap copy. */
 private fun File.sha256Digest(): String {
-    val digest = MessageDigest.getInstance("SHA-256")
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
     inputStream().buffered().use { input ->
         val buffer = ByteArray(64 * 1024)
         while (true) {
