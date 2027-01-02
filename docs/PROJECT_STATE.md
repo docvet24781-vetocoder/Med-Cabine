@@ -190,3 +190,15 @@
 - Source commit: `d19a3ef0a1c08cde779fd0ad049bcd945dc10136`; test commit: `f93d1555c38b0ba51c27c70c98fc80f28a589ac3`.
 - The earlier docs-triggered Android run `53254797761` was cancelled during report verification after subsequent branch updates; it is not a pass and its partial results are not counted. A fresh full Android run on the current head is required.
 - No history UI edit button was added: a guided line editor and ViewModel flow still need design and UI tests. Purchase corrections remain blocked until linked-payment and stock reversal semantics are implemented atomically.
+
+
+## Multi-partial-payment purchase cancellation guard — verified (2027-01-02)
+
+- Added instrumentation regression `purchaseCancellationIsBlockedAcrossMultipleActivePartialPaymentsWithoutMutation` to `OperationRepositoryTest`.
+- The test creates a purchase for 1,000 minor units, records two active partial payments (200 + 300), then attempts purchase cancellation. It asserts cancellation is rejected; the purchase and both payment operations remain active; exactly two allocations totaling 500 remain; stock remains at 2,000 milli-units; and no purchase-reversal movement is written.
+- Test commit: `7e088bdbc30453354c601269f9144db3d592504c`.
+- Android Quality PR run [#53261384508](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/53261384508) completed successfully on API 26 and API 35. Both exact XML artifact bundles were downloaded and parsed: API 26 artifact `18450683918`, API 35 artifact `18450922348`. Each contains **1,573 test cases**, **0 failures, 0 errors, 0 skipped**. The new multi-partial-payment cancellation test is present and passed in both reports.
+- Workbook builder run [#53261384516](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/53261384516) also passed `python -m unittest -v`.
+- PR #1 remains OPEN/DRAFT/unmerged at head `7e088bdbc30453354c601269f9144db3d592504c`; `main` remains untouched. The APK artifacts are CI validation outputs only and are not approved for user download or installation.
+- This closes the specific repository regression for cancellation blocked by multiple active partial allocations. It does not implement purchase correction or resolve allocations automatically; a safe guided purchase correction still needs explicit allocation reversal/reassignment semantics and atomic stock reconciliation.
+- Next source-review target: expose the already-audited sale replacement flow through Operation History and its ViewModel, with a focused Compose acceptance test. Keep purchase correction separate until its linked-payment transaction semantics are proven. Then implement selectable dashboard chart modes (bar/line) and test localized labels, empty data and series consistency.
