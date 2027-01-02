@@ -89,7 +89,7 @@ class DashboardScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("dashboard-chart-bar").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("dashboard-chart-bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-chart-bar").performScrollTo().assertIsDisplayed()
     }
     private companion object {
         const val FIXED_TIME = 1_800_000_000_000L
