@@ -1477,6 +1477,7 @@ class OperationHistoryScreenComposeTest {
     fun purchaseAndSaleDetailsShowEveryItemQuantityAndPrice() {
         var purchaseOperationId: String? = null
         var saleOperationId: String? = null
+        var requestedSaleEditId: String? = null
         runBlocking {
             val product = ProductEntity(
                 id = "history-itemized-product",
@@ -1531,7 +1532,12 @@ class OperationHistoryScreenComposeTest {
 
         val viewModel = OperationHistoryViewModel(operationRepository, saleRepository)
         composeRule.setContent {
-            OperationHistoryScreen(workspace = workspace, viewModel = viewModel, onBack = {})
+            OperationHistoryScreen(
+                workspace = workspace,
+                viewModel = viewModel,
+                onBack = {},
+                onEditSale = { requestedSaleEditId = it }
+            )
         }
 
         composeRule.onNodeWithTag("history-filter-purchases").performScrollTo().performClick()
@@ -1580,6 +1586,9 @@ class OperationHistoryScreenComposeTest {
             .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.line_total_value, "8.00", "DZD"))
             .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("history-edit-sale-$saleOperationId")
+            .performScrollTo().performClick()
+        assertEquals(saleOperationId, requestedSaleEditId)
     }
 
     @Test
