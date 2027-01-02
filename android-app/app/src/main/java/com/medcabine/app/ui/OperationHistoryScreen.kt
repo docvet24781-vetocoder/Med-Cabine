@@ -65,7 +65,8 @@ private const val DAY_MILLIS = 86_400_000L
 fun OperationHistoryScreen(
     workspace: WorkspaceEntity,
     viewModel: OperationHistoryViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEditSale: (String) -> Unit = {}
 ) {
     var selectedType by rememberSaveable(workspace.id) { mutableStateOf<OperationType?>(null) }
     var search by rememberSaveable(workspace.id) { mutableStateOf("") }
@@ -285,6 +286,15 @@ fun OperationHistoryScreen(
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!operation.isVoided) {
+                        if (operation.operationType == OperationType.SALE.name) {
+                            TextButton(
+                                modifier = Modifier.testTag("history-edit-sale-${operation.id}"),
+                                onClick = {
+                                    selectedOperation = null
+                                    onEditSale(operation.id)
+                                }
+                            ) { Text(stringResource(R.string.operation_edit)) }
+                        }
                         if (operation.operationType == OperationType.EXPENSE.name ||
                             operation.operationType == OperationType.INCOME.name ||
                             operation.operationType == OperationType.PAYMENT.name ||
