@@ -215,6 +215,43 @@ class PaymentAllocationLifecycleBatchTest {
         assertEquals(800L, balance.outstandingAmountMinor)
     }
 
+    @Test
+    fun purchaseSaleAndPartialPaymentKeepStockAndOutstandingBalancesIndependent() = runBlocking {
+        val purchaseId = purchase(amount = 1_000L)
+        val saleRepository = SaleRepository(
+            database = db,
+            operationDao = db.operationDao(),
+            productDao = db.productDao(),
+            stockMovementDao = db.stockMovementDao()
+        ) { NOW + 10L }
+
+        val sale = saleRepository.recordSale(
+            workspaceId = SOURCE,
+            lines = listOf(SaleLineDraft(PRODUCT, 400L, 250L)),
+            occurredAt = NOW + 20L,
+            requestId = "purchase-sale-payment-integration"
+        )
+        assertEquals(600L, db.stockMovementDao().getBalance(SOURCE, PRODUCT))
+        assertEquals(OperationType.SALE.name, sale.operationType)
+
+        val payment = repository.recordPaymentAcrossPurchases(
+            SOURCE,
+            listOf(purchaseId),
+            350L,
+            occurredAt = NOW + 30L,
+            note = "partial settlement"
+        )
+        val allocations = db.operationDao().getPaymentAllocationsForOperation(SOURCE, payment.id)
+        assertEquals(350L, allocations.single().amountMinor)
+        assertEquals(purchaseId, allocations.single().purchaseOperationId)
+
+        val outstanding = db.operationDao().getOpenPurchaseBalancesForFifo(SOURCE).single()
+        assertEquals(purchaseId, outstanding.purchaseOperationId)
+        assertEquals(650L, outstanding.outstandingAmountMinor)
+        assertEquals(600L, db.stockMovementDao().getBalance(SOURCE, PRODUCT))
+        assertEquals(0, db.operationDao().observePage(OTHER, 50, 0).first().size)
+    }
+
     private companion object {
         const val SOURCE = "payment-source"
         const val OTHER = "payment-other"
