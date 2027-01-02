@@ -26,6 +26,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -33,6 +36,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Path
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.medcabine.app.data.DashboardMonth
 import com.medcabine.app.data.DashboardSnapshot
@@ -140,7 +145,22 @@ private fun DashboardContent(
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.six_month_trend), style = MaterialTheme.typography.titleMedium)
-                    FinancialBarChart(snapshot.months)
+                    var chartMode by remember { mutableStateOf(DashboardChartMode.BAR) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { chartMode = DashboardChartMode.BAR }) {
+                            Text(
+                                stringResource(R.string.chart_bar),
+                                color = if (chartMode == DashboardChartMode.BAR) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { chartMode = DashboardChartMode.LINE }) {
+                            Text(
+                                stringResource(R.string.chart_line),
+                                color = if (chartMode == DashboardChartMode.LINE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    FinancialChart(snapshot.months, chartMode)
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         LegendItem(stringResource(R.string.income), MaterialTheme.colorScheme.primary)
                         LegendItem(stringResource(R.string.purchases), MaterialTheme.colorScheme.tertiary)
@@ -177,8 +197,10 @@ private fun MetricCard(metric: Metric, currency: String, modifier: Modifier) {
     }
 }
 
+private enum class DashboardChartMode { BAR, LINE }
+
 @Composable
-private fun FinancialBarChart(months: List<DashboardMonth>) {
+private fun FinancialChart(months: List<DashboardMonth>, mode: DashboardChartMode) {
     val colors = listOf(
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.tertiary,
@@ -187,25 +209,51 @@ private fun FinancialBarChart(months: List<DashboardMonth>) {
         MaterialTheme.colorScheme.onSurfaceVariant
     )
     val chartBaselineColor = MaterialTheme.colorScheme.outlineVariant
-    Canvas(Modifier.fillMaxWidth().height(MedCabineControlSize.chartHeight)) {
-        val values = months.flatMap { listOf(it.incomeAmountMinor, it.purchaseAmountMinor, it.expenseAmountMinor, it.paymentAmountMinor, it.saleAmountMinor) }
-        val maximum = (values.maxOrNull() ?: 0L).coerceAtLeast(1L).toDouble()
-        val groupWidth = size.width / months.size
-        val barWidth = (groupWidth * 0.15f).coerceAtLeast(3.dp.toPx())
-        val gap = 2.dp.toPx()
+    val chartTag = if (mode == DashboardChartMode.BAR) "dashboard-chart-bar" else "dashboard-chart-line"
+    Canvas(Modifier.fillMaxWidth().height(MedCabineControlSize.chartHeight).testTag(chartTag)) {
+        val series = listOf(
+            months.map { it.incomeAmountMinor },
+            months.map { it.purchaseAmountMinor },
+            months.map { it.expenseAmountMinor },
+            months.map { it.paymentAmountMinor },
+            months.map { it.saleAmountMinor }
+        )
+        val maximum = (series.flatten().maxOrNull() ?: 0L).coerceAtLeast(1L).toDouble()
+        val topPadding = 10.dp.toPx()
         val baseline = size.height - 8.dp.toPx()
-        months.forEachIndexed { index, month ->
-            val amounts = listOf(month.incomeAmountMinor, month.purchaseAmountMinor, month.expenseAmountMinor, month.paymentAmountMinor, month.saleAmountMinor)
-            val totalBarsWidth = barWidth * 5 + gap * 4
-            val left = index * groupWidth + (groupWidth - totalBarsWidth) / 2f
-            amounts.forEachIndexed { series, amount ->
-                val barHeight = (amount.toDouble() / maximum * (size.height - 20.dp.toPx())).toFloat()
-                drawRoundRect(
-                    color = colors[series],
-                    topLeft = Offset(left + series * (barWidth + gap), baseline - barHeight),
-                    size = Size(barWidth, barHeight.coerceAtLeast(if (amount > 0) 2.dp.toPx() else 0f)),
-                    cornerRadius = CornerRadius(3.dp.toPx())
-                )
+        val chartHeight = (baseline - topPadding).coerceAtLeast(1f)
+        if (mode == DashboardChartMode.BAR) {
+            val groupWidth = size.width / months.size
+            val barWidth = (groupWidth * 0.15f).coerceAtLeast(3.dp.toPx())
+            val gap = 2.dp.toPx()
+            months.indices.forEach { index ->
+                val totalBarsWidth = barWidth * series.size + gap * (series.size - 1)
+                val left = index * groupWidth + (groupWidth - totalBarsWidth) / 2f
+                series.forEachIndexed { seriesIndex, amounts ->
+                    val amount = amounts[index]
+                    val barHeight = (amount.coerceAtLeast(0L).toDouble() / maximum * chartHeight).toFloat()
+                    drawRoundRect(
+                        color = colors[seriesIndex],
+                        topLeft = Offset(left + seriesIndex * (barWidth + gap), baseline - barHeight),
+                        size = Size(barWidth, barHeight.coerceAtLeast(if (amount > 0) 2.dp.toPx() else 0f)),
+                        cornerRadius = CornerRadius(3.dp.toPx())
+                    )
+                }
+            }
+        } else {
+            series.forEachIndexed { seriesIndex, amounts ->
+                val path = Path()
+                amounts.forEachIndexed { index, amount ->
+                    val x = if (amounts.size == 1) size.width / 2f else index * size.width / (amounts.size - 1)
+                    val y = baseline - (amount.coerceAtLeast(0L).toDouble() / maximum * chartHeight).toFloat()
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path = path, color = colors[seriesIndex], style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx()))
+                amounts.forEachIndexed { index, amount ->
+                    val x = if (amounts.size == 1) size.width / 2f else index * size.width / (amounts.size - 1)
+                    val y = baseline - (amount.coerceAtLeast(0L).toDouble() / maximum * chartHeight).toFloat()
+                    drawCircle(color = colors[seriesIndex], radius = 3.dp.toPx(), center = Offset(x, y))
+                }
             }
         }
         drawLine(
