@@ -258,12 +258,12 @@ class BackupRestoreValidatorLifecycleBatchTest {
                 val stagedDatabase = MedCabineDatabaseFactory.create(context, validated.file.name)
                 try {
                     stagedDatabase.openHelper.readableDatabase
-                        .rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                        .query("PRAGMA integrity_check").use { cursor ->
                             assertTrue("SQLite integrity_check must return a row.", cursor.moveToFirst())
                             assertEquals("ok", cursor.getString(0))
                         }
                     stagedDatabase.openHelper.readableDatabase
-                        .rawQuery("PRAGMA user_version", null).use { cursor ->
+                        .query("PRAGMA user_version").use { cursor ->
                             assertTrue("SQLite user_version must return a row.", cursor.moveToFirst())
                             assertEquals(
                                 BackupRestoreValidator.CURRENT_SCHEMA_VERSION,
