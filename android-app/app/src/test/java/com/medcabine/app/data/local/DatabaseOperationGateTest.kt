@@ -628,6 +628,9 @@ class DatabaseOperationGateTest {
 
         start.complete(Unit)
         withTimeout(2_000) { admissions.awaitAll() }
+        withTimeout(2_000) {
+            while (gate.snapshot().state != DatabaseOperationGate.State.QUIESCING) yield()
+        }
 
         val accepted = acceptedOperations.get() + acceptedObservations.get()
         assertEquals(64, accepted + rejected.get())
