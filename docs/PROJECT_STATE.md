@@ -171,3 +171,12 @@
 - Dashboard source audit reconfirmed that the six-month visualization is currently bar-only. Transfer-in/out metrics are displayed separately, while the chart series cover income, purchases, expenses, payments and sales. A selectable line-chart alternative remains outstanding; avoid a pie chart that could imply mutually exclusive accounting categories or double-count payment/purchase totals.
 - PR #1 remains OPEN/DRAFT/unmerged; `main` remains untouched. CI APK artifacts are validation outputs only. No APK download, installation or release is authorized.
 - Next work: design and test the purchase/sale correction transaction boundaries first; then wire safe sale correction into history and implement purchase correction only after allocation reversal semantics are proven. Follow with selectable bar/line dashboard charts and focused UI tests. Keep restore UI blocked until full fault-injection, lifecycle and physical-device acceptance pass.
+
+
+## Follow-up verification — 2027-01-02 (workbook builder)
+
+- The documentation checkpoint commit `b236eac43b9f85588746d036444c781832f47303` triggered Workbook builder quality run [#53254471125](https://github.com/docvet24781-vetocoder/Med-Cabine/actions/runs/53254471125). Its single job completed successfully, including dependency installation and `python -m unittest -v`.
+- This is a separate workbook-builder validation, not an Android instrumentation run; it is not added to the Android test totals.
+- Additional source review confirms the existing sale correction repository method validates the original sale snapshot, verifies each stock movement and absence of prior reversals, checks available stock after restoration, and performs reversal + replacement inside one Room writer transaction. The missing part is the operation-history UI/ViewModel integration and focused end-to-end tests for correction from that screen.
+- Purchase correction remains more complex: `voidPurchase` refuses while active payment allocations exist and validates that the stock ledger exactly matches purchase lines and can be reversed without producing negative stock. A safe guided correction must first settle/reverse linked payments, then reverse the purchase, and finally post a replacement; no direct purchase-line mutation is acceptable.
+- Dashboard implementation currently calls a single `FinancialBarChart` composable. Chart-type selection is still a genuine UI gap; implement at least bar/line modes with shared, explicitly labeled series and empty/zero-data handling.
