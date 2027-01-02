@@ -802,6 +802,48 @@ class SaleRepositoryTest {
     }
 
     @Test
+    fun saleEditRejectsZeroAndNegativeDatesWithoutMutatingOriginalOrStock() = runBlocking {
+        seedWorkspace()
+        val product = seedProduct("sale-edit-invalid-date")
+        seedStock(product.id, 4_000L)
+        val original = repository.recordSale(
+            WORKSPACE,
+            listOf(SaleLineDraft(product.id, 1_000L, 500L)),
+            SALE_TIME,
+            requestId = "sale-edit-invalid-date-original"
+        )
+        val originalBalance = database.stockMovementDao().getBalance(WORKSPACE, product.id)
+        val originalSaleCount = database.readInt(
+            "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+            bind = { it.bindText(1, WORKSPACE) }
+        )
+
+        listOf(0L, -1L).forEachIndexed { index, invalidDate ->
+            val error = runCatching {
+                repository.updateSale(
+                    workspaceId = WORKSPACE,
+                    operationId = original.id,
+                    lines = listOf(SaleLineDraft(product.id, 1_500L, 600L)),
+                    occurredAt = invalidDate,
+                    requestId = "sale-edit-invalid-date-$index"
+                )
+            }.exceptionOrNull()
+            assertNotNull("Sale edit date $invalidDate must be rejected.", error)
+            assertTrue(error!!.message.orEmpty().contains("Sale date is invalid"))
+            assertEquals(false, database.operationDao().getById(WORKSPACE, original.id)?.isVoided)
+            assertEquals(originalBalance, database.stockMovementDao().getBalance(WORKSPACE, product.id))
+            assertEquals(originalSaleCount, database.readInt(
+                "SELECT COUNT(*) FROM operations WHERE workspaceId = ? AND operationType = 'SALE'",
+                bind = { it.bindText(1, WORKSPACE) }
+            ))
+            assertEquals(0, database.readInt(
+                "SELECT COUNT(*) FROM stock_movements WHERE sourceOperationId = ? AND movementType = 'SALE_EDIT_REVERSAL'",
+                bind = { it.bindText(1, original.id) }
+            ))
+        }
+    }
+
+    @Test
     fun concurrentIdenticalSaleRequestsFromSeparateRepositoriesCreateOnlyOneSale() = runBlocking {
         seedWorkspace()
         val firstProduct = seedProduct("concurrent-idempotent-sale-a")
