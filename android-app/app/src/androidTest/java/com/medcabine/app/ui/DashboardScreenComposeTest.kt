@@ -67,6 +67,8 @@ class DashboardScreenComposeTest {
             DashboardScreen(workspace = workspace, viewModel = viewModel, onBack = {})
         }
 
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.chart_line))
+            .performScrollTo().assertIsDisplayed()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("dashboard-chart-bar").fetchSemanticsNodes().isNotEmpty()
         }
