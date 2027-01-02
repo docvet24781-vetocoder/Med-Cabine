@@ -252,6 +252,45 @@ class PaymentAllocationLifecycleBatchTest {
         assertEquals(0, db.operationDao().observePage(OTHER, 50, 0).first().size)
     }
 
+    @Test
+    fun cancellingSaleRestoresStockWithoutChangingPurchasePaymentBalance() = runBlocking {
+        val purchaseId = purchase(amount = 1_000L)
+        val saleRepository = SaleRepository(
+            database = db,
+            operationDao = db.operationDao(),
+            productDao = db.productDao(),
+            stockMovementDao = db.stockMovementDao()
+        ) { NOW + 10L }
+
+        val sale = saleRepository.recordSale(
+            workspaceId = SOURCE,
+            lines = listOf(SaleLineDraft(PRODUCT, 400L, 250L)),
+            occurredAt = NOW + 20L,
+            requestId = "purchase-sale-cancel-payment-integration"
+        )
+        val payment = repository.recordPaymentAcrossPurchases(
+            SOURCE,
+            listOf(purchaseId),
+            350L,
+            occurredAt = NOW + 30L,
+            note = "partial settlement"
+        )
+
+        assertEquals(600L, db.stockMovementDao().getBalance(SOURCE, PRODUCT))
+        assertEquals(650L, db.operationDao().getOpenPurchaseBalancesForFifo(SOURCE).single().outstandingAmountMinor)
+
+        val cancelled = saleRepository.cancelSale(SOURCE, sale.id)
+
+        assertTrue(cancelled.isVoided)
+        assertEquals(1_000L, db.stockMovementDao().getBalance(SOURCE, PRODUCT))
+        assertEquals(650L, db.operationDao().getOpenPurchaseBalancesForFifo(SOURCE).single().outstandingAmountMinor)
+        val allocations = db.operationDao().getPaymentAllocationsForOperation(SOURCE, payment.id)
+        assertEquals(350L, allocations.single().amountMinor)
+        assertEquals(purchaseId, allocations.single().purchaseOperationId)
+        assertEquals(true, db.operationDao().getById(SOURCE, sale.id)?.isVoided)
+        assertEquals(0, db.operationDao().observePage(OTHER, 50, 0).first().size)
+    }
+
     private companion object {
         const val SOURCE = "payment-source"
         const val OTHER = "payment-other"
