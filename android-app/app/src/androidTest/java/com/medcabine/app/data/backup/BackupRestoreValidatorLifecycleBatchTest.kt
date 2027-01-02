@@ -127,7 +127,7 @@ class BackupRestoreValidatorLifecycleBatchTest {
                     // Simulate a concurrent mutation after the first source digest but
                     // before/during the copy into the private staging area.
                     from.appendBytes(byteArrayOf(0x51, 0x52, 0x53))
-                    from.copyTo(to, overwrite = false)
+                    from.copyTo(to, overwrite = true)
                 }
             }.exceptionOrNull()
 
@@ -138,6 +138,59 @@ class BackupRestoreValidatorLifecycleBatchTest {
         } finally {
             source.delete()
             deleteSidecars(source)
+            destination.delete()
+        }
+    }
+
+    @Test
+    fun existingDestinationIsPreservedWhenStagingClaimFails() {
+        val source = File(context.cacheDir, "staging-source-${UUID.randomUUID()}.db").apply {
+            writeBytes(byteArrayOf(1, 2, 3, 4))
+        }
+        val destination = File(context.cacheDir, "staging-existing-${UUID.randomUUID()}.db").apply {
+            writeBytes(byteArrayOf(9, 8, 7, 6))
+        }
+        val originalDestinationBytes = destination.readBytes()
+        try {
+            val failure = runCatching {
+                copyAndVerifyStagingDatabase(source, destination, source.sha256())
+            }.exceptionOrNull()
+
+            assertNotNull("A destination already owned by another operation must not be reused.", failure)
+            assertTrue("The pre-existing destination must remain present.", destination.isFile)
+            assertTrue(
+                "The pre-existing destination bytes must remain untouched.",
+                originalDestinationBytes.contentEquals(destination.readBytes())
+            )
+        } finally {
+            source.delete()
+            destination.delete()
+        }
+    }
+
+    @Test
+    fun partialStagingCopyIsRemovedWhenCopyOperationFails() {
+        val source = File(context.cacheDir, "staging-partial-source-${UUID.randomUUID()}.db").apply {
+            writeBytes(ByteArray(128) { it.toByte() })
+        }
+        val destination = File(context.cacheDir, "staging-partial-destination-${UUID.randomUUID()}.db")
+        try {
+            val failure = runCatching {
+                copyAndVerifyStagingDatabase(
+                    source = source,
+                    destination = destination,
+                    expectedSha256 = source.sha256()
+                ) { _, to ->
+                    to.appendBytes(byteArrayOf(1, 2, 3))
+                    throw java.io.IOException("simulated copy interruption")
+                }
+            }.exceptionOrNull()
+
+            assertNotNull("Injected copy interruption must be propagated.", failure)
+            assertFalse("A partial file created by this operation must be removed.", destination.exists())
+            assertTrue("The source must remain intact after copy interruption.", source.isFile)
+        } finally {
+            source.delete()
             destination.delete()
         }
     }
