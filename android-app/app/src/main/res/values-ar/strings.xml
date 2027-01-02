@@ -352,4 +352,6 @@
     <string name="startup_database_open_failed_message">اكتمل التحقق من الاستعادة، لكن Room لم يتمكن من فتح جلسة صالحة. لم تتم محاولة أي إصلاح تلقائي.
 
 %1$s</string>
+    <string name="chart_bar">أعمدة</string>
+    <string name="chart_line">خطي</string>
 </resources>
