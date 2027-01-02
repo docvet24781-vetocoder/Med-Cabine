@@ -69,7 +69,8 @@ private data class SaleLineUi(
 fun SaleScreen(
     workspace: WorkspaceEntity,
     viewModel: SaleViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialEditSaleId: String? = null
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -87,7 +88,7 @@ fun SaleScreen(
     var isSaving by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackIsError by remember { mutableStateOf(false) }
-    var selectedSaleId by remember { mutableStateOf<String?>(null) }
+    var selectedSaleId by rememberSaveable(workspace.id, initialEditSaleId) { mutableStateOf(initialEditSaleId) }
     var editingSaleId by remember { mutableStateOf<String?>(null) }
     var editingSaleOccurredAt by remember { mutableStateOf<Long?>(null) }
     var pendingCancelId by remember { mutableStateOf<String?>(null) }
