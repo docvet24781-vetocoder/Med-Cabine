@@ -72,14 +72,14 @@ class DashboardScreenComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("dashboard-chart-bar").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("dashboard-chart-bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-chart-bar").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.chart_line))
             .performScrollTo().performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("dashboard-chart-line").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("dashboard-chart-line").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-chart-line").performScrollTo().assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodesWithTag("dashboard-chart-bar").fetchSemanticsNodes().isEmpty()
         )
