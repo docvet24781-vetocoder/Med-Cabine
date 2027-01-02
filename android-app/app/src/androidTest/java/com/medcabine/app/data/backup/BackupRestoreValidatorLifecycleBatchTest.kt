@@ -244,12 +244,27 @@ class BackupRestoreValidatorLifecycleBatchTest {
             writable.close()
         }
         val backup = validatedBackup(source)
+        val originalDigest = backup.metadata.databaseSha256
         try {
             assertTrue("Fixture must exceed several 64 KiB checksum buffers.", source.length() > 192 * 1024)
             val validated = BackupRestoreValidator(context).validate(backup)
             try {
                 assertTrue(validated.file.isFile)
-                assertEquals(backup.metadata.databaseSha256, validated.file.sha256())
+                assertEquals(
+                    "Streaming checksum validation must not modify the extracted source database.",
+                    originalDigest,
+                    source.sha256()
+                )
+                val stagedDatabase = MedCabineDatabaseFactory.create(context, validated.file.name)
+                try {
+                    assertEquals("ok", stagedDatabase.readString("PRAGMA integrity_check"))
+                    assertEquals(
+                        BackupRestoreValidator.CURRENT_SCHEMA_VERSION.toString(),
+                        stagedDatabase.readString("PRAGMA user_version")
+                    )
+                } finally {
+                    stagedDatabase.close()
+                }
             } finally {
                 validated.close()
             }
