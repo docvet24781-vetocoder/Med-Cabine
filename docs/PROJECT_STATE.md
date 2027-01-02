@@ -202,3 +202,14 @@
 - PR #1 remains OPEN/DRAFT/unmerged at head `7e088bdbc30453354c601269f9144db3d592504c`; `main` remains untouched. The APK artifacts are CI validation outputs only and are not approved for user download or installation.
 - This closes the specific repository regression for cancellation blocked by multiple active partial allocations. It does not implement purchase correction or resolve allocations automatically; a safe guided purchase correction still needs explicit allocation reversal/reassignment semantics and atomic stock reconciliation.
 - Next source-review target: expose the already-audited sale replacement flow through Operation History and its ViewModel, with a focused Compose acceptance test. Keep purchase correction separate until its linked-payment transaction semantics are proven. Then implement selectable dashboard chart modes (bar/line) and test localized labels, empty data and series consistency.
+
+
+## Sale history correction entry — compile failure diagnosis and fix (2027-01-02)
+
+- Added a guided entry from Operation History to the existing audited sale-correction editor. The history callback carries the exact sale operation ID; the app opens that sale's details in SaleScreen and loads its existing lines into the correction flow. Returning with Android Back or the in-app Back control restores Operation History rather than exiting the workspace.
+- Added requestedHistorySaleOpensDetailsAndEntersExistingCorrectionFlow to verify the requested sale is loaded for editing without mutating the original operation or stock before confirmation. Existing userCanEditSaleAndKeepOriginalAuditAndCorrectStock covers the confirmed replacement path and audit/stock reconciliation.
+- Initial Android PR run #53267734823 failed on both API 26 and API 35 at :app:compileDebugAndroidTestKotlin; unit tests and Debug APK assembly had passed. The exact compiler diagnostic was a direct call to suspend StockMovementDao.getBalance at SaleScreenComposeTest.kt:337 outside a coroutine. Instrumentation did not run and no Android test totals are claimed from that attempt.
+- Fixed the assertion by wrapping the suspend DAO read in runBlocking. Fix commit: ccbdd42d00f27cbdd3d004959a4aeb331c523c4f.
+- Fresh Android Quality PR run #53268563815 was queued on the corrected head. It must complete both API jobs and its XML reports must be inspected before the sale-history entry is marked verified.
+- Workbook builder PR run #53268563816 passed python -m unittest -v.
+- Source navigation review confirms both the app-level Android BackHandler and SaleScreen's BackHandler return to history when editing was launched from history; the existing sale correction transaction remains atomic and auditable. PR #1 remains OPEN/DRAFT/unmerged; main remains untouched. No APK download or installation is authorized.
