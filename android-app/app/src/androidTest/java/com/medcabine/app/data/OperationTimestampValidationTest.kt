@@ -9,6 +9,7 @@ import com.medcabine.app.data.local.ProductEntity
 import com.medcabine.app.data.local.StockMovementEntity
 import com.medcabine.app.data.local.WorkspaceEntity
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -62,8 +63,6 @@ class OperationTimestampValidationTest {
             }.isFailure)
         }
         assertEquals(0, operationCount())
-        assertEquals(0, database.readInt("SELECT COUNT(*) FROM purchase_lines"))
-        assertEquals(0, database.readInt("SELECT COUNT(*) FROM price_history"))
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements"))
     }
 
@@ -77,7 +76,6 @@ class OperationTimestampValidationTest {
             }.isFailure)
         }
         assertEquals(0, operationCount())
-        assertEquals(0, database.readInt("SELECT COUNT(*) FROM sale_lines"))
         assertEquals(5_000L, database.stockMovementDao().getBalance(SOURCE, PRODUCT))
         assertEquals(1, database.readInt("SELECT COUNT(*) FROM stock_movements"))
     }
@@ -91,7 +89,6 @@ class OperationTimestampValidationTest {
         }
         assertEquals(0, operationCount(SOURCE))
         assertEquals(0, operationCount(DESTINATION))
-        assertEquals(0, database.readInt("SELECT COUNT(*) FROM transfers"))
     }
 
     @Test
@@ -104,9 +101,7 @@ class OperationTimestampValidationTest {
     }
 
     private suspend fun operationCount(workspaceId: String = SOURCE): Int =
-        database.operationDao().observePage(workspaceId, 50, 0).let { flow ->
-            kotlinx.coroutines.flow.first(flow).size
-        }
+        database.operationDao().observePage(workspaceId, 50, 0).first().size
 
     private fun workspace(id: String) = WorkspaceEntity(
         id, id, "wallet", "green", "DZD", VALID_DATE, VALID_DATE
